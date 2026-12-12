@@ -113,6 +113,7 @@ The package manager is local-directory based. It does not download packages from
 - [Change log](CHANGELOG.md)
 - [Advanced interpreter example](examples/advanced.astra)
 - [Bytecode VM example](examples/vm.astra)
+- [Async/task example](examples/async.astra)
 
 ## Important limitations
 
