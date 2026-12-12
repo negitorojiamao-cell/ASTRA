@@ -1,7 +1,7 @@
 {
   "name": "astra-language",
-  "version": "0.3.0",
-  "description": "ASTRA - a small interpreted programming language built with Node.js",
+  "version": "1.0.0",
+  "description": "ASTRA is an interpreted programming language with a custom syntax, static checks, async runtime, packages and a stack virtual machine.",
   "type": "module",
   "private": false,
   "engines": {
@@ -12,6 +12,15 @@
   },
   "scripts": {
     "start": "node ./bin/astra.js",
-    "test": "node --test"
+    "test": "node --test",
+    "check:examples": "node ./scripts/check-examples.js"
+  },
+  "exports": {
+    "./lexer": "./src/lexer.js",
+    "./parser": "./src/parser.js",
+    "./interpreter": "./src/interpreter.js",
+    "./typechecker": "./src/typechecker.js",
+    "./bytecode": "./src/bytecode.js",
+    "./package-manager": "./src/package-manager.js"
   }
 }
