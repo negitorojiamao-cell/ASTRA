@@ -1,6 +1,6 @@
 {
   "name": "astra-language",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "ASTRA - a small interpreted programming language built with Node.js",
   "type": "module",
   "private": false,
