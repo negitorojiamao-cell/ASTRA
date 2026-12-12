@@ -1,0 +1,92 @@
+export class BytecodeCompiler {
+  constructor(){this.instructions=[];this.loops=[];}
+  emit(op,...args){this.instructions.push({op,args});return this.instructions.length-1;}
+  patch(at,argIndex,value){this.instructions[at].args[argIndex]=value;}
+  compile(program){this.instructions=[];this.loops=[];for(const node of program.body)this.statement(node);this.emit("HALT");return this.instructions;}
+  statement(node){
+    switch(node.type){
+      case "Declare":this.expression(node.value);this.emit("DECLARE",node.name);return;
+      case "Speak":this.expression(node.value);this.emit("PRINT");return;
+      case "AssignTarget":
+        if(node.target.type!=="Variable")throw this.unsupported("VM assignment target",node.type);
+        if(node.op!=="="){this.emit("LOAD",node.target.name);this.expression(node.value);this.emit("BINARY",node.op[0]);}
+        else this.expression(node.value);
+        this.emit("STORE",node.target.name);return;
+      case "ExpressionStatement":this.expression(node.expression);this.emit("POP");return;
+      case "If":{
+        this.expression(node.test);const falseJump=this.emit("JUMP_IF_FALSE",null);
+        for(const child of node.consequent)this.statement(child);
+        if(node.alternate.length){const endJump=this.emit("JUMP",null);this.patch(falseJump,0,this.instructions.length);for(const child of node.alternate)this.statement(child);this.patch(endJump,0,this.instructions.length);}
+        else this.patch(falseJump,0,this.instructions.length);
+        return;
+      }
+      case "While":{
+        const start=this.instructions.length;this.expression(node.test);const endJump=this.emit("JUMP_IF_FALSE",null);const loop={breaks:[],continueTarget:start};this.loops.push(loop);
+        for(const child of node.body)this.statement(child);
+        this.emit("JUMP",start);const end=this.instructions.length;this.patch(endJump,0,end);for(const b of loop.breaks)this.patch(b,0,end);this.loops.pop();return;
+      }
+      case "For":{
+        this.expression(node.iterable);const init=this.emit("ITER_INIT",node.name,null);const start=this.instructions.length;const loop={breaks:[],continueTarget:null};this.loops.push(loop);
+        for(const child of node.body)this.statement(child);
+        const next=this.emit("ITER_NEXT",node.name,start,null);loop.continueTarget=next;const end=this.instructions.length;this.patch(init,1,end);this.patch(next,3,end);for(const b of loop.breaks)this.patch(b,0,end);this.loops.pop();return;
+      }
+      case "Break":{const loop=this.loops[this.loops.length-1];if(!loop)throw new Error("ASTRA VM compile error: break outside loop");loop.breaks.push(this.emit("JUMP",null));return;}
+      case "Continue":{const loop=this.loops[this.loops.length-1];if(!loop)throw new Error("ASTRA VM compile error: continue outside loop");this.emit("JUMP",loop.continueTarget??loop.continuePatch??0);if(loop.continueTarget===null)loop.continuePatch=this.instructions.length-1;return;}
+      default:throw this.unsupported("statement",node.type);
+    }
+  }
+  expression(node){
+    switch(node.type){
+      case "Literal":this.emit("CONST",node.value);return;
+      case "Variable":this.emit("LOAD",node.name);return;
+      case "Unary":this.expression(node.value);this.emit("UNARY",node.op);return;
+      case "Binary":this.expression(node.left);this.expression(node.right);this.emit("BINARY",node.op);return;
+      case "Array":for(const item of node.elements)this.expression(item);this.emit("BUILD_ARRAY",node.elements.length);return;
+      case "Map":for(const entry of node.entries){this.expression(entry.key);this.expression(entry.value);}this.emit("BUILD_MAP",node.entries.length);return;
+      case "Index":this.expression(node.object);this.expression(node.index);this.emit("GET_INDEX");return;
+      case "Member":this.expression(node.object);this.emit("GET_MEMBER",node.property);return;
+      default:throw this.unsupported("expression",node.type);
+    }
+  }
+  unsupported(kind,type){return new Error("ASTRA VM compile error: unsupported "+kind+" '"+type+"' in this VM version");}
+}
+export class VirtualMachine {
+  constructor(output=console.log,options={}){this.output=output;this.maxSteps=options.maxSteps??500000;}
+  run(code){
+    const stack=[],env=new Map(),iterators=new Map();let pc=0,steps=0;
+    const pop=()=>{if(!stack.length)throw new Error("ASTRA VM: stack underflow");return stack.pop();};
+    while(pc<code.length){
+      if(++steps>this.maxSteps)throw new Error("ASTRA VM: instruction limit exceeded");
+      const instruction=code[pc++],a=instruction.args;
+      switch(instruction.op){
+        case "CONST":stack.push(a[0]);break;
+        case "LOAD":if(!env.has(a[0]))throw new Error("ASTRA VM: unknown variable '"+a[0]+"'");stack.push(env.get(a[0]));break;
+        case "DECLARE":if(env.has(a[0]))throw new Error("ASTRA VM: variable '"+a[0]+"' already declared");env.set(a[0],pop());break;
+        case "STORE":if(!env.has(a[0]))throw new Error("ASTRA VM: unknown variable '"+a[0]+"'");env.set(a[0],pop());break;
+        case "PRINT":this.output(pop());break;
+        case "POP":pop();break;
+        case "UNARY":{const v=pop();if(a[0]==="not")stack.push(!v);else if(typeof v==="number")stack.push(a[0]==="-"?-v:v);else throw new Error("ASTRA VM: unary operator requires a number");break;}
+        case "BINARY":{const b=pop(),v=pop();stack.push(this.binary(a[0],v,b));break;}
+        case "BUILD_ARRAY":{const items=stack.splice(stack.length-a[0],a[0]);stack.push(items);break;}
+        case "BUILD_MAP":{const values=stack.splice(stack.length-a[0]*2,a[0]*2),m=new Map();for(let i=0;i<values.length;i+=2)m.set(values[i],values[i+1]);stack.push(m);break;}
+        case "GET_INDEX":{const i=pop(),obj=pop();if(obj instanceof Map){if(!obj.has(i))throw new Error("ASTRA VM: missing map key");stack.push(obj.get(i));}else{if(!Array.isArray(obj)&&typeof obj!=="string")throw new Error("ASTRA VM: value is not indexable");if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("ASTRA VM: index out of range");stack.push(obj[i]);}break;}
+        case "GET_MEMBER":{const obj=pop();if((Array.isArray(obj)||typeof obj==="string")&&a[0]==="length")stack.push(obj.length);else if(obj instanceof Map&&["size","length"].includes(a[0]))stack.push(obj.size);else throw new Error("ASTRA VM: unsupported property '"+a[0]+"'");break;}
+        case "JUMP":pc=a[0];break;
+        case "JUMP_IF_FALSE":if(!pop())pc=a[0];break;
+        case "ITER_INIT":{const iterable=pop();if(!Array.isArray(iterable)&&typeof iterable!=="string"&&!(iterable instanceof Map))throw new Error("ASTRA VM: for requires array, string, or map");const values=iterable instanceof Map?Array.from(iterable.keys()):Array.from(iterable);if(!values.length){pc=a[1];break;}iterators.set(a[0],{values,index:0});env.set(a[0],values[0]);break;}
+        case "ITER_NEXT":{const state=iterators.get(a[0]);state.index++;if(state.index>=state.values.length){iterators.delete(a[0]);pc=a[3];}else{env.set(a[0],state.values[state.index]);pc=a[1];}break;}
+        case "HALT":return{stack,environment:env,steps};
+        default:throw new Error("ASTRA VM: unknown opcode "+instruction.op);
+      }
+    }
+    return{stack,environment:env,steps};
+  }
+  binary(op,a,b){
+    if(op==="and")return Boolean(a)&&Boolean(b);if(op==="or")return Boolean(a)||Boolean(b);
+    if(op==="==")return a===b;if(op==="!=")return a!==b;
+    if(["<","<=",">",">="].includes(op)){if(typeof a!==typeof b)throw new Error("ASTRA VM: cannot compare different types");return{"<":a<b,"<=":a<=b,">":a>b,">=":a>=b}[op];}
+    if(op==="+"&&(typeof a==="string"||typeof b==="string"))return String(a)+String(b);
+    if(typeof a!=="number"||typeof b!=="number"||!Number.isFinite(a)||!Number.isFinite(b))throw new Error("ASTRA VM: arithmetic requires finite numbers");
+    switch(op){case "+":return a+b;case "-":return a-b;case "*":return a*b;case "/":if(b===0)throw new Error("Division by zero");return a/b;case "%":if(b===0)throw new Error("Division by zero");return a%b;case "^":return a**b;default:throw new Error("ASTRA VM: unknown operator "+op);}
+  }
+}
