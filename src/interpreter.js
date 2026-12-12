@@ -123,8 +123,9 @@ export class Interpreter {
     const d=fn.declaration,params=d.params,expected=params.length-(receiver?1:0);
     if(args.length!==expected)throw new Error("Function '"+d.name+"' expects "+expected+" argument(s), got "+args.length);
     const local=new Environment(fn.closure);let offset=0;
-    if(receiver&&fn.ownerClass?.parent)local.define("super",{kind:"super",receiver,klass:fn.ownerClass.parent});offset=1;}
-    for(let i=offset;i<params.length;i++){const a=args[i-offset],p=params[i];if(!d.typeParams?.includes(p.annotation))this.checkType(a,p.annotation);local.define(p.name,a,p.annotation);}
+    if(receiver){local.define("self",receiver);if(fn.ownerClass?.parent)local.define("super",{kind:"super",receiver,klass:fn.ownerClass.parent});offset=1;}
+    const previousBindings=this.genericBindings;
+    this.genericBindings=new Map(previousBindings);
     const old=this.env,oldLoopDepth=this.loopDepth,oldFunctionDepth=this.functionDepth;this.env=local;this.loopDepth=0;this.functionDepth++;let result=null;
     try{for(const s of d.body)await this.execute(s);}catch(e){if(e instanceof ReturnSignal)result=e.value;else if(e instanceof BreakSignal||e instanceof ContinueSignal)throw new Error("Loop control cannot cross a function boundary");else throw e;}finally{this.env=old;this.loopDepth=oldLoopDepth;this.functionDepth=oldFunctionDepth;}
     if(!d.typeParams?.includes(d.returnType))this.checkType(result,d.returnType);return result;
