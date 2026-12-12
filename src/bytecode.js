@@ -46,7 +46,7 @@ export class BytecodeCompiler {
         this.expression(node.iterable);
         const init=this.emit("ITER_INIT",node.name,iteratorId,null);
         const start=this.instructions.length;
-        const loop={breaks:[],continues:[],breakScopeDepth:outerDepth,continueScopeDepth:this.scopeDepth,continueTarget:null,iteratorId};
+        const loop={breaks:[],continues:[],breakScopeDepth:outerDepth,continueScopeDepth:outerDepth+1,continueTarget:null,iteratorId};
         this.emit("ENTER_SCOPE");this.scopeDepth++;this.loops.push(loop);
         for(const child of node.body)this.statement(child);
         this.emit("EXIT_SCOPE");this.scopeDepth--;
