@@ -121,3 +121,40 @@ test("package manager installs local packages and removes them",async()=>{
     const lock=await pm.install();assert.equal(lock.packages.mylib.version,"1.2.0");await pm.remove("mylib");
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("bytecode VM supports nested for loops with independent iterators",()=>{
+  const ast=parse("value total := 0\nfor outer in [1, 2] do\nfor inner in [3, 4] do\ntotal += outer * inner\nend\nend\nspeak total");
+  const output=[];new VirtualMachine(v=>output.push(v)).run(new BytecodeCompiler().compile(ast));assert.deepEqual(output,[14]);
+});
+test("bytecode VM short circuits both boolean operators",()=>{
+  const ast=parse('speak false and missing\nspeak true or missing');
+  const output=[];new VirtualMachine(v=>output.push(v)).run(new BytecodeCompiler().compile(ast));assert.deepEqual(output,[false,true]);
+});
+test("supports local package imports end to end",async()=>{
+  const root=mkdtempSync(join(tmpdir(),"astra-pkg-integration-"));
+  try{
+    const project=join(root,"project"),library=join(root,"source-library");
+    mkdirSync(project);mkdirSync(library);
+    writeFileSync(join(library,"astra-package.json"),JSON.stringify({name:"mylib",version:"1.0.0",entry:"main.astra"}));
+    writeFileSync(join(library,"main.astra"),'export value answer := 42\nexport fn double(n: number): number\nreturn n * 2\nend\n');
+    const pm=new PackageManager(project);await pm.init("sample-app");await pm.add("mylib",library);
+    const manifest=await pm.readManifest();
+    assert.deepEqual(await execute('import "mylib" as lib\nspeak lib.answer\nspeak lib.double(21)',{
+      baseDir:project,projectDir:project,dependencies:manifest.dependencies
+    }),[42,42]);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+test("rejects package manifest path traversal",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-security-"));
+  try{
+    const pm=new PackageManager(dir);
+    writeFileSync(join(dir,"astra.json"),JSON.stringify({name:"demo",version:"1.0.0",entry:"main.astra",dependencies:{evil:{version:"1.0.0",path:"../outside",entry:"main.astra"}}}));
+    await assert.rejects(pm.readManifest(),/unsafe path segment/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("supports generic aliases for nested collections",async()=>assert.deepEqual(await execute(
+  'type NumberMap = map<string, number>\nvalue scores: NumberMap := {"Ada": 10}\nspeak scores["Ada"]'
+),[10]));
+test("validates class generic collections and inherited type",async()=>assert.deepEqual(await execute(
+  'class Base\nfn init(self)\nself.label = "base"\nend\nend\nclass Child extends Base\nend\nvalue item: Base := Child()\nspeak item.label'
+),["base"]));
