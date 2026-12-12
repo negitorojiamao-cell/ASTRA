@@ -20,16 +20,21 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - name: Run language regression tests
         run: npm test
-      - name: Check all examples
+      - name: Check every ASTRA example
         run: |
           for file in examples/*.astra; do
             node ./bin/astra.js check "$file"
           done
-      - name: Run example programs
+      - name: Run interpreter examples
         run: |
           node ./bin/astra.js run examples/hello.astra
           node ./bin/astra.js run examples/features.astra
           node ./bin/astra.js run examples/modules.astra
           node ./bin/astra.js run examples/advanced.astra
+          node ./bin/astra.js run examples/async.astra
+      - name: Compile and execute saved VM bytecode
+        run: |
+          node ./bin/astra.js compile examples/vm.astra "$RUNNER_TEMP/astra-vm.ab.json"
+          node ./bin/astra.js vm-file "$RUNNER_TEMP/astra-vm.ab.json"
       - name: Check CLI version
         run: node ./bin/astra.js --version
