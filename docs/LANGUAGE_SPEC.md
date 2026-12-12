@@ -1,33 +1,73 @@
-# ASTRA Language Specification (v0.3)
+# ASTRA Language Specification (1.0.0 development milestone)
 
-This document describes the implemented v0.3 language. It is intentionally conservative: features not listed here should be treated as unsupported.
+This document describes the syntax and runtime behavior implemented in ASTRA 1.0.0. A documented construct is intended to work in the interpreter. The bytecode VM supports only the subset listed near the end of this document.
 
-## Program model
+## 1. Program model
 
-- Source files use the `.astra` extension and UTF-8 encoding.
-- Execution is performed by a tree-walking interpreter written in Node.js.
+- Source files use UTF-8 and the `.astra` extension.
+- The reference runtime is a tree-walking interpreter written in Node.js.
 - Statements are separated by newlines or semicolons.
 - A line beginning with `#` is a comment.
-- Identifiers start with an ASCII letter or underscore and may contain digits.
-- Strings use double quotes. Supported escapes are `\\n`, `\\t`, `\"`, and `\\\\`.
+- Identifiers use ASCII letters or underscore at the start, followed by letters, digits, or underscore.
+- Strings use double quotes. Supported escapes: `\n`, `\t`, `\"`, and `\\`.
+- Numeric literals are finite decimal integers or fractions.
 
-## Values
+## 2. Values and types
 
-Supported values are numbers, strings, booleans, null, arrays, functions, class values, instances, and modules.
+Runtime values include numbers, strings, booleans, null, arrays, maps, functions, classes, instances, modules, and tasks.
 
 ```astra
 value title := "ASTRA"
 value count: number := 3
 value enabled: boolean := true
 value nothing: null := null
-value items := [1, 2, 3]
+value scores: array<number> := [10, 20, 30]
+value settings: map<string, boolean> := {"debug": true}
 ```
 
-The built-in annotation names are `number`, `string`, `boolean`, `null`, `array`, `function`, and `any`. Type annotations are checked when a value is declared or assigned and when typed function arguments or results are passed.
+Built-in type annotations:
 
-Type aliases use `type Alias = BuiltInType`. Class names can be used as annotations for instance values.
+| Type | Meaning |
+|---|---|
+| `number` | Finite JavaScript number |
+| `string` | Text |
+| `boolean` | `true` or `false` |
+| `null` | Null value |
+| `array` / `array<T>` | Array; optional element type |
+| `map<K, V>` | Map with key and value types |
+| `function` | Callable value |
+| `task<T>` | Asynchronous task returning T |
+| `any` | Dynamic value; skips strict type comparison |
 
-## Operators
+`list<T>` is an alias for `array<T>`. `Map` and `map` refer to the map type.
+
+### Type aliases
+
+```astra
+type Score = number
+type ScoreList = array<Score>
+type NameToScore = map<string, Score>
+
+value best: Score := 100
+value scores: ScoreList := [80, 90, 100]
+```
+
+Aliases can target built-in, class, and generic collection types. Aliases must refer to types already declared.
+
+### Generic functions
+
+```astra
+fn identity<T>(item: T): T
+  return item
+end
+
+speak identity(42)
+speak identity("ASTRA")
+```
+
+Generic type parameters are inferred from arguments at runtime. Collection type arguments are validated recursively when a typed value is declared or passed.
+
+## 3. Operators
 
 Arithmetic: `+`, `-`, `*`, `/`, `%`, `^`.
 
@@ -35,11 +75,11 @@ Comparison: `==`, `!=`, `<`, `<=`, `>`, `>=`.
 
 Boolean: `and`, `or`, `not`.
 
-Unary plus and minus are supported. Boolean operators short-circuit.
+Unary plus and minus are supported. `and` and `or` short-circuit. Addition concatenates if either operand is a string; otherwise arithmetic requires finite numbers. Division and remainder by zero raise runtime errors.
 
-## Statements
+## 4. Statements
 
-### Output and assignment
+### Output, declarations, assignment
 
 ```astra
 speak "Hello"
@@ -48,7 +88,7 @@ score += 5
 score = score * 2
 ```
 
-Compound assignments: `+=`, `-=`, `*=`, `/=`.
+Compound assignment operators: `+=`, `-=`, `*=`, `/=`. Values are declared with `value name := expression`; optional annotations use `value name: type := expression`.
 
 ### Conditions
 
@@ -59,6 +99,8 @@ else
   speak "Try again"
 end
 ```
+
+Each branch has its own block scope.
 
 ### Loops
 
@@ -72,7 +114,11 @@ for item in [1, 2, 3] do
 end
 ```
 
-`for` iterates over arrays and strings. `break` and `continue` are supported inside loops. They cannot cross function boundaries.
+- `while` repeats while the condition is truthy.
+- `for ... in` iterates over arrays, strings, or map keys.
+- `break` exits the nearest loop.
+- `continue` starts the next iteration.
+- Loop control cannot cross a function boundary.
 
 ### Functions
 
@@ -84,32 +130,40 @@ end
 speak add(2, 3)
 ```
 
-Functions support lexical closures, recursion, typed parameters, optional return type annotations, and `return`. A function without an explicit return produces null.
+Functions support lexical closures, recursion, parameters, generic type parameters, optional parameter annotations, optional return annotations, and `return`. A function with no explicit return produces null. Function parameters are local to the call.
 
-### Classes
+### Classes and inheritance
 
 ```astra
-class Counter
-  fn init(self, start: number)
-    self.value = start
+class Animal
+  fn init(self, name: string)
+    self.name = name
   end
 
-  fn increment(self): number
-    self.value += 1
-    return self.value
+  fn speak(self): string
+    return self.name
   end
 end
 
-value counter: Counter := Counter(5)
-speak counter.increment()
+class Dog extends Animal
+  fn speak(self): string
+    return super.speak() + " says woof"
+  end
+end
+
+value pet: Animal := Dog("Mochi")
+speak pet.speak()
 ```
 
-- Class bodies contain methods.
-- `init` is the optional constructor.
-- Every method declares `self` as its first parameter.
+- Classes contain methods.
+- `init` is the optional constructor; a derived class can inherit it.
+- Every instance method declares `self` as its first parameter.
 - Instance fields are created by assigning to `self.field`.
-- Methods are called with `instance.method(...)`.
-- Inheritance, static methods, and access modifiers are not implemented in v0.3.
+- Single inheritance uses `class Child extends Parent`.
+- `super.method(...)` invokes a parent implementation.
+- Class types accept instances of that class and its subclasses.
+
+Multiple inheritance, static methods, access modifiers, interfaces, and traits are not implemented.
 
 ### Exceptions
 
@@ -123,17 +177,77 @@ finally
 end
 ```
 
-`catch` also receives interpreter runtime errors as strings. `finally` runs when control leaves the try block, including a return.
+`throw` raises a language value. `catch` receives the thrown value or a runtime error message as a string. `finally` executes when control leaves the try block, including on return, break, or continue. A failure in finally replaces a pending control transfer or error.
 
-## Arrays and strings
+## 5. Arrays, maps, and strings
 
-Array literals use square brackets. Indices start at zero. Both arrays and strings expose `.length`. Arrays support `.push(value)`, `.pop()`, `.includes(value)`, `.join(separator)`, and `.slice(start, end)`. Strings support `.upper()`, `.lower()`, `.trim()`, `.includes(value)`, `.split(separator)`, and `.replace(old, new)`.
+### Arrays
 
-## Modules
+Array literals use square brackets and indexes start at zero.
+
+```astra
+value numbers := [10, 20, 30]
+numbers[1] = 99
+numbers.push(40)
+speak numbers.length
+```
+
+Array members:
+- `.length`
+- `.push(value)`
+- `.pop()`
+- `.includes(value)`
+- `.join(separator)`
+- `.slice(start, end)`
+
+### Maps
+
+Map literals use braces and key/value pairs.
+
+```astra
+value user := {"name": "Ada", "age": 17}
+speak user["name"]
+user["age"] = 18
+speak user.get("age")
+```
+
+Map members:
+- `.size` / `.length`
+- `.get(key)`, `.set(key, value)`, `.has(key)`, `.delete(key)`
+- `.keys()`, `.values()`, `.entries()`
+
+Map iteration with `for ... in` yields keys. A missing map index raises an error; `.get(key)` returns null for a missing key.
+
+### Strings
+
+Strings expose `.length`, `.upper()`, `.lower()`, `.trim()`, `.includes(value)`, `.split(separator)`, and `.replace(old, new)`.
+
+## 6. Async functions
+
+```astra
+import "std/async" as async
+
+async fn getScore(): number
+  await async.sleep(10)
+  return 42
+end
+
+value task := getScore()
+speak await task
+```
+
+Calling an async function returns a task. `await` waits for the task and produces its result. `std/async` currently exposes `sleep(milliseconds)` and `resolve(value)`. Sleep durations are clamped to 0–30,000 ms.
+
+The async implementation uses JavaScript promises and independent interpreter call contexts. It is not a worker-thread runtime and does not provide CPU-parallel execution, cancellation, or structured-concurrency guarantees.
+
+## 7. Modules and packages
+
+### File modules
 
 ```astra
 # helpers.astra
 export value answer := 42
+
 export fn double(n: number): number
   return n * 2
 end
@@ -145,12 +259,47 @@ speak helpers.answer
 speak helpers.double(21)
 ```
 
-Paths for file modules are resolved relative to the importing file. Only exported values, functions, and classes are exposed as module members. Built-in standard modules are imported with names such as `std/math`.
+File module paths are resolved relative to the importing file and must remain inside the project directory after resolving symlinks. Only exported values, functions, and classes are exposed on the module object.
 
-## Runtime limits
+Built-in modules are imported with names such as `std/math`.
 
-The interpreter enforces an execution-step budget and a per-loop iteration limit to prevent accidental runaway programs. These are implementation safeguards, not language-level guarantees.
+### Local packages
 
-## Not yet implemented
+A project may contain `astra.json`; installed packages are stored under `packages/<name>`. Each local package source must include `astra-package.json` with `name`, `version`, and `entry` fields.
 
-The v0.3 interpreter does not implement inheritance, dictionaries/maps, user-defined operators, asynchronous execution, package management, a debugger, a bytecode compiler, or a formal static type checker. Type checks currently happen at runtime.
+```astra
+import "mylib" as lib
+speak lib.answer
+```
+
+The package manager supports local folder copying, validation, and an `astra.lock.json` record. It does not download from a public registry, solve version ranges, verify signatures, or install transitive dependencies.
+
+## 8. CLI and development tools
+
+- `astra run file.astra`: execute with the interpreter.
+- `astra check file.astra`: parse and run the best-effort static checker.
+- `astra compile file.astra [output.ab.json]`: compile the VM-supported subset to JSON bytecode.
+- `astra vm file.astra`: compile and execute directly in the VM.
+- `astra vm-file output.ab.json`: validate and execute saved bytecode.
+- `astra debug file.astra`: step through AST nodes interactively.
+- `astra pkg init|add|install|remove`: manage local packages.
+- `npm test`: run the automated regression suite.
+
+The static checker is intentionally conservative and incomplete. It can miss errors and can report false positives in unsupported or dynamic code. Runtime checks remain authoritative.
+
+## 9. Bytecode VM subset
+
+The stack VM has a separate compiler, instruction validator, and runtime. It currently supports:
+- Declarations, variable access and assignment.
+- Output, literals, arithmetic, comparisons, unary and short-circuit boolean expressions.
+- Arrays, maps, indexing, indexed assignment, and length/size properties.
+- `if / else`, `while`, `for ... in`, `break`, and `continue`.
+- Lexical block scopes, including nested loops.
+
+Functions, classes, file modules, exceptions, and async are interpreter-only. Compiling unsupported syntax produces an explicit compiler error; the CLI does not silently fall back to the interpreter. Saved bytecode is validated for known opcodes, operand counts, jump bounds, and a final HALT instruction before execution.
+
+## 10. Runtime limits and known gaps
+
+The interpreter enforces a total execution-step budget and a per-loop iteration limit. The VM has its own instruction budget. These safeguards reduce accidental runaway programs; they are not a sandbox against hostile code.
+
+Not implemented in this release: native-code compilation, bytecode optimization, inheritance beyond single inheritance, static methods, access modifiers, interfaces/traits, package registry/semver solving, module hot reload, cancellation, worker-thread parallelism, a full IDE debugger, a language server, and a formally sound static type system.
