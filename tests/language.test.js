@@ -61,7 +61,7 @@ test("supports built-in standard modules",()=>assert.deepEqual(execute(
 ),[9,"ASTRA",1,2,3]));
 test("supports array helpers and mutation",()=>assert.deepEqual(execute(
   'import "std/array" as array\nvalue items := [3, 1, 2]\narray.push(items, 4)\nspeak array.length(items)\nspeak array.sort(items)\nspeak array.pop(items)'
-),[4,[1,2,3],4]));
+),[4,[1,2,3,4],4]));
 test("checks function return types",()=>assert.throws(()=>execute(
   'fn wrong(): number\nreturn "text"\nend\nwrong()'
 ),/Type error/));
