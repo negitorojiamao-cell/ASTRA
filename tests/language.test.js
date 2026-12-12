@@ -65,3 +65,29 @@ test("supports array helpers and mutation",()=>assert.deepEqual(execute(
 test("checks function return types",()=>assert.throws(()=>execute(
   'fn wrong(): number\nreturn "text"\nend\nwrong()'
 ),/Type error/));
+
+test("runs a for loop with break and continue",()=>assert.deepEqual(execute(
+  "for n in [1, 2, 3, 4, 5] do\nif n == 2 then\ncontinue\nend\nif n == 5 then\nbreak\nend\nspeak n\nend"
+),[1,3,4]));
+test("creates a fresh block scope for each while iteration",()=>assert.deepEqual(execute(
+  "value i := 0\nwhile i < 3 do\nvalue temporary := i\nspeak temporary\ni += 1\nend"
+),[0,1,2]));
+test("catches interpreter runtime errors",()=>assert.deepEqual(execute(
+  'try\nspeak 1 / 0\ncatch problem\nspeak problem\nend'
+),["Division by zero"]));
+test("supports empty return before finally",()=>assert.deepEqual(execute(
+  'fn done()\ntry\nreturn\nfinally\nspeak "closed"\nend\nend\ndone()\nspeak "after"'
+),["closed","after"]));
+test("rejects return outside a function",()=>assert.throws(()=>execute("return 1"),/outside a function/));
+test("supports class instance types",()=>assert.deepEqual(execute(
+  "class Point\nfn init(self, x: number, y: number)\nself.x = x\nself.y = y\nend\nfn sum(self): number\nreturn self.x + self.y\nend\nend\nvalue p: Point := Point(4, 9)\nspeak p.sum()"
+),[13]));
+test("supports string and array methods",()=>assert.deepEqual(execute(
+  'value word := " Astra "\nspeak word.trim().upper()\nvalue list := [1, 2]\nlist.push(3)\nspeak list.length\nspeak list.join("-")'
+),["ASTRA",3,"1-2-3"]));
+test("supports math, text, sequence, and array standard modules",()=>assert.deepEqual(execute(
+  'import "std/math" as math\nimport "std/text" as text\nimport "std/sequence" as seq\nimport "std/array" as array\nspeak math.sqrt(49)\nspeak text.contains("ASTRA", "TRA")\nspeak seq.range(2, 5)\nspeak array.reverse([1, 2, 3])'
+),[7,true,[2,3,4],[3,2,1]]));
+test("function break does not break its caller loop",()=>assert.throws(()=>execute(
+  "fn invalid()\nbreak\nend\nwhile true do\ninvalid()\nend"
+),/cannot cross a function boundary/));
