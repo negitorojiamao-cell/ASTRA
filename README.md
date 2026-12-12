@@ -1,99 +1,65 @@
 # ASTRA
 
-ASTRA is an experimental interpreted programming language implemented in Node.js. Programs use the `.astra` extension and are processed by ASTRA's own lexer, parser, AST, and interpreter.
+ASTRA is an experimental interpreted programming language implemented in Node.js. It uses its own .astra syntax, lexer, parser, abstract syntax tree, and tree-walking interpreter. ASTRA source is not JavaScript.
 
 ## Requirements
-
 - Node.js 18 or newer
 - No third-party runtime dependencies
 
-## Run
-
+## Get started
 ```powershell
 git clone https://github.com/negitorojiamao-cell/ASTRA.git
 cd ASTRA
+node ./bin/astra.js --version
+node ./bin/astra.js check examples/hello.astra
 node ./bin/astra.js run examples/hello.astra
 npm test
 ```
 
-## Language tour
-
-### Values and output
-
+## Example
 ```astra
 value name := "ASTRA"
-value score: number := 42
-speak name
-speak score
-```
+speak "Hello, " + name
 
-Built-in types: `number`, `string`, `boolean`, `array`, `function`, and `any`.
-
-### Functions
-
-```astra
-fn add(a: number, b: number)
-  return a + b
+fn factorial(n: number): number
+  if n <= 1 then
+    return 1
+  end
+  return n * factorial(n - 1)
 end
 
-speak add(10, 32)
+speak factorial(5)
 ```
 
-Functions support recursion and return values.
+## Language features
+- Variables and values: numbers, strings, booleans, null, arrays, functions, classes, instances, modules.
+- Type annotations on variables, function parameters, and return values; built-in types, class types, and simple type aliases.
+- Arithmetic, comparison and short-circuit boolean operators.
+- if / else, while, for ... in, break, and continue.
+- Functions with lexical closures, recursion, parameters, and return values.
+- Classes with constructors (init), instance fields (self.field), and methods.
+- Exceptions with throw, try, catch, and finally.
+- Arrays and strings with common methods.
+- File modules with import and export.
+- Built-in modules: std/math, std/text, std/array, std/random, and std/sequence.
+- CLI syntax validation using check, program execution using run, and --version / --help.
+- Automated regression tests and GitHub Actions CI on Node.js 18, 20, and 22.
 
-### Arrays
-
-```astra
-value numbers := [10, 20, 30]
-speak numbers[0]
-numbers[1] = 99
-speak numbers.length
+## Commands
+```powershell
+node ./bin/astra.js run <file.astra>
+node ./bin/astra.js check <file.astra>
+node ./bin/astra.js --version
+node ./bin/astra.js --help
+npm test
 ```
 
-Array indices start at zero.
+## Documentation
+- Language specification: docs/LANGUAGE_SPEC.md
+- Standard library reference: docs/STANDARD_LIBRARY.md
+- Advanced example: examples/advanced.astra
 
-### Type aliases
+## Project status
+ASTRA v0.3 is an early-stage language implementation, not yet a production-ready general-purpose language. The current implementation is an interpreter, not a bytecode or native-code compiler. See the language specification for supported features and known limitations.
 
-```astra
-type Score = number
-value best: Score := 100
-speak best
-```
-
-### Modules
-
-Create `math.astra`:
-
-```astra
-export value answer := 42
-
-export fn double(n: number)
-  return n * 2
-end
-```
-
-Import it from another ASTRA file:
-
-```astra
-import "math.astra" as math
-speak math.answer
-speak math.double(21)
-```
-
-Module paths are resolved relative to the importing file. Only declarations marked with `export` are visible through the module alias.
-
-## Current language features
-
-- Lexer, parser, AST and tree-walking interpreter
-- Variables, primitive values and type annotations
-- Arithmetic, comparisons and boolean operators
-- Conditional branches and while loops
-- Functions, parameters, return values and recursion
-- Arrays, indexing, mutation and `length`
-- Type aliases and module imports/exports
-- Runtime errors and execution limits
-- Automated tests using Node's built-in test runner
-
-## Status
-
-ASTRA is early-stage software. The language grammar and runtime behavior may change as the specification matures. The current implementation is a tree-walking interpreter; it does not compile to JavaScript.
+Not implemented in v0.3: inheritance, dictionaries/maps, generics, asynchronous execution, package management, a debugger, a bytecode compiler, and static type checking.
