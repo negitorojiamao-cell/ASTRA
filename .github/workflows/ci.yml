@@ -38,3 +38,28 @@ jobs:
           node ./bin/astra.js vm-file "$RUNNER_TEMP/astra-vm.ab.json"
       - name: Check CLI version
         run: node ./bin/astra.js --version
+
+  windows-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run regression tests on Windows
+        run: npm test
+      - name: Check and run ASTRA programs on Windows
+        shell: pwsh
+        run: |
+          Get-ChildItem examples -Filter *.astra | ForEach-Object {
+            node ./bin/astra.js check $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          node ./bin/astra.js run examples/async.astra
+      - name: Compile and run VM bytecode on Windows
+        shell: pwsh
+        run: |
+          $bytecode = Join-Path $env:RUNNER_TEMP "astra-vm.ab.json"
+          node ./bin/astra.js compile examples/vm.astra $bytecode
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ./bin/astra.js vm-file $bytecode
