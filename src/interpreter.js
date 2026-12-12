@@ -20,13 +20,13 @@ const isControl=e=>e instanceof ReturnSignal||e instanceof BreakSignal||e instan
 export class Interpreter {
   constructor(output=console.log,options={}){
     this.output=output;this.env=options.env??new Environment();this.steps=0;this.loopDepth=0;this.functionDepth=0;
-    this.baseDir=options.baseDir??process.cwd();this.moduleCache=options.moduleCache??new Map();this.trace=options.trace??null;
+    this.baseDir=options.baseDir??process.cwd();this.moduleCache=options.moduleCache??new Map();this.trace=options.trace??null;this.debugger=options.debugger??null;
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"]]);
   }
   async run(program){for(const statement of program.body)await this.execute(statement);return this.env;}
-  tick(node){if(++this.steps>500000)throw new Error("ASTRA: execution-step limit exceeded");if(this.trace)this.trace({step:this.steps,node:node.type});}
+  async tick(node){if(++this.steps>500000)throw new Error("ASTRA: execution-step limit exceeded");const event={step:this.steps,node:node.type};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);}
   async execute(node){
-    this.tick(node);
+    await this.tick(node);
     switch(node.type){
       case "Declare":{const v=await this.evaluate(node.value);this.checkType(v,node.annotation);this.env.define(node.name,v,node.annotation);break;}
       case "Speak":this.output(await this.evaluate(node.value));break;
@@ -70,7 +70,7 @@ export class Interpreter {
       case "Map":{const out=new Map();for(const entry of node.entries)out.set(await this.evaluate(entry.key),await this.evaluate(entry.value));return out;}
       case "Index":{const obj=await this.evaluate(node.object),i=await this.evaluate(node.index);if(obj instanceof Map){if(!obj.has(i))throw new Error("Map key not found: "+String(i));return obj.get(i);}if(!Array.isArray(obj)&&typeof obj!=="string")throw new Error("Indexing requires an array, map, or string");if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("Index out of range");return obj[i];}
       case "Member":return this.getMember(await this.evaluate(node.object),node.property);
-      case "Call":{const callee=await this.evaluate(node.callee),args=[];for(const a of node.args)args.push(await this.evaluate(a));const result=this.call(callee,args);const asyncCall=(callee?.kind==="user-function"&&callee.declaration.async)||(callee?.kind==="bound-method"&&callee.fn.declaration.async)||(callee?.kind==="async-native-function");return asyncCall?{kind:"task",promise:result}:{kind:"resolved",value:await result};}
+      case "Call":{const callee=await this.evaluate(node.callee),args=[];for(const a of node.args)args.push(await this.evaluate(a));const result=this.call(callee,args);const asyncCall=(callee?.kind==="user-function"&&callee.declaration.async)||(callee?.kind==="bound-method"&&callee.fn.declaration.async)||(callee?.kind==="async-native-function");return asyncCall?{kind:"task",promise:result}:await result;}
       default:throw new Error("Unknown ASTRA expression: "+node.type);
     }
   }
@@ -118,10 +118,10 @@ export class Interpreter {
     if(args.length!==expected)throw new Error("Function '"+d.name+"' expects "+expected+" argument(s), got "+args.length);
     const local=new Environment(fn.closure);let offset=0;
     if(receiver&&fn.ownerClass?.parent)local.define("super",{kind:"super",receiver,klass:fn.ownerClass.parent});offset=1;}
-    for(let i=offset;i<params.length;i++){const a=args[i-offset],p=params[i];this.checkType(a,p.annotation);local.define(p.name,a,p.annotation);}
+    for(let i=offset;i<params.length;i++){const a=args[i-offset],p=params[i];if(!d.typeParams?.includes(p.annotation))this.checkType(a,p.annotation);local.define(p.name,a,p.annotation);}
     const old=this.env,oldLoopDepth=this.loopDepth,oldFunctionDepth=this.functionDepth;this.env=local;this.loopDepth=0;this.functionDepth++;let result=null;
     try{for(const s of d.body)await this.execute(s);}catch(e){if(e instanceof ReturnSignal)result=e.value;else if(e instanceof BreakSignal||e instanceof ContinueSignal)throw new Error("Loop control cannot cross a function boundary");else throw e;}finally{this.env=old;this.loopDepth=oldLoopDepth;this.functionDepth=oldFunctionDepth;}
-    this.checkType(result,d.returnType);return result;
+    if(!d.typeParams?.includes(d.returnType))this.checkType(result,d.returnType);return result;
   }
   async importModule(node){
     if(this.env.has(node.name))throw new Error("'"+node.name+"' is already declared");
