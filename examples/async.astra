@@ -1,0 +1,13 @@
+# Async functions return task values. Await them to get results.
+import "std/async" as async
+
+async fn delayedDouble(value: number): number
+  await async.sleep(25)
+  return value * 2
+end
+
+value first := delayedDouble(21)
+value second := delayedDouble(10)
+
+speak await first
+speak await second
