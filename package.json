@@ -1,0 +1,17 @@
+{
+  "name": "astra-language",
+  "version": "0.1.0",
+  "description": "ASTRA - a small interpreted programming language built with Node.js",
+  "type": "module",
+  "private": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "astra": "./bin/astra.js"
+  },
+  "scripts": {
+    "start": "node ./bin/astra.js",
+    "test": "node --test"
+  }
+}
