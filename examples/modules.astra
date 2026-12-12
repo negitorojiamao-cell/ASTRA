@@ -1,0 +1,3 @@
+import "math.astra" as math
+speak math.answer
+speak math.double(21)
