@@ -107,6 +107,7 @@ export class BytecodeCompiler {
 }
 const OPCODES=new Set(["CONST","LOAD","DECLARE","STORE","PRINT","POP","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","HALT"]);
 const JUMP_ARGUMENTS={JUMP:0,JUMP_IF_FALSE:0,ITER_INIT:2,ITER_NEXT:3};
+const ARGUMENT_COUNTS={CONST:1,LOAD:1,DECLARE:1,STORE:1,PRINT:0,POP:0,TO_BOOL:0,ENTER_SCOPE:0,EXIT_SCOPE:0,UNARY:1,BINARY:1,BUILD_ARRAY:1,BUILD_MAP:1,SET_INDEX:0,GET_INDEX:0,GET_MEMBER:1,JUMP:1,JUMP_IF_FALSE:1,ITER_INIT:3,ITER_NEXT:4,ITER_END:1,ITER_DROP:1,HALT:0};
 export function validateBytecode(code){
   if(!Array.isArray(code)||code.length===0)throw new Error("ASTRA bytecode: instructions must be a non-empty array");
   let haltCount=0;
@@ -116,13 +117,12 @@ export function validateBytecode(code){
     if(typeof instruction.op!=="string"||!OPCODES.has(instruction.op))throw new Error("ASTRA bytecode: unknown opcode at "+index);
     if(!Array.isArray(instruction.args))throw new Error("ASTRA bytecode: args must be an array at "+index);
     const args=instruction.args;
+    if(args.length!==ARGUMENT_COUNTS[instruction.op])throw new Error("ASTRA bytecode: incorrect operand count at "+index);
     if(instruction.op in JUMP_ARGUMENTS){
       const target=args[JUMP_ARGUMENTS[instruction.op]];
       if(!Number.isInteger(target)||target<0||target>=code.length)throw new Error("ASTRA bytecode: invalid jump target at "+index);
     }
     if(["LOAD","DECLARE","STORE","GET_MEMBER"].includes(instruction.op)&&typeof args[0]!=="string")throw new Error("ASTRA bytecode: expected a string operand at "+index);
-    if(["ENTER_SCOPE","EXIT_SCOPE","PRINT","POP","TO_BOOL","SET_INDEX","GET_INDEX","ITER_END","HALT"].includes(instruction.op)&&args.length!==0)throw new Error("ASTRA bytecode: unexpected operands at "+index);
-    if(instruction.op==="CONST"&&args.length!==1)throw new Error("ASTRA bytecode: CONST expects one operand");
     if(["UNARY","BINARY"].includes(instruction.op)&&typeof args[0]!=="string")throw new Error("ASTRA bytecode: invalid operator at "+index);
     if(["BUILD_ARRAY","BUILD_MAP"].includes(instruction.op)&&(!Number.isInteger(args[0])||args[0]<0||args[0]>100000))throw new Error("ASTRA bytecode: invalid collection size at "+index);
     if(["ITER_INIT","ITER_NEXT"].includes(instruction.op)&& (typeof args[0]!=="string"||!Number.isInteger(args[1])||args[1]<0))throw new Error("ASTRA bytecode: invalid iterator operands at "+index);
