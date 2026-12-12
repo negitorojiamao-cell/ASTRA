@@ -12,8 +12,10 @@ class Environment {
   assign(name,value){if(this.values.has(name)){this.values.set(name,value);return;}if(this.parent){this.parent.assign(name,value);return;}throw new Error(`Unknown variable '${name}'`);}
 }
 class ReturnSignal{constructor(value){this.value=value;}}
+class BreakSignal{}
+class ContinueSignal{}
 class AstraThrown{constructor(value){this.value=value;}}
-const isControl=e=>e instanceof ReturnSignal;
+const isControl=e=>e instanceof ReturnSignal||e instanceof BreakSignal||e instanceof ContinueSignal;
 
 export class Interpreter {
   constructor(output=console.log,options={}){
@@ -29,12 +31,14 @@ export class Interpreter {
       case "Speak":this.output(this.evaluate(node.value));break;
       case "AssignTarget":{const v=this.evaluate(node.value);this.assignTarget(node.target,node.op,v);break;}
       case "If":{const scope=new Environment(this.env),old=this.env;this.env=scope;try{for(const s of (this.truthy(this.evaluate(node.test))?node.consequent:node.alternate))this.execute(s);}finally{this.env=old;}break;}
-      case "While":{let guard=0;while(this.truthy(this.evaluate(node.test))){if(++guard>50000)throw new Error("ASTRA: loop iteration limit exceeded");for(const s of node.body)this.execute(s);}break;}
-      case "For":{const iterable=this.evaluate(node.iterable);if(!Array.isArray(iterable)&&typeof iterable!=="string")throw new Error("for requires an array or string");if(iterable.length>50000)throw new Error("ASTRA: loop iteration limit exceeded");const old=this.env,scope=new Environment(old);this.env=scope;try{scope.define(node.name,null);for(const item of iterable){scope.assign(node.name,item);const iteration=new Environment(scope),prev=this.env;this.env=iteration;try{for(const s of node.body)this.execute(s);}finally{this.env=prev;}}}finally{this.env=old;}break;}
+      case "While":{let guard=0;while(this.truthy(this.evaluate(node.test))){if(++guard>50000)throw new Error("ASTRA: loop iteration limit exceeded");try{for(const s of node.body)this.execute(s);}catch(e){if(e instanceof BreakSignal)break;if(e instanceof ContinueSignal)continue;throw e;}}break;}
+      case "For":{const iterable=this.evaluate(node.iterable);if(!Array.isArray(iterable)&&typeof iterable!=="string")throw new Error("for requires an array or string");if(iterable.length>50000)throw new Error("ASTRA: loop iteration limit exceeded");const old=this.env,scope=new Environment(old);this.env=scope;try{scope.define(node.name,null);for(const item of iterable){scope.assign(node.name,item);const iteration=new Environment(scope),prev=this.env;this.env=iteration;try{try{for(const s of node.body)this.execute(s);}catch(e){if(e instanceof BreakSignal)break;if(e instanceof ContinueSignal)continue;throw e;}}finally{this.env=prev;}}}finally{this.env=old;}break;}
       case "Function":this.env.define(node.name,{kind:"user-function",declaration:node,closure:this.env},"function");break;
       case "Class":{const methods=new Map();for(const m of node.methods)methods.set(m.name,{kind:"user-function",declaration:m,closure:this.env});const klass={kind:"class",name:node.name,methods,closure:this.env};this.env.define(node.name,klass,node.name);this.types.set(node.name,{classType:node.name});break;}
       case "Return":throw new ReturnSignal(this.evaluate(node.value));
       case "Throw":throw new AstraThrown(this.evaluate(node.value));
+      case "Break":throw new BreakSignal();
+      case "Continue":throw new ContinueSignal();
       case "Try":this.executeTry(node);break;
       case "TypeAlias":if(!this.types.has(node.target))throw new Error(`Unknown base type '${node.target}'`);this.types.set(node.name,this.types.get(node.target));break;
       case "Import":this.importModule(node);break;
@@ -45,7 +49,8 @@ export class Interpreter {
   executeTry(node){
     let pending=null;
     try{for(const s of node.body)this.execute(s);}catch(error){
-      if(error instanceof AstraThrown){if(node.handler){const scope=new Environment(this.env);scope.define(node.handler.name,error.value);const old=this.env;this.env=scope;try{for(const s of node.handler.body)this.execute(s);}catch(caught){pending=caught;}finally{this.env=old;}}else pending=error;}
+      if(isControl(error))pending=error;
+      else if(error instanceof AstraThrown){if(node.handler){const scope=new Environment(this.env);scope.define(node.handler.name,error.value);const old=this.env;this.env=scope;try{for(const s of node.handler.body)this.execute(s);}catch(caught){pending=caught;}finally{this.env=old;}}else pending=error;}
       else if(isControl(error))pending=error;
       else if(node.handler){const scope=new Environment(this.env);scope.define(node.handler.name,String(error?.message??error));const old=this.env;this.env=scope;try{for(const s of node.handler.body)this.execute(s);}catch(caught){pending=caught;}finally{this.env=old;}}
       else pending=error;
