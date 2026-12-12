@@ -12,8 +12,7 @@
   },
   "scripts": {
     "start": "node ./bin/astra.js",
-    "test": "node --test",
-    "check:examples": "node ./scripts/check-examples.js"
+    "test": "node --test"
   },
   "exports": {
     "./lexer": "./src/lexer.js",
