@@ -10,7 +10,7 @@ export class Lexer {
       if (/[0-9]/.test(c)) { this.number(); continue; }
       if (/[A-Za-z_]/.test(c)) { this.identifier(); continue; }
       const two = c + this.peek(1);
-      if (["==","!=","<=",">=","+=","-=","*=","/="].includes(two)) { this.add("OP", two); this.advance(); this.advance(); continue; }
+      if (["==","!=","<=",">=","+=","-=","*=","/=",":="].includes(two)) { this.add("OP", two); this.advance(); this.advance(); continue; }
       if ("+-*/%^=<>!()".includes(c)) { this.add("OP", c); this.advance(); continue; }
       throw this.error("Unexpected character " + JSON.stringify(c));
     }
