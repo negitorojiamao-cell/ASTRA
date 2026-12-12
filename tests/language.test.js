@@ -7,12 +7,13 @@ import { Lexer } from "../src/lexer.js";
 import { Parser } from "../src/parser.js";
 import { Interpreter } from "../src/interpreter.js";
 
-function execute(source,options={}) {
+function execute(source,options={}){
   const output=[];
   const program=new Parser(new Lexer(source).scan()).parse();
   new Interpreter(v=>output.push(v),options).run(program);
   return output;
 }
+
 test("prints strings and variables",()=>assert.deepEqual(execute('value name := "ASTRA"\nspeak name'),["ASTRA"]));
 test("evaluates arithmetic precedence",()=>assert.deepEqual(execute("speak 2 + 3 * 4"),[14]));
 test("runs if/else",()=>assert.deepEqual(execute('value n := 5\nif n > 3 then\nspeak "yes"\nelse\nspeak "no"\nend'),["yes"]));
@@ -28,8 +29,39 @@ test("imports exported module members",()=>{
   try{
     mkdirSync(join(dir,"lib"));
     writeFileSync(join(dir,"lib","math.astra"),"export value base := 40\nexport fn twice(n)\nreturn n * 2\nend\n");
-    const out=execute('import "lib/math.astra" as math\nspeak math.base\nspeak math.twice(21)',{baseDir:dir});
-    assert.deepEqual(out,[40,42]);
+    assert.deepEqual(execute('import "lib/math.astra" as math\nspeak math.base\nspeak math.twice(21)',{baseDir:dir}),[40,42]);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
 test("rejects wrong function argument count",()=>assert.throws(()=>execute("fn one(x)\nreturn x\nend\nspeak one()"),/expects 1 argument/));
+
+test("creates classes, initializes fields and calls methods",()=>assert.deepEqual(execute(
+  "class Counter\nfn init(self, start: number)\nself.value = start\nend\nfn add(self, amount: number): number\nself.value += amount\nreturn self.value\nend\nend\nvalue count: Counter := Counter(10)\nspeak count.add(5)\nspeak count.value"
+),[15,15]));
+test("checks class types",()=>assert.throws(()=>execute(
+  'class User\nfn init(self)\nself.name = "A"\nend\nend\nvalue n: number := User()'
+),/Type error/));
+test("supports for loops over arrays and strings",()=>assert.deepEqual(execute(
+  'for item in [2, 4, 6] do\nspeak item\nend\nfor letter in "ab" do\nspeak letter\nend'
+),[2,4,6,"a","b"]));
+test("supports break and continue",()=>assert.deepEqual(execute(
+  "value n := 0\nwhile n < 6 do\nn += 1\nif n == 2 then\ncontinue\nend\nif n == 5 then\nbreak\nend\nspeak n\nend"
+),[1,3,4]));
+test("rejects break outside loops",()=>assert.throws(()=>execute("break"),/outside a loop/));
+test("catches thrown values and executes finally",()=>assert.deepEqual(execute(
+  'try\nthrow "problem"\ncatch error\nspeak error\nfinally\nspeak "cleanup"\nend'
+),["problem","cleanup"]));
+test("executes finally before returning",()=>assert.deepEqual(execute(
+  'fn value()\ntry\nreturn 7\nfinally\nspeak "finally"\nend\nend\nspeak value()'
+),["finally",7]));
+test("does not let function break escape into caller loop",()=>assert.throws(()=>execute(
+  "fn invalid()\nbreak\nend\nwhile true do\ninvalid()\nend"
+),/cannot cross a function boundary/));
+test("supports built-in standard modules",()=>assert.deepEqual(execute(
+  'import "std/math" as math\nimport "std/text" as text\nimport "std/sequence" as seq\nspeak math.sqrt(81)\nspeak text.upper("astra")\nfor n in seq.range(1, 4) do\nspeak n\nend'
+),[9,"ASTRA",1,2,3]));
+test("supports array helpers and mutation",()=>assert.deepEqual(execute(
+  'import "std/array" as array\nvalue items := [3, 1, 2]\narray.push(items, 4)\nspeak array.length(items)\nspeak array.sort(items)\nspeak array.pop(items)'
+),[4,[1,2,3],4]));
+test("checks function return types",()=>assert.throws(()=>execute(
+  'fn wrong(): number\nreturn "text"\nend\nwrong()'
+),/Type error/));
