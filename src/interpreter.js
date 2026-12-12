@@ -197,36 +197,31 @@ export class Interpreter {
   checkType(value,annotation){
     if(!annotation)return;
     if(this.genericBindings.has(annotation))return this.checkType(value,this.genericBindings.get(annotation));
-    const expected=this.types.get(annotation);
-    if(expected===undefined)throw new Error("Unknown type "+annotation);
-    if(expected&&typeof expected==="object"&&expected.classType){
-      if(value?.kind!=="instance"||!this.isSubclass(value.klass,expected.classType))throw new Error("Type error: expected "+annotation);
-      return;
-    }
-    if(typeof expected==="string"&&expected!==annotation)return this.checkType(value,expected);
-    const effective=typeof expected==="string"?expected:annotation;
-    const match=effective.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
+    const match=typeof annotation==="string"?annotation.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/):null;
     if(match){
       const base=match[1].toLowerCase(),args=splitTypeArgs(match[2]);
       if(base==="array"||base==="list"){
         if(!Array.isArray(value))throw new Error("Type error: expected "+annotation);
-        for(const item of value)this.checkType(item,args[0]);
-        return;
+        for(const item of value)this.checkType(item,args[0]);return;
       }
       if(base==="map"){
         if(!(value instanceof Map))throw new Error("Type error: expected "+annotation);
-        for(const [key,item] of value){this.checkType(key,args[0]);this.checkType(item,args[1]??"any");}
-        return;
+        for(const [key,item] of value){this.checkType(key,args[0]);this.checkType(item,args[1]??"any");}return;
       }
       if(base==="task"||base==="promise"){
-        if(value?.kind!=="task")throw new Error("Type error: expected "+annotation);
-        return;
+        if(value?.kind!=="task")throw new Error("Type error: expected "+annotation);return;
       }
       throw new Error("Unsupported generic type "+base);
     }
+    const expected=this.types.get(annotation);
+    if(expected===undefined)throw new Error("Unknown type "+annotation);
+    if(expected&&typeof expected==="object"&&expected.classType){
+      if(value?.kind!=="instance"||!this.isSubclass(value.klass,expected.classType))throw new Error("Type error: expected "+annotation);return;
+    }
+    if(typeof expected==="string"&&expected!==annotation)return this.checkType(value,expected);
     const actual=value instanceof Map?"map":Array.isArray(value)?"array":value?.kind==="task"?"task":value===null?"null":typeof value==="boolean"?"boolean":typeof value==="number"?"number":typeof value==="string"?"string":value?.kind?.includes("function")?"function":value?.kind==="instance"?"object":"object";
     if(actual==="number"&&!Number.isFinite(value))throw new Error("Type error: number must be finite");
-    if(effective!=="any"&&actual!==effective)throw new Error("Type error: expected "+annotation+", got "+actual);
+    if(expected!=="any"&&actual!==expected)throw new Error("Type error: expected "+annotation+", got "+actual);
   }
   isSubclass(klass,name){for(let k=klass;k;k=k.parent)if(k.name===name)return true;return false;}
   binary(op,a,b){
