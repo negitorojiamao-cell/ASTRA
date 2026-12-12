@@ -1,0 +1,17 @@
+# The first ASTRA program
+speak "Hello, World!"
+value language := "ASTRA"
+speak language
+
+value score := 85
+if score >= 80 then
+  speak "PASS"
+else
+  speak "FAIL"
+end
+
+value count := 1
+while count <= 3 do
+  speak count
+  count += 1
+end
