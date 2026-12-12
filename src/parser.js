@@ -45,7 +45,8 @@ export class Parser {
   matchKeyword(v){if(this.check("KEYWORD")&&this.peek().value===v){this.advance();return true;}return false;}
   matchOp(v){if(this.checkOp(v)){this.advance();return true;}return false;}
   checkOp(v){return this.check("OP")&&this.peek().value===v;}
-  consume(t,m){if(this.check(t))return this.advance();throw this.error(m);}\n  consumeTypeName(){if(this.check("IDENT")||this.check("KEYWORD"))return this.advance().value;throw this.error("Expected type name");}
+  consume(t,m){if(this.check(t))return this.advance();throw this.error(m);}
+  consumeTypeName(){if(this.check("IDENT")||this.check("KEYWORD"))return this.advance().value;throw this.error("Expected type name");}
   consumeOp(v){if(!this.matchOp(v))throw this.error("Expected "+v);}
   consumeKeyword(v){if(!this.matchKeyword(v))throw this.error("Expected "+v);}
   check(t){return this.peek().type===t;}
