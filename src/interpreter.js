@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, resolve, relative, isAbsolute, sep } from "node:path";
 import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
 
@@ -16,6 +16,8 @@ class BreakSignal extends Error{}
 class ContinueSignal extends Error{}
 class AstraThrown extends Error{constructor(value){super(String(value));this.name="AstraThrown";this.value=value;}}
 const isControl=e=>e instanceof ReturnSignal||e instanceof BreakSignal||e instanceof ContinueSignal;
+const splitTypeArgs=source=>{const out=[];let depth=0,start=0;for(let i=0;i<source.length;i++){if(source[i]==="<")depth++;else if(source[i]===">")depth--;else if(source[i]===","&&depth===0){out.push(source.slice(start,i).trim());start=i+1;}}out.push(source.slice(start).trim());return out;};
+const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));return rel===""||(!rel.startsWith(".."+sep)&&rel!==".."&&!isAbsolute(rel));};
 
 export class Interpreter {
   constructor(output=console.log,options={}){
@@ -41,7 +43,7 @@ export class Interpreter {
       case "Break":if(this.loopDepth===0)throw new Error(this.functionDepth?"Loop control cannot cross a function boundary":"break used outside a loop");throw new BreakSignal();
       case "Continue":if(this.loopDepth===0)throw new Error(this.functionDepth?"Loop control cannot cross a function boundary":"continue used outside a loop");throw new ContinueSignal();
       case "Try":await this.executeTry(node);break;
-      case "TypeAlias":if(this.types.has(node.name))throw new Error("Type '"+node.name+"' is already declared");if(!this.types.has(node.target))throw new Error("Unknown base type '"+node.target+"'");this.types.set(node.name,this.types.get(node.target));break;
+      case "TypeAlias":if(this.types.has(node.name))throw new Error("Type "+node.name+" is already declared");this.validateTypeAnnotation(node.target);this.types.set(node.name,this.types.get(node.target)??node.target);break;
       case "Import":await this.importModule(node);break;
       case "ExpressionStatement":await this.evaluate(node.expression);break;
       default:throw new Error("Unknown ASTRA statement: "+node.type);
@@ -156,10 +158,12 @@ export class Interpreter {
     if(dependency){
       const packageRoot=resolve(this.projectDir,dependency.path);
       path=resolve(packageRoot,dependency.entry);
-      const relativePath=path.slice(packageRoot.length);
-      if(path!==packageRoot&&(!relativePath.startsWith("/")&&!relativePath.startsWith("\\\\")))throw new Error("Invalid package entry path: "+node.source);
-      if(path===packageRoot)throw new Error("Package entry must be a file: "+node.source);
-    }else path=resolve(this.baseDir,node.source);
+      if(!isWithin(resolve(this.projectDir,"packages"),packageRoot)||!isWithin(packageRoot,path))throw new Error("Package import escapes packages directory: "+node.source);
+    }else{
+      if(isAbsolute(node.source)||/^[A-Za-z]:/.test(node.source))throw new Error("Absolute module paths are not allowed");
+      path=resolve(this.baseDir,node.source);
+      if(!isWithin(this.projectDir,path))throw new Error("Module import escapes project directory: "+node.source);
+    }
     let mod=this.moduleCache.get(path);
     if(!mod){const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache});mod={kind:"module",exports:{},types:{}};this.moduleCache.set(path,mod);
       for(const s of program.body){await child.execute(s);if(s.exported){if(["Declare","Function","Class"].includes(s.type))mod.exports[s.name]=child.env.get(s.name);if(["Class","TypeAlias"].includes(s.type))mod.types[s.name]=child.types.get(s.name);}}
