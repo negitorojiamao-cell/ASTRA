@@ -59,7 +59,7 @@ export class TypeChecker {
       case "AssignTarget":{
         const target=this.expression(n.target,scope,ctx),value=this.expression(n.value,scope,ctx);
         if(n.target.type==="Variable"){const expected=scope.get(n.target.name);if(expected&&!this.isGeneric(expected,ctx)&&!this.compatible(value,expected))this.error(n,"Cannot assign "+value+" to "+expected);}
-        else if(n.target.type==="Index"){if(target!=="any"&&!target.startsWith("array")&&!target.startsWith("map"))this.error(n,"Indexed assignment requires an array or map");}
+        else if(n.target.type==="Index"){if(typeof target==="string"&&target!=="any"&&!target.startsWith("array")&&!target.startsWith("map"))this.error(n,"Indexed assignment requires an array or map");}
         break;
       }
       case "If":this.expression(n.test,scope,ctx);this.block(n.consequent,new Map(scope),ctx);this.block(n.alternate,new Map(scope),ctx);break;
