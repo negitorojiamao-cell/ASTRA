@@ -27,7 +27,7 @@ export class BytecodeCompiler {
       case "For":{
         this.expression(node.iterable);const init=this.emit("ITER_INIT",node.name,null);const start=this.instructions.length;const loop={breaks:[],continues:[],continueTarget:null};this.loops.push(loop);
         for(const child of node.body)this.statement(child);
-        const next=this.emit("ITER_NEXT",node.name,start,null);loop.continueTarget=next;const end=this.instructions.length;this.patch(init,1,end);this.patch(next,3,end);for(const b of loop.breaks)this.patch(b,0,end);this.loops.pop();return;
+        const next=this.emit("ITER_NEXT",node.name,start,null);loop.continueTarget=next;const end=this.instructions.length;this.patch(init,1,end);this.patch(next,2,end);for(const j of loop.continues)this.patch(j,0,next);for(const b of loop.breaks)this.patch(b,0,end);this.loops.pop();return;
       }
       case "Break":{const loop=this.loops[this.loops.length-1];if(!loop)throw new Error("ASTRA VM compile error: break outside loop");loop.breaks.push(this.emit("JUMP",null));return;}
       case "Continue":{const loop=this.loops[this.loops.length-1];if(!loop)throw new Error("ASTRA VM compile error: continue outside loop");const jump=this.emit("JUMP",loop.continueTarget??null);if(loop.continueTarget===null)loop.continues.push(jump);return;}
@@ -39,7 +39,19 @@ export class BytecodeCompiler {
       case "Literal":this.emit("CONST",node.value);return;
       case "Variable":this.emit("LOAD",node.name);return;
       case "Unary":this.expression(node.value);this.emit("UNARY",node.op);return;
-      case "Binary":this.expression(node.left);this.expression(node.right);this.emit("BINARY",node.op);return;
+      case "Binary":{
+        if(node.op==="and"){
+          this.expression(node.left);this.emit("TO_BOOL");const jf=this.emit("JUMP_IF_FALSE",null);
+          this.expression(node.right);this.emit("TO_BOOL");const jend=this.emit("JUMP",null);
+          this.patch(jf,0,this.instructions.length);this.emit("CONST",false);this.patch(jend,0,this.instructions.length);return;
+        }
+        if(node.op==="or"){
+          this.expression(node.left);this.emit("TO_BOOL");const jf=this.emit("JUMP_IF_FALSE",null);
+          this.emit("CONST",true);const jend=this.emit("JUMP",null);
+          this.patch(jf,0,this.instructions.length);this.expression(node.right);this.emit("TO_BOOL");this.patch(jend,0,this.instructions.length);return;
+        }
+        this.expression(node.left);this.expression(node.right);this.emit("BINARY",node.op);return;
+      }
       case "Array":for(const item of node.elements)this.expression(item);this.emit("BUILD_ARRAY",node.elements.length);return;
       case "Map":for(const entry of node.entries){this.expression(entry.key);this.expression(entry.value);}this.emit("BUILD_MAP",node.entries.length);return;
       case "Index":this.expression(node.object);this.expression(node.index);this.emit("GET_INDEX");return;
@@ -64,6 +76,7 @@ export class VirtualMachine {
         case "STORE":if(!env.has(a[0]))throw new Error("ASTRA VM: unknown variable '"+a[0]+"'");env.set(a[0],pop());break;
         case "PRINT":this.output(pop());break;
         case "POP":pop();break;
+        case "TO_BOOL":stack.push(Boolean(pop()));break;
         case "UNARY":{const v=pop();if(a[0]==="not")stack.push(!v);else if(typeof v==="number")stack.push(a[0]==="-"?-v:v);else throw new Error("ASTRA VM: unary operator requires a number");break;}
         case "BINARY":{const b=pop(),v=pop();stack.push(this.binary(a[0],v,b));break;}
         case "BUILD_ARRAY":{const items=stack.splice(stack.length-a[0],a[0]);stack.push(items);break;}
