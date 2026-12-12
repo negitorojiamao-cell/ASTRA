@@ -35,7 +35,7 @@ export class TypeChecker {
       case "For":{const t=this.expression(n.iterable,scope,ctx);const item=t==="string"?"string":t.startsWith("array<")?t.slice(6,-1):"any";const s=new Map(scope);s.set(n.name,item);this.block(n.body,s,{...ctx,loop:ctx.loop+1});break;}
       case "Function":this.functionNode(n,scope);break;
       case "Class":{const s=new Map(scope);s.set("self",n.name);if(n.parent)s.set("super",n.parent);for(const method of n.methods)this.functionNode(method,new Map(scope),n.name);break;}
-      case "Return":if(!ctx.returnType)this.error(n,"return outside a function");else{const t=this.expression(n.value,scope,ctx);if(!this.compatible(t,ctx.returnType))this.error(n,"Return type "+t+" does not match "+ctx.returnType);}break;
+      case "Return":if(!ctx.inFunction)this.error(n,"return outside a function");else{const t=this.expression(n.value,scope,ctx);if(!this.compatible(t,ctx.returnType))this.error(n,"Return type "+t+" does not match "+ctx.returnType);}break;
       case "Throw":this.expression(n.value,scope,ctx);break;
       case "Break":case "Continue":if(!ctx.loop)this.error(n,n.type.toLowerCase()+" outside a loop");break;
       case "Try":this.block(n.body,new Map(scope),ctx);if(n.handler){const s=new Map(scope);s.set(n.handler.name,"string");this.block(n.handler.body,s,ctx);}this.block(n.finalizer,new Map(scope),ctx);break;
@@ -50,7 +50,7 @@ export class TypeChecker {
     const scope=new Map(parent),generics=new Set(n.typeParams??[]);
     if(className)scope.set("self",className);
     for(const p of n.params)scope.set(p.name,p.annotation??"any");
-    this.block(n.body,scope,{returnType:n.returnType??null,generics,loop:0});
+    this.block(n.body,scope,{returnType:n.returnType??"any",generics,loop:0,inFunction:true});
   }
   expression(n,scope,ctx){
     switch(n.type){
@@ -62,7 +62,7 @@ export class TypeChecker {
       case "Binary":{const a=this.expression(n.left,scope,ctx),b=this.expression(n.right,scope,ctx);if(["==","!=","<","<=",">",">=","and","or"].includes(n.op))return"boolean";if(n.op==="+"&&(a==="string"||b==="string"))return"string";if(!this.compatible(a,"number")||!this.compatible(b,"number"))this.error(n,"Operator "+n.op+" expects numbers");return"number";}
       case "Array":{let item="any";for(const e of n.elements){const t=this.expression(e,scope,ctx);if(item==="any")item=t;else if(!this.compatible(t,item))item="any";}return"array<"+item+">";}
       case "Map":{let kt="any",vt="any";for(const e of n.entries){const k=this.expression(e.key,scope,ctx),v=this.expression(e.value,scope,ctx);if(kt==="any")kt=k;if(vt==="any")vt=v;}return"map<"+kt+","+vt+">";}
-      case "Index":{const o=this.expression(n.object,scope,ctx);this.expression(n.index,scope,ctx);if(o.startsWith("array<"))return o.slice(6,-1);if(o.startsWith("map<"))return o.split(",").slice(1).join(",").replace(/>$/,"");if(o==="string")return"string";return"any";}
+      case "Index":{const o=this.expression(n.object,scope,ctx);this.expression(n.index,scope,ctx);if(o.startsWith("array<"))return o.slice(6,-1);if(o.startsWith("map<"))return o.slice(o.indexOf(",")+1).replace(/>$/,"");if(o==="string")return"string";return"any";}
       case "Member":{const o=this.expression(n.object,scope,ctx);if(o.startsWith("array<")&&n.property==="length")return"number";if(o==="string"&&n.property==="length")return"number";if(this.classes.has(o)){const cl=this.classes.get(o);const method=cl.methods.find(m=>m.name===n.property);return method?{kind:"method",node:method}:"any";}return"any";}
       case "Call":{const callee=this.expression(n.callee,scope,ctx);const args=n.args.map(a=>this.expression(a,scope,ctx));if(callee?.kind==="function"){const d=callee.node;if(args.length!==d.params.length)this.error(n,"Function "+d.name+" expects "+d.params.length+" arguments");d.params.forEach((p,i)=>{if(p.annotation&&!this.compatible(args[i],p.annotation)&&!d.typeParams?.includes(p.annotation))this.error(n,"Argument "+p.name+" expects "+p.annotation);});let ret=d.returnType??"any";if(d.typeParams?.length&&ret===d.typeParams[0]){const index=d.params.findIndex(p=>p.annotation===ret);if(index>=0)ret=args[index]??"any";}return d.async?"task<"+ret+">":ret;}if(callee?.kind==="method")return callee.node.returnType??"any";return"any";}
       default:this.error(n,"Unsupported expression "+n.type);return"any";
