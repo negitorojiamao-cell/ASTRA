@@ -1,0 +1,50 @@
+# ASTRA v0.3 showcase
+import "std/math" as math
+import "std/sequence" as seq
+import "std/text" as text
+
+class Task
+  fn init(self, title: string)
+    self.title = title
+    self.done = false
+  end
+
+  fn complete(self)
+    self.done = true
+    return self.title
+  end
+end
+
+fn summarize(items: array): string
+  value total := items.length
+  return "Total tasks: " + total
+end
+
+value tasks := [Task("Design"), Task("Implement"), Task("Test")]
+for task in tasks do
+  speak task.complete()
+end
+
+speak summarize(tasks)
+speak "sqrt(81) = " + math.sqrt(81)
+speak text.upper("astra language")
+
+value i := 0
+while i < 5 do
+  i += 1
+  if i == 2 then
+    continue
+  end
+  if i == 5 then
+    break
+  end
+  speak i
+end
+
+try
+  throw "demonstration error"
+catch problem
+  speak "Handled: " + problem
+finally
+  speak "Cleanup complete"
+end
