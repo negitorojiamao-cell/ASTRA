@@ -37,9 +37,9 @@ export class TypeChecker {
     if((actual==="map"||actual==="Map")&&(expected==="map"||expected==="Map"))return true;
     if(actual.startsWith("array<")&&expected==="array")return true;
     if(actual.startsWith("map<")&&(expected==="map"||expected==="Map"))return true;
-    if(eg&&eg[1].toLowerCase()==="array"&&actual==="array")return true;
-    if(eg&&eg[1].toLowerCase()==="map"&&actual==="map")return true;
-    if(this.classes.has(actual)&&this.classes.has(expected)){
+    if(eg&&eg[1].toLowerCase()==="array"&&actual==="array")return true;\n    if(eg&&eg[1].toLowerCase()==="array"&&actual.startsWith("array<"))return true;
+    if(eg&&eg[1].toLowerCase()==="map"&&actual==="map")return true;\n    if(eg&&eg[1].toLowerCase()==="map"&&actual.startsWith("map<"))return true;
+    if(typeof actual==="string"&&typeof expected==="string"&&this.classes.has(actual)&&this.classes.has(expected)){
       let p=this.classes.get(actual).parent,guard=0;
       while(p&&guard++<100){if(p===expected)return true;p=this.classes.get(p)?.parent??null;}
     }
@@ -154,8 +154,8 @@ export class TypeChecker {
       case "Member":{
         const obj=this.expression(n.object,scope,ctx);
         if((obj==="array"||obj.startsWith("array<"))&&n.property==="length")return"number";
-        if((obj==="string"||obj.startsWith("string<"))&&n.property==="length")return"number";
-        if(obj==="map"||obj==="Map"||obj.startsWith("map<"))if(["size","length"].includes(n.property))return"number";
+        if((obj==="string"||(typeof obj==="string"&&obj.startsWith("string<")))&&n.property==="length")return"number";
+        if(obj==="map"||obj==="Map"||(typeof obj==="string"&&obj.startsWith("map<")) )if(["size","length"].includes(n.property))return"number";
         if(this.classes.has(obj)){
           let cl=this.classes.get(obj),guard=0;
           while(cl&&guard++<100){const method=cl.methods.find(m=>m.name===n.property);if(method)return{kind:"method",node:method};cl=cl.parent?this.classes.get(cl.parent):null;}
