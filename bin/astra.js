@@ -11,12 +11,12 @@ import { BytecodeCompiler, VirtualMachine } from "../src/bytecode.js";
 import { PackageManager } from "../src/package-manager.js";
 
 const VERSION="1.0.0";
-const HELP=`ASTRA ${VERSION} - interpreted language and stack VM
+const HELP=`ASTRA ${VERSION} - interpreted language with a bytecode VM
 
 Usage:
   astra run <file.astra>       Execute with the interpreter
   astra check <file.astra>     Parse and perform static checks
-  astra compile <file.astra>   Compile supported syntax to JSON bytecode
+  astra compile <file.astra>   Compile VM-supported syntax to JSON bytecode
   astra vm <file.astra>        Compile and execute using the stack VM
   astra debug <file.astra>     Step through interpreter execution
   astra pkg init [name]        Create astra.json
@@ -26,19 +26,36 @@ Usage:
   astra --version              Show version
   astra --help                 Show this help
 
-VM note: classes, functions, modules, exceptions and async are currently
-interpreter-only. The VM reports an error rather than silently falling back.
+The VM currently supports values, maps, expressions, branches and loops.
+Classes, functions, exceptions, modules and async use the interpreter.
 `;
 async function load(file){
   const absolute=resolve(file),source=await readFile(absolute,"utf8");
   return{absolute,program:new Parser(new Lexer(source).scan()).parse()};
 }
-async function debugProgram(program,baseDir){
+async function projectContext(sourceDir){
+  let cursor=resolve(sourceDir);
+  while(true){
+    const pm=new PackageManager(cursor);
+    try{
+      const manifest=await pm.readManifest();
+      if(await pm.hasManifest()){
+        await pm.install();
+        return{projectDir:cursor,dependencies:manifest.dependencies??{}};
+      }
+    }catch(error){throw new Error("Project dependency validation failed: "+error.message);}
+    const parent=dirname(cursor);
+    if(parent===cursor)break;
+    cursor=parent;
+  }
+  return{projectDir:resolve(sourceDir),dependencies:{}};
+}
+async function debugProgram(program,context){
   const rl=createInterface({input:stdin,output:stdout});
   let paused=true,quit=false;
   try{
     const interpreter=new Interpreter(value=>console.log(" output:",value),{
-      baseDir,
+      ...context,
       debugger:async event=>{
         if(quit)throw new Error("Debug session terminated");
         if(!paused)return;
@@ -85,7 +102,8 @@ async function main(){
     console.log("VM finished in",result.steps,"steps");
     return;
   }
-  if(command==="debug"){await debugProgram(program,dirname(absolute));return;}
-  await new Interpreter(console.log,{baseDir:dirname(absolute)}).run(program);
+  const context=await projectContext(dirname(absolute));
+  if(command==="debug"){await debugProgram(program,{...context,baseDir:dirname(absolute)});return;}
+  await new Interpreter(console.log,{...context,baseDir:dirname(absolute)}).run(program);
 }
 main().catch(error=>{console.error("ASTRA error:",error.message);process.exitCode=1;});
