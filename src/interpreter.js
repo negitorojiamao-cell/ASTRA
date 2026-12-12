@@ -51,7 +51,6 @@ export class Interpreter {
     try{for(const s of node.body)this.execute(s);}catch(error){
       if(isControl(error))pending=error;
       else if(error instanceof AstraThrown){if(node.handler){const scope=new Environment(this.env);scope.define(node.handler.name,error.value);const old=this.env;this.env=scope;try{for(const s of node.handler.body)this.execute(s);}catch(caught){pending=caught;}finally{this.env=old;}}else pending=error;}
-      else if(isControl(error))pending=error;
       else if(node.handler){const scope=new Environment(this.env);scope.define(node.handler.name,String(error?.message??error));const old=this.env;this.env=scope;try{for(const s of node.handler.body)this.execute(s);}catch(caught){pending=caught;}finally{this.env=old;}}
       else pending=error;
     }
@@ -109,8 +108,9 @@ export class Interpreter {
     const local=new Environment(fn.closure);
     let offset=0;if(receiver){const first=params[0];if(!first||first.name!=="self")throw new Error("The first parameter of a class method must be 'self'");local.define("self",receiver);offset=1;}
     for(let i=offset;i<params.length;i++){const a=args[i-offset],p=params[i];this.checkType(a,p.annotation);local.define(p.name,a,p.annotation);}
-    const old=this.env;this.env=local;
-    try{for(const s of d.body)this.execute(s);return null;}catch(e){if(e instanceof ReturnSignal)return e.value;throw e;}finally{this.env=old;}
+    const old=this.env;this.env=local;let result=null;
+    try{for(const s of d.body)this.execute(s);}catch(e){if(e instanceof ReturnSignal)result=e.value;else throw e;}finally{this.env=old;}
+    this.checkType(result,d.returnType);return result;
   }
   importModule(node){
     if(this.env.has(node.name))throw new Error(`'${node.name}' is already declared`);
