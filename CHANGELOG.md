@@ -2,25 +2,33 @@
 
 All notable ASTRA language changes are documented here.
 
-## [0.3.0] - 2026-12-12
+## [1.0.0] - 2026-12-13
 
 ### Added
-- Class declarations with constructors, instance fields, and instance methods.
-- Runtime type annotations for variables, function parameters, and function return values.
-- Type annotations for class instances and simple type aliases.
-- Array and string methods.
-- for-in loops, break, and continue.
-- throw, try, catch, and finally.
-- Built-in modules: std/math, std/text, std/array, std/random, and std/sequence.
-- CLI syntax validation through the check command.
-- Language specification, standard library reference, advanced example, and expanded CI coverage.
+- Single inheritance with parent-method dispatch through `super`.
+- Maps with literals, typed maps, indexing, mutation, and standard members.
+- Generic functions and recursive generic collection annotations.
+- Async functions, task values, `await`, and the `std/async` module.
+- A best-effort static checker exposed by `astra check`.
+- A stack-based bytecode compiler and virtual machine for a documented ASTRA subset.
+- Bytecode validation and saved bytecode execution using `astra vm-file`.
+- Interactive AST-step debugging using `astra debug`.
+- A local package manager using `astra.json`, `astra-package.json`, and `astra.lock.json`.
+- Local package imports by package name.
+- Runtime real-path checks for project and installed-package module boundaries.
+- Expanded tests for async tasks, inheritance, generic types, maps, nested VM loops, bytecode validation, saved bytecode, and local package integration.
+- CI coverage across Node.js 18, 20, and 22.
 
 ### Improved
-- More robust handling of control flow across functions and finally blocks.
-- Better diagnostics for invalid return and loop-control statements.
-- CI now checks all .astra examples and runs them on Node.js 18, 20, and 22.
-- Expanded regression suite to cover the new runtime features.
+- VM lexical scope handling and nested iterator state.
+- VM short-circuit evaluation and indexed assignment.
+- Runtime type alias and generic collection validation.
+- Module path checks, package path validation, and symlink rejection.
+- CLI documentation and the language/standard-library specifications.
 
 ### Known limitations
-- No inheritance, maps/dictionaries, generics, async execution, package manager, debugger, bytecode compiler, or static type checker.
-- Types are checked at runtime.
+- The VM supports a subset of ASTRA and does not compile functions, classes, exceptions, modules, or async code.
+- Static type checking is best-effort, not a formally sound type system.
+- Package installation is local-folder based; there is no public registry, semver solver, transitive dependency resolver, or signature verification.
+- The debugger is an AST stepper, not a full IDE debugger.
+- No native-code compiler, optimizer, language server, or worker-thread concurrency is included.
