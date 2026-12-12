@@ -21,17 +21,17 @@ export class BytecodeCompiler {
         return;
       }
       case "While":{
-        const start=this.instructions.length;this.expression(node.test);const endJump=this.emit("JUMP_IF_FALSE",null);const loop={breaks:[],continueTarget:start};this.loops.push(loop);
+        const start=this.instructions.length;this.expression(node.test);const endJump=this.emit("JUMP_IF_FALSE",null);const loop={breaks:[],continues:[],continueTarget:start};this.loops.push(loop);
         for(const child of node.body)this.statement(child);
-        this.emit("JUMP",start);const end=this.instructions.length;this.patch(endJump,0,end);for(const b of loop.breaks)this.patch(b,0,end);this.loops.pop();return;
+        this.emit("JUMP",start);const end=this.instructions.length;this.patch(endJump,0,end);for(const b of loop.breaks)this.patch(b,0,end);for(const j of loop.continues)this.patch(j,0,loop.continueTarget);this.loops.pop();return;
       }
       case "For":{
-        this.expression(node.iterable);const init=this.emit("ITER_INIT",node.name,null);const start=this.instructions.length;const loop={breaks:[],continueTarget:null};this.loops.push(loop);
+        this.expression(node.iterable);const init=this.emit("ITER_INIT",node.name,null);const start=this.instructions.length;const loop={breaks:[],continues:[],continueTarget:null};this.loops.push(loop);
         for(const child of node.body)this.statement(child);
         const next=this.emit("ITER_NEXT",node.name,start,null);loop.continueTarget=next;const end=this.instructions.length;this.patch(init,1,end);this.patch(next,3,end);for(const b of loop.breaks)this.patch(b,0,end);this.loops.pop();return;
       }
       case "Break":{const loop=this.loops[this.loops.length-1];if(!loop)throw new Error("ASTRA VM compile error: break outside loop");loop.breaks.push(this.emit("JUMP",null));return;}
-      case "Continue":{const loop=this.loops[this.loops.length-1];if(!loop)throw new Error("ASTRA VM compile error: continue outside loop");this.emit("JUMP",loop.continueTarget??loop.continuePatch??0);if(loop.continueTarget===null)loop.continuePatch=this.instructions.length-1;return;}
+      case "Continue":{const loop=this.loops[this.loops.length-1];if(!loop)throw new Error("ASTRA VM compile error: continue outside loop");const jump=this.emit("JUMP",loop.continueTarget??null);if(loop.continueTarget===null)loop.continues.push(jump);return;}
       default:throw this.unsupported("statement",node.type);
     }
   }
