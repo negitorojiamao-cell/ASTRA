@@ -51,7 +51,7 @@ test("catches thrown values and executes finally",()=>assert.deepEqual(execute(
   'try\nthrow "problem"\ncatch error\nspeak error\nfinally\nspeak "cleanup"\nend'
 ),["problem","cleanup"]));
 test("executes finally before returning",()=>assert.deepEqual(execute(
-  'fn value()\ntry\nreturn 7\nfinally\nspeak "finally"\nend\nend\nspeak value()'
+  'fn getValue()\ntry\nreturn 7\nfinally\nspeak "finally"\nend\nend\nspeak getValue()'
 ),["finally",7]));
 test("does not let function break escape into caller loop",()=>assert.throws(()=>execute(
   "fn invalid()\nbreak\nend\nwhile true do\ninvalid()\nend"
