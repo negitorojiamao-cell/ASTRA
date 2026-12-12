@@ -119,16 +119,34 @@ export class Interpreter {
     isolated.genericBindings=new Map(this.genericBindings);
     return await isolated.callUser(fn,args,receiver);
   }
+  inferGeneric(pattern,value,bindings){
+    const match=pattern?.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:<(.+)>)?$/);
+    if(!match)return;
+    const name=match[1],inner=match[2];
+    const builtins=["number","string","boolean","null","array","map","function","any","task","Map"];
+    if(builtins.includes(name)&&inner){
+      const args=inner.split(",");
+      if(name==="array"&&Array.isArray(value)&&args[0])for(const item of value)this.inferGeneric(args[0],item,bindings);
+      if((name==="map"||name==="Map")&&value instanceof Map&&args.length>=2)for(const [k,v] of value){this.inferGeneric(args[0],k,bindings);this.inferGeneric(args[1],v,bindings);}
+      return;
+    }
+    if(builtins.includes(name))return;
+    const actual=value instanceof Map?"Map":Array.isArray(value)?"array":value===null?"null":typeof value;
+    if(bindings.has(name)&&bindings.get(name)!==actual&&bindings.get(name)!=="any")throw new Error("Generic type "+name+" inferred as both "+bindings.get(name)+" and "+actual);
+    bindings.set(name,actual);
+  }
   async callUser(fn,args,receiver=null){
     const d=fn.declaration,params=d.params,expected=params.length-(receiver?1:0);
     if(args.length!==expected)throw new Error("Function '"+d.name+"' expects "+expected+" argument(s), got "+args.length);
     const local=new Environment(fn.closure);let offset=0;
     if(receiver){local.define("self",receiver);if(fn.ownerClass?.parent)local.define("super",{kind:"super",receiver,klass:fn.ownerClass.parent});offset=1;}
-    const previousBindings=this.genericBindings;
-    this.genericBindings=new Map(previousBindings);
+    const previousBindings=this.genericBindings,newBindings=new Map(previousBindings);
+    for(let i=offset;i<params.length;i++)if(params[i].annotation)this.inferGeneric(params[i].annotation,args[i-offset],newBindings);
+    this.genericBindings=newBindings;
+    for(let i=offset;i<params.length;i++){const value=args[i-offset],p=params[i];this.checkType(value,p.annotation);local.define(p.name,value,p.annotation);}
     const old=this.env,oldLoopDepth=this.loopDepth,oldFunctionDepth=this.functionDepth;this.env=local;this.loopDepth=0;this.functionDepth++;let result=null;
-    try{for(const s of d.body)await this.execute(s);}catch(e){if(e instanceof ReturnSignal)result=e.value;else if(e instanceof BreakSignal||e instanceof ContinueSignal)throw new Error("Loop control cannot cross a function boundary");else throw e;}finally{this.env=old;this.loopDepth=oldLoopDepth;this.functionDepth=oldFunctionDepth;}
-    if(!d.typeParams?.includes(d.returnType))this.checkType(result,d.returnType);return result;
+    try{for(const s of d.body)await this.execute(s);}catch(e){if(e instanceof ReturnSignal)result=e.value;else if(e instanceof BreakSignal||e instanceof ContinueSignal)throw new Error("Loop control cannot cross a function boundary");else throw e;}finally{this.env=old;this.loopDepth=oldLoopDepth;this.functionDepth=oldFunctionDepth;this.genericBindings=previousBindings;}
+    if(d.returnType)this.checkType(result,d.returnType);return result;
   }
   async importModule(node){
     if(this.env.has(node.name))throw new Error("'"+node.name+"' is already declared");
@@ -152,6 +170,7 @@ export class Interpreter {
   }
   checkType(value,annotation){
     if(!annotation)return;
+    if(this.genericBindings.has(annotation))return this.checkType(value,this.genericBindings.get(annotation));
     const match=annotation.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
     if(match){const base=match[1].toLowerCase(),args=match[2].split(",");if(base==="array"||base==="list"){if(!Array.isArray(value))throw new Error("Type error: expected "+annotation);for(const item of value)this.checkType(item,args[0]);return;}if(base==="map"){if(!(value instanceof Map))throw new Error("Type error: expected "+annotation);for(const [k,v] of value){this.checkType(k,args[0]);this.checkType(v,args[1]??"any");}return;}if(base==="task"||base==="promise"){if(value?.kind!=="task")throw new Error("Type error: expected "+annotation);return;}throw new Error("Unsupported generic type '"+base+"'");}
     const expected=this.types.get(annotation);if(expected===undefined)throw new Error("Unknown type '"+annotation+"'");
