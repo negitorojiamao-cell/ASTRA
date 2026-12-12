@@ -1,0 +1,5 @@
+export value answer := 42
+
+export fn double(n: number)
+  return n * 2
+end
