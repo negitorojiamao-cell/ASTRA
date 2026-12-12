@@ -13,7 +13,7 @@ export class Parser {
     }
     if(this.matchKeyword("speak"))return{type:"Speak",value:this.expression()};
     if(this.matchKeyword("import")){const source=this.consume("STRING","Expected module path string").value;this.consumeKeyword("as");const name=this.consumeTypeName();return{type:"Import",source,name};}
-    if(this.matchKeyword("async")){if(!this.matchKeyword("fn"))throw this.error("Expected fn after async");return this.functionDeclaration(true);}
+    if(this.checkKeyword("async")&&this.peek(1).type==="KEYWORD"&&this.peek(1).value==="fn"){this.advance();this.advance();return this.functionDeclaration(true);}
     if(this.matchKeyword("fn"))return this.functionDeclaration(false);
     if(this.matchKeyword("return"))return{type:"Return",value:this.isTerminator()?{type:"Literal",value:null}:this.expression()};
     if(this.matchKeyword("throw"))return{type:"Throw",value:this.expression()};
@@ -27,7 +27,7 @@ export class Parser {
     throw this.error("Expected a statement");
   }
   functionDeclaration(isAsync){
-    const name=this.consume("IDENT","Expected function name").value,typeParams=[];if(this.matchOp("<")){do{typeParams.push(this.consume("IDENT","Expected generic type parameter").value);}while(this.matchOp(","));this.consumeOp(">");}
+    const name=this.consumeTypeName(),typeParams=[];if(this.matchOp("<")){do{typeParams.push(this.consume("IDENT","Expected generic type parameter").value);}while(this.matchOp(","));this.consumeOp(">");}
     this.consumeOp("(");const params=[];if(!this.checkOp(")")){do{const p=this.consume("IDENT","Expected parameter name").value;let annotation=null;if(this.matchOp(":"))annotation=this.parseType();params.push({name:p,annotation});}while(this.matchOp(","));}
     this.consumeOp(")");let returnType=null;if(this.matchOp(":"))returnType=this.parseType();this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"Function",name,params,returnType,typeParams,async:Boolean(isAsync),body};
   }
@@ -40,6 +40,7 @@ export class Parser {
     let node;
     if(this.matchKeyword("await"))node={type:"Await",value:this.expression(8)};
     else if(this.matchKeyword("super"))node={type:"Super"};
+    else if(this.matchKeyword("async"))node={type:"Variable",name:"async"};
     else if(this.matchOp("(")){node=this.expression();this.consumeOp(")");}
     else if(this.match("NUMBER")||this.match("STRING"))node={type:"Literal",value:this.previous().value};
     else if(this.matchKeyword("true"))node={type:"Literal",value:true};
