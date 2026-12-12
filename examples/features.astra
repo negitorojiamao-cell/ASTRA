@@ -1,0 +1,20 @@
+# Functions, recursion, arrays, and types
+type Score = number
+
+fn factorial(n: number)
+  if n <= 1 then
+    return 1
+  end
+  return n * factorial(n - 1)
+end
+
+value scores: array := [10, 20, 30]
+scores[1] = 25
+
+value best: Score := 95
+speak "Factorial:"
+speak factorial(5)
+speak "Second score:"
+speak scores[1]
+speak "Best:"
+speak best
