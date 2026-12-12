@@ -3,24 +3,57 @@ export class Parser {
   constructor(tokens){this.tokens=tokens;this.current=0;}
   parse(){const body=[];this.skipLines();while(!this.check("EOF")){body.push(this.statement());this.skipLines();}return{type:"Program",body};}
   statement(){
-    if(this.matchKeyword("export")){const declaration=this.statement();if(!["Declare","Function","TypeAlias"].includes(declaration.type))throw this.error("Only values, functions, and types can be exported");declaration.exported=true;return declaration;}
+    if(this.matchKeyword("export")){const d=this.statement();if(!["Declare","Function","TypeAlias","Class"].includes(d.type))throw this.error("This declaration cannot be exported");d.exported=true;return d;}
     if(this.matchKeyword("value")){const name=this.consume("IDENT","Expected variable name").value;let annotation=null;if(this.matchOp(":"))annotation=this.consumeTypeName();this.consumeOp(":=");return{type:"Declare",name,annotation,value:this.expression()};}
-    if(this.matchKeyword("type")){const name=this.consume("IDENT","Expected type name").value;this.consumeOp("=");const target=this.consume("IDENT","Expected built-in type").value;return{type:"TypeAlias",name,target};}
+    if(this.matchKeyword("type")){const name=this.consume("IDENT","Expected type name").value;this.consumeOp("=");const target=this.consumeTypeName();return{type:"TypeAlias",name,target};}
+    if(this.matchKeyword("class")){
+      const name=this.consume("IDENT","Expected class name").value;this.skipLines();const methods=[];
+      while(!this.check("EOF")&&!this.checkKeyword("end")){
+        if(!this.checkKeyword("fn"))throw this.error("Class bodies can contain function methods");
+        methods.push(this.statement());this.skipLines();
+      }
+      this.consumeKeyword("end");return{type:"Class",name,methods};
+    }
     if(this.matchKeyword("speak"))return{type:"Speak",value:this.expression()};
     if(this.matchKeyword("import")){const source=this.consume("STRING","Expected module path string").value;this.consumeKeyword("as");const name=this.consume("IDENT","Expected module alias").value;return{type:"Import",source,name};}
-    if(this.matchKeyword("fn")){const name=this.consume("IDENT","Expected function name").value;this.consumeOp("(");const params=[];if(!this.checkOp(")")){do{const p=this.consume("IDENT","Expected parameter name").value;let annotation=null;if(this.matchOp(":"))annotation=this.consumeTypeName();params.push({name:p,annotation});}while(this.matchOp(","));}this.consumeOp(")");this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"Function",name,params,body};}
-    if(this.matchKeyword("return"))return{type:"Return",value:this.check("NEWLINE")||this.check("EOF")?{type:"Literal",value:null}:this.expression()};
+    if(this.matchKeyword("fn"))return this.functionDeclaration();
+    if(this.matchKeyword("return"))return{type:"Return",value:this.check("NEWLINE")||this.check("EOF")||this.checkKeyword("end")?{type:"Literal",value:null}:this.expression()};
+    if(this.matchKeyword("throw"))return{type:"Throw",value:this.expression()};
     if(this.matchKeyword("if")){const test=this.expression();this.consumeKeyword("then");this.skipLines();const consequent=this.block(["else","end"]);let alternate=[];if(this.matchKeyword("else")){this.skipLines();alternate=this.block(["end"]);}this.consumeKeyword("end");return{type:"If",test,consequent,alternate};}
     if(this.matchKeyword("while")){const test=this.expression();this.consumeKeyword("do");this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"While",test,body};}
+    if(this.matchKeyword("for")){const name=this.consume("IDENT","Expected loop variable").value;this.consumeKeyword("in");const iterable=this.expression();this.consumeKeyword("do");this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"For",name,iterable,body};}
+    if(this.matchKeyword("try")){
+      this.skipLines();const body=this.block(["catch","finally","end"]);let handler=null,finalizer=[];
+      if(this.matchKeyword("catch")){const name=this.consume("IDENT","Expected catch variable").value;this.skipLines();handler={name,body:this.block(["finally","end"])};}
+      if(this.matchKeyword("finally")){this.skipLines();finalizer=this.block(["end"]);}
+      if(!handler&&!finalizer)throw this.error("try requires catch or finally");
+      this.consumeKeyword("end");return{type:"Try",body,handler,finalizer};
+    }
     if(this.check("IDENT")){
-      const save=this.current;const target=this.expression();
-      if(this.matchOp("=")||this.matchOp("+=")||this.matchOp("-=")||this.matchOp("*=")||this.matchOp("/=")){const op=this.previous().value;const value=this.expression();if(target.type==="Variable")return{type:"Assign",name:target.name,op,value};if(target.type==="Index")return{type:"IndexAssign",target,op,value};throw this.error("Invalid assignment target");}
-      this.current=save;
+      const target=this.expression();
+      if(this.matchOp("=")||this.matchOp("+=")||this.matchOp("-=")||this.matchOp("*=")||this.matchOp("/=")){
+        const op=this.previous().value,value=this.expression();
+        if(["Variable","Index","Member"].includes(target.type))return{type:"AssignTarget",target,op,value};
+        throw this.error("Invalid assignment target");
+      }
+      if(target.type==="Call")return{type:"ExpressionStatement",expression:target};
     }
     throw this.error("Expected a statement");
   }
+  functionDeclaration(){
+    const name=this.consume("IDENT","Expected function name").value;this.consumeOp("(");const params=[];
+    if(!this.checkOp(")")){do{const p=this.consume("IDENT","Expected parameter name").value;let annotation=null;if(this.matchOp(":"))annotation=this.consumeTypeName();params.push({name:p,annotation});}while(this.matchOp(","));}
+    this.consumeOp(")");this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"Function",name,params,body};
+  }
   block(stops){const body=[];while(!this.check("EOF")&&!(this.check("KEYWORD")&&stops.includes(this.peek().value))){body.push(this.statement());this.skipLines();}return body;}
-  expression(min=0){let left=this.prefix();while(this.check("OP")||(this.check("KEYWORD")&&["and","or"].includes(this.peek().value))){const op=this.peek().value,prec=PRECEDENCE[op];if(prec===undefined||prec<min)break;this.advance();const right=this.expression(prec+(op==="^"?0:1));left={type:"Binary",op,left,right};}return left;}
+  expression(min=0){
+    let left=this.prefix();
+    while(this.check("OP")||(this.check("KEYWORD")&&["and","or"].includes(this.peek().value))){
+      const op=this.peek().value,prec=PRECEDENCE[op];if(prec===undefined||prec<min)break;
+      this.advance();const right=this.expression(prec+(op==="^"?0:1));left={type:"Binary",op,left,right};
+    }
+    return left;
+  }
   prefix(){
     if(this.matchOp("-")||this.matchOp("+")||this.matchKeyword("not")){const op=this.previous().value;return{type:"Unary",op,value:this.expression(8)};}
     let node;
@@ -28,8 +61,8 @@ export class Parser {
     else if(this.match("NUMBER")||this.match("STRING"))node={type:"Literal",value:this.previous().value};
     else if(this.matchKeyword("true"))node={type:"Literal",value:true};
     else if(this.matchKeyword("false"))node={type:"Literal",value:false};
-    else if(this.matchKeyword("array")){this.consumeOp("[");const elements=[];if(!this.checkOp("]")){do{elements.push(this.expression());}while(this.matchOp(","));}this.consumeOp("]");node={type:"Array",elements};}
-    else if(this.matchOp("[")){const elements=[];if(!this.checkOp("]")){do{elements.push(this.expression());}while(this.matchOp(","));}this.consumeOp("]");node={type:"Array",elements};}
+    else if(this.matchKeyword("null"))node={type:"Literal",value:null};
+    else if(this.matchKeyword("array")||this.matchOp("[")){if(this.previous().value==="array")this.consumeOp("[");const elements=[];if(!this.checkOp("]")){do{elements.push(this.expression());}while(this.matchOp(","));}this.consumeOp("]");node={type:"Array",elements};}
     else if(this.match("IDENT"))node={type:"Variable",name:this.previous().value};
     else throw this.error("Expected an expression");
     while(true){
@@ -42,7 +75,8 @@ export class Parser {
   }
   skipLines(){while(this.match("NEWLINE")){}}
   match(t){if(this.check(t)){this.advance();return true;}return false;}
-  matchKeyword(v){if(this.check("KEYWORD")&&this.peek().value===v){this.advance();return true;}return false;}
+  matchKeyword(v){if(this.checkKeyword(v)){this.advance();return true;}return false;}
+  checkKeyword(v){return this.check("KEYWORD")&&this.peek().value===v;}
   matchOp(v){if(this.checkOp(v)){this.advance();return true;}return false;}
   checkOp(v){return this.check("OP")&&this.peek().value===v;}
   consume(t,m){if(this.check(t))return this.advance();throw this.error(m);}
