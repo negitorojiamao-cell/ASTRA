@@ -146,7 +146,7 @@ export class Interpreter {
     for(let i=offset;i<params.length;i++){const value=args[i-offset],p=params[i];this.checkType(value,p.annotation);local.define(p.name,value,p.annotation);}
     const old=this.env,oldLoopDepth=this.loopDepth,oldFunctionDepth=this.functionDepth;this.env=local;this.loopDepth=0;this.functionDepth++;let result=null;
     try{for(const s of d.body)await this.execute(s);}catch(e){if(e instanceof ReturnSignal)result=e.value;else if(e instanceof BreakSignal||e instanceof ContinueSignal)throw new Error("Loop control cannot cross a function boundary");else throw e;}finally{this.env=old;this.loopDepth=oldLoopDepth;this.functionDepth=oldFunctionDepth;this.genericBindings=previousBindings;}
-    if(d.returnType)this.checkType(result,d.returnType);return result;
+    this.genericBindings=newBindings;try{if(d.returnType)this.checkType(result,d.returnType);}finally{this.genericBindings=previousBindings;}return result;
   }
   async importModule(node){
     if(this.env.has(node.name))throw new Error("'"+node.name+"' is already declared");
