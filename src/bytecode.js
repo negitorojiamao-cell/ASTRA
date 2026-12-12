@@ -105,9 +105,36 @@ export class BytecodeCompiler {
   }
   unsupported(kind,type){return new Error("ASTRA VM compile error: unsupported "+kind+" '"+type+"' in this VM version");}
 }
+const OPCODES=new Set(["CONST","LOAD","DECLARE","STORE","PRINT","POP","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","HALT"]);
+const JUMP_ARGUMENTS={JUMP:0,JUMP_IF_FALSE:0,ITER_INIT:2,ITER_NEXT:3};
+export function validateBytecode(code){
+  if(!Array.isArray(code)||code.length===0)throw new Error("ASTRA bytecode: instructions must be a non-empty array");
+  let haltCount=0;
+  for(let index=0;index<code.length;index++){
+    const instruction=code[index];
+    if(!instruction||typeof instruction!=="object"||Array.isArray(instruction))throw new Error("ASTRA bytecode: invalid instruction at "+index);
+    if(typeof instruction.op!=="string"||!OPCODES.has(instruction.op))throw new Error("ASTRA bytecode: unknown opcode at "+index);
+    if(!Array.isArray(instruction.args))throw new Error("ASTRA bytecode: args must be an array at "+index);
+    const args=instruction.args;
+    if(instruction.op in JUMP_ARGUMENTS){
+      const target=args[JUMP_ARGUMENTS[instruction.op]];
+      if(!Number.isInteger(target)||target<0||target>=code.length)throw new Error("ASTRA bytecode: invalid jump target at "+index);
+    }
+    if(["LOAD","DECLARE","STORE","GET_MEMBER"].includes(instruction.op)&&typeof args[0]!=="string")throw new Error("ASTRA bytecode: expected a string operand at "+index);
+    if(["ENTER_SCOPE","EXIT_SCOPE","PRINT","POP","TO_BOOL","SET_INDEX","GET_INDEX","ITER_END","HALT"].includes(instruction.op)&&args.length!==0)throw new Error("ASTRA bytecode: unexpected operands at "+index);
+    if(instruction.op==="CONST"&&args.length!==1)throw new Error("ASTRA bytecode: CONST expects one operand");
+    if(["UNARY","BINARY"].includes(instruction.op)&&typeof args[0]!=="string")throw new Error("ASTRA bytecode: invalid operator at "+index);
+    if(["BUILD_ARRAY","BUILD_MAP"].includes(instruction.op)&&(!Number.isInteger(args[0])||args[0]<0||args[0]>100000))throw new Error("ASTRA bytecode: invalid collection size at "+index);
+    if(["ITER_INIT","ITER_NEXT"].includes(instruction.op)&& (typeof args[0]!=="string"||!Number.isInteger(args[1])||args[1]<0))throw new Error("ASTRA bytecode: invalid iterator operands at "+index);
+    if(instruction.op==="HALT")haltCount++;
+  }
+  if(code[code.length-1].op!=="HALT"||haltCount!==1)throw new Error("ASTRA bytecode: exactly one final HALT instruction is required");
+  return{ok:true,instructions:code.length};
+}
 export class VirtualMachine {
   constructor(output=console.log,options={}){this.output=output;this.maxSteps=options.maxSteps??500000;}
   run(code){
+    validateBytecode(code);
     const stack=[],scopes=[new Map()],iterators=new Map();let pc=0,steps=0;
     const pop=()=>{if(!stack.length)throw new Error("ASTRA VM: stack underflow");return stack.pop();};
     const get=name=>{for(let i=scopes.length-1;i>=0;i--)if(scopes[i].has(name))return scopes[i].get(name);throw new Error("ASTRA VM: unknown variable '"+name+"'");};
