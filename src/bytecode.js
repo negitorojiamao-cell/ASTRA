@@ -8,10 +8,9 @@ export class BytecodeCompiler {
       case "Declare":this.expression(node.value);this.emit("DECLARE",node.name);return;
       case "Speak":this.expression(node.value);this.emit("PRINT");return;
       case "AssignTarget":
-        if(node.target.type!=="Variable")throw this.unsupported("VM assignment target",node.type);
-        if(node.op!=="="){this.emit("LOAD",node.target.name);this.expression(node.value);this.emit("BINARY",node.op[0]);}
-        else this.expression(node.value);
-        this.emit("STORE",node.target.name);return;
+        if(node.target.type==="Variable"){if(node.op!=="="){this.emit("LOAD",node.target.name);this.expression(node.value);this.emit("BINARY",node.op[0]);}else this.expression(node.value);this.emit("STORE",node.target.name);return;}
+        if(node.target.type==="Index"&&node.op==="="){this.expression(node.target.object);this.expression(node.target.index);this.expression(node.value);this.emit("SET_INDEX");return;}
+        throw this.unsupported("VM assignment target",node.type);
       case "ExpressionStatement":this.expression(node.expression);this.emit("POP");return;
       case "If":{
         this.expression(node.test);const falseJump=this.emit("JUMP_IF_FALSE",null);
@@ -69,12 +68,13 @@ export class VirtualMachine {
         case "BINARY":{const b=pop(),v=pop();stack.push(this.binary(a[0],v,b));break;}
         case "BUILD_ARRAY":{const items=stack.splice(stack.length-a[0],a[0]);stack.push(items);break;}
         case "BUILD_MAP":{const values=stack.splice(stack.length-a[0]*2,a[0]*2),m=new Map();for(let i=0;i<values.length;i+=2)m.set(values[i],values[i+1]);stack.push(m);break;}
+        case "SET_INDEX":{const value=pop(),i=pop(),obj=pop();if(obj instanceof Map)obj.set(i,value);else if(Array.isArray(obj)&&Number.isInteger(i)&&i>=0&&i<obj.length)obj[i]=value;else throw new Error("ASTRA VM: invalid index assignment");break;}
         case "GET_INDEX":{const i=pop(),obj=pop();if(obj instanceof Map){if(!obj.has(i))throw new Error("ASTRA VM: missing map key");stack.push(obj.get(i));}else{if(!Array.isArray(obj)&&typeof obj!=="string")throw new Error("ASTRA VM: value is not indexable");if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("ASTRA VM: index out of range");stack.push(obj[i]);}break;}
         case "GET_MEMBER":{const obj=pop();if((Array.isArray(obj)||typeof obj==="string")&&a[0]==="length")stack.push(obj.length);else if(obj instanceof Map&&["size","length"].includes(a[0]))stack.push(obj.size);else throw new Error("ASTRA VM: unsupported property '"+a[0]+"'");break;}
         case "JUMP":pc=a[0];break;
         case "JUMP_IF_FALSE":if(!pop())pc=a[0];break;
         case "ITER_INIT":{const iterable=pop();if(!Array.isArray(iterable)&&typeof iterable!=="string"&&!(iterable instanceof Map))throw new Error("ASTRA VM: for requires array, string, or map");const values=iterable instanceof Map?Array.from(iterable.keys()):Array.from(iterable);if(!values.length){pc=a[1];break;}iterators.set(a[0],{values,index:0});env.set(a[0],values[0]);break;}
-        case "ITER_NEXT":{const state=iterators.get(a[0]);state.index++;if(state.index>=state.values.length){iterators.delete(a[0]);pc=a[3];}else{env.set(a[0],state.values[state.index]);pc=a[1];}break;}
+        case "ITER_NEXT":{const state=iterators.get(a[0]);if(!state)throw new Error("ASTRA VM: invalid iterator state");state.index++;if(state.index>=state.values.length){iterators.delete(a[0]);pc=a[2];}else{env.set(a[0],state.values[state.index]);pc=a[1];}break;}
         case "HALT":return{stack,environment:env,steps};
         default:throw new Error("ASTRA VM: unknown opcode "+instruction.op);
       }
