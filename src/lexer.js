@@ -1,0 +1,48 @@
+export class Lexer {
+  constructor(source) { this.source = source; this.index = 0; this.line = 1; this.column = 1; this.tokens = []; }
+  scan() {
+    while (!this.done()) {
+      const c = this.peek();
+      if (c === " " || c === "\t" || c === "\r") { this.advance(); continue; }
+      if (c === "\n" || c === ";") { this.add("NEWLINE", "\\n"); this.advance(); if (c === "\n") { this.line++; this.column = 1; } continue; }
+      if (c === "#") { while (!this.done() && this.peek() !== "\n") this.advance(); continue; }
+      if (c === '"') { this.string(); continue; }
+      if (/[0-9]/.test(c)) { this.number(); continue; }
+      if (/[A-Za-z_]/.test(c)) { this.identifier(); continue; }
+      const two = c + this.peek(1);
+      if (["==","!=","<=",">=","+=","-=","*=","/="].includes(two)) { this.add("OP", two); this.advance(); this.advance(); continue; }
+      if ("+-*/%^=<>!()".includes(c)) { this.add("OP", c); this.advance(); continue; }
+      throw this.error("Unexpected character " + JSON.stringify(c));
+    }
+    this.tokens.push({type:"EOF", value:null, line:this.line, column:this.column});
+    return this.tokens;
+  }
+  string() {
+    const line=this.line, column=this.column; this.advance(); let value="";
+    while (!this.done() && this.peek() !== '"') {
+      let c=this.advance();
+      if (c === "\n") throw this.error("String cannot cross a line");
+      if (c === "\\") { const n=this.advance(); const map={n:"\n",t:"\t",'"':'"', "\\":"\\"}; value += map[n] ?? n; }
+      else value += c;
+    }
+    if (this.done()) throw this.error("Unterminated string");
+    this.advance(); this.tokens.push({type:"STRING",value,line,column});
+  }
+  number() {
+    const line=this.line,column=this.column; let s="";
+    while (/[0-9]/.test(this.peek()) && !this.done()) s+=this.advance();
+    if (this.peek()==="." && /[0-9]/.test(this.peek(1))) { s+=this.advance(); while (/[0-9]/.test(this.peek()) && !this.done()) s+=this.advance(); }
+    this.tokens.push({type:"NUMBER",value:Number(s),line,column});
+  }
+  identifier() {
+    const line=this.line,column=this.column; let s="";
+    while (!this.done() && /[A-Za-z0-9_]/.test(this.peek())) s+=this.advance();
+    const words=["value","speak","if","then","else","end","while","do","true","false","and","or","not"];
+    this.tokens.push({type:words.includes(s)?"KEYWORD":"IDENT",value:s,line,column});
+  }
+  add(type,value) { this.tokens.push({type,value,line:this.line,column:this.column}); }
+  peek(offset=0) { return this.source[this.index+offset] ?? "\0"; }
+  advance() { const c=this.source[this.index++]; this.column++; return c; }
+  done() { return this.index>=this.source.length; }
+  error(message) { return new SyntaxError(`ASTRA ${this.line}:${this.column}: ${message}`); }
+}
