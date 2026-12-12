@@ -10,8 +10,8 @@ export class Lexer {
       if(/[0-9]/.test(c)){this.number();continue;}
       if(/[A-Za-z_]/.test(c)){this.identifier();continue;}
       const two=c+this.peek(1);
-      if(["==","!=","<=",">=","+=","-=","*=","/=",":="].includes(two)){this.add("OP",two);this.advance();this.advance();continue;}
-      if("+-*/%^=<>!()[],.:".includes(c)){this.add("OP",c);this.advance();continue;}
+      if(["==","!=","<=",">=","+=","-=","*=","/=",":=","=>",".."].includes(two)){this.add("OP",two);this.advance();this.advance();continue;}
+      if("+-*/%^=<>!()[],.:{}?".includes(c)){this.add("OP",c);this.advance();continue;}
       throw this.error("Unexpected character "+JSON.stringify(c));
     }
     this.tokens.push({type:"EOF",value:null,line:this.line,column:this.column});return this.tokens;
@@ -21,22 +21,22 @@ export class Lexer {
     while(!this.done()&&this.peek()!=='"'){
       const c=this.advance();
       if(c==="\n")throw this.error("String cannot cross a line");
-      if(c==="\\"){if(this.done())throw this.error("Unterminated escape sequence");const n=this.advance();const map={n:"\n",t:"\t",'"':'"',"\\":"\\"};value+=map[n]??n;}
+      if(c==="\\"){if(this.done())throw this.error("Unterminated escape sequence");const n=this.advance();const map={n:"\n",t:"\t",r:"\r",'"':'"',"\\":"\\"};value+=map[n]??n;}
       else value+=c;
     }
-    if(this.done())throw this.error("Unterminated string");
-    this.advance();this.tokens.push({type:"STRING",value,line,column});
+    if(this.done())throw this.error("Unterminated string");this.advance();this.tokens.push({type:"STRING",value,line,column});
   }
   number(){
     const line=this.line,column=this.column;let s="";
     while(!this.done()&&/[0-9]/.test(this.peek()))s+=this.advance();
     if(this.peek()==="."&&/[0-9]/.test(this.peek(1))){s+=this.advance();while(!this.done()&&/[0-9]/.test(this.peek()))s+=this.advance();}
-    this.tokens.push({type:"NUMBER",value:Number(s),line,column});
+    const value=Number(s);if(!Number.isFinite(value))throw this.error("Number is out of range");
+    this.tokens.push({type:"NUMBER",value,line,column});
   }
   identifier(){
     const line=this.line,column=this.column;let s="";
     while(!this.done()&&/[A-Za-z0-9_]/.test(this.peek()))s+=this.advance();
-    const words=["value","speak","if","then","else","end","while","do","true","false","null","and","or","not","fn","return","import","as","export","type","class","for","in","try","catch","finally","throw","break","continue"];
+    const words=["value","speak","if","then","else","end","while","do","true","false","null","and","or","not","fn","return","import","as","export","type","class","for","in","try","catch","finally","throw","break","continue","extends","async","await","map","new"];
     this.tokens.push({type:words.includes(s)?"KEYWORD":"IDENT",value:s,line,column});
   }
   add(type,value){this.tokens.push({type,value,line:this.line,column:this.column});}
