@@ -47,7 +47,7 @@ export class Parser {
     else if(this.matchKeyword("null"))node={type:"Literal",value:null};
     else if(this.matchOp("[")){const elements=[];if(!this.checkOp("]")){do{elements.push(this.expression());}while(this.matchOp(","));}this.consumeOp("]");node={type:"Array",elements};}
     else if(this.matchOp("{")){const entries=[];if(!this.checkOp("}")){do{const key=this.expression();this.consumeOp(":");const value=this.expression();entries.push({key,value});}while(this.matchOp(","));}this.consumeOp("}");node={type:"Map",entries};}
-    else if(this.match("IDENT"))node={type:"Variable",name:this.previous().value};
+    else if(this.match("IDENT")||this.matchKeyword("async"))node={type:"Variable",name:this.previous().value};
     else throw this.error("Expected an expression");
     while(true){
       if(this.matchOp("(")){const args=[];if(!this.checkOp(")")){do{args.push(this.expression());}while(this.matchOp(","));}this.consumeOp(")");node={type:"Call",callee:node,args};}
