@@ -1,4 +1,9 @@
 const BUILTINS=new Set(["number","string","boolean","null","array","map","Map","function","any","task"]);
+function splitTypes(source){
+  const out=[];let depth=0,start=0;
+  for(let i=0;i<source.length;i++){if(source[i]==="<")depth++;else if(source[i]===">")depth--;else if(source[i]===","&&depth===0){out.push(source.slice(start,i).trim());start=i+1;}}
+  out.push(source.slice(start).trim());return out;
+}
 export class TypeChecker {
   constructor(){this.errors=[];this.global=new Map();this.aliases=new Map();this.classes=new Map();}
   check(program){
@@ -10,61 +15,173 @@ export class TypeChecker {
       if(node.type==="Import")this.global.set(node.name,{kind:"module"});
     }
     const scope=new Map(this.global);
-    for(const node of program.body)this.statement(node,scope,{returnType:null,generics:new Set(),loop:0});
+    for(const node of program.body)this.statement(node,scope,{returnType:null,inFunction:false,generics:new Set(),loop:0,superType:null});
     if(this.errors.length){const err=new Error("ASTRA type check failed:\n"+this.errors.map(e=>"  "+e).join("\n"));err.diagnostics=this.errors;throw err;}
     return{ok:true,checked:program.body.length,errors:[]};
   }
   error(node,message){const line=node?.line??node?.token?.line;this.errors.push((line?"line "+line+": ":"")+message);}
-  canonical(type){let value=type;if(!value)return"any";let previous;while(this.aliases.has(value)&&value!==previous){previous=value;value=this.aliases.get(value);}return value;}
+  canonical(type){
+    if(typeof type!=="string")return"any";
+    let value=type,seen=new Set();
+    while(this.aliases.has(value)&&!seen.has(value)){seen.add(value);value=this.aliases.get(value);}
+    return value;
+  }
   compatible(actual,expected){
     actual=this.canonical(actual);expected=this.canonical(expected);
     if(!actual||!expected||actual==="any"||expected==="any"||actual===expected)return true;
-    const generic=expected.match(/^(array|list)<(.+)>$/);
-    if(generic)return actual.startsWith("array");
-    const map=expected.match(/^map<(.+),(.+)>$/);if(map)return actual.startsWith("map");
-    if(this.classes.has(actual)&&this.classes.has(expected)){let p=this.classes.get(actual).parent;while(p){if(p===expected)return true;p=this.classes.get(p)?.parent??null;}}
+    const ag=actual.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/),eg=expected.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
+    if(ag&&eg&&ag[1].toLowerCase()===eg[1].toLowerCase()){
+      const aa=splitTypes(ag[2]),ea=splitTypes(eg[2]);
+      return aa.length===ea.length&&ea.every((t,i)=>this.compatible(aa[i],t));
+    }
+    if((actual==="map"||actual==="Map")&&(expected==="map"||expected==="Map"))return true;
+    if(actual.startsWith("array<")&&expected==="array")return true;
+    if(actual.startsWith("map<")&&(expected==="map"||expected==="Map"))return true;
+    if(eg&&eg[1].toLowerCase()==="array"&&actual==="array")return true;
+    if(eg&&eg[1].toLowerCase()==="map"&&actual==="map")return true;
+    if(this.classes.has(actual)&&this.classes.has(expected)){
+      let p=this.classes.get(actual).parent,guard=0;
+      while(p&&guard++<100){if(p===expected)return true;p=this.classes.get(p)?.parent??null;}
+    }
     return false;
   }
+  isGeneric(type,ctx){return typeof type==="string"&&ctx.generics.has(type);}
   statement(n,scope,ctx){
     switch(n.type){
-      case "Declare":{const actual=this.expression(n.value,scope,ctx);if(n.annotation&&!this.compatible(actual,n.annotation))this.error(n,"Cannot assign "+actual+" to "+n.annotation);scope.set(n.name,n.annotation??actual);break;}
+      case "Declare":{
+        const actual=this.expression(n.value,scope,ctx);
+        if(n.annotation&&!this.isGeneric(n.annotation,ctx)&&!this.compatible(actual,n.annotation))this.error(n,"Cannot assign "+actual+" to "+n.annotation);
+        scope.set(n.name,n.annotation??actual);break;
+      }
       case "Speak":this.expression(n.value,scope,ctx);break;
-      case "AssignTarget":{const target=this.expression(n.target,scope,ctx);const value=this.expression(n.value,scope,ctx);if(n.target.type==="Variable"){const expected=scope.get(n.target.name);if(expected&&!this.compatible(value,expected))this.error(n,"Cannot assign "+value+" to "+expected);}else if(n.target.type==="Index"&&target==="array"&&value==="null"){}break;}
+      case "AssignTarget":{
+        const target=this.expression(n.target,scope,ctx),value=this.expression(n.value,scope,ctx);
+        if(n.target.type==="Variable"){const expected=scope.get(n.target.name);if(expected&&!this.isGeneric(expected,ctx)&&!this.compatible(value,expected))this.error(n,"Cannot assign "+value+" to "+expected);}
+        else if(n.target.type==="Index"){if(target!=="any"&&!target.startsWith("array")&&!target.startsWith("map"))this.error(n,"Indexed assignment requires an array or map");}
+        break;
+      }
       case "If":this.expression(n.test,scope,ctx);this.block(n.consequent,new Map(scope),ctx);this.block(n.alternate,new Map(scope),ctx);break;
       case "While":this.expression(n.test,scope,ctx);this.block(n.body,new Map(scope),{...ctx,loop:ctx.loop+1});break;
-      case "For":{const t=this.expression(n.iterable,scope,ctx);const item=t==="string"?"string":t.startsWith("array<")?t.slice(6,-1):"any";const s=new Map(scope);s.set(n.name,item);this.block(n.body,s,{...ctx,loop:ctx.loop+1});break;}
+      case "For":{
+        const t=this.expression(n.iterable,scope,ctx);
+        const item=t==="string"?"string":t.startsWith("array<")?t.slice(6,-1):t.startsWith("map<")?splitTypes(t.slice(4,-1))[0]:"any";
+        if(!["string","any"].includes(t)&&!t.startsWith("array")&&!t.startsWith("map"))this.error(n,"for requires an array, string, or map");
+        const s=new Map(scope);s.set(n.name,item);this.block(n.body,s,{...ctx,loop:ctx.loop+1});break;
+      }
       case "Function":this.functionNode(n,scope);break;
-      case "Class":{const s=new Map(scope);s.set("self",n.name);if(n.parent)s.set("super",n.parent);for(const method of n.methods)this.functionNode(method,new Map(scope),n.name);break;}
-      case "Return":if(!ctx.inFunction)this.error(n,"return outside a function");else{const t=this.expression(n.value,scope,ctx);if(!this.compatible(t,ctx.returnType))this.error(n,"Return type "+t+" does not match "+ctx.returnType);}break;
+      case "Class":{
+        const classScope=new Map(scope);classScope.set("self",n.name);
+        if(n.parent)classScope.set("super",n.parent);
+        for(const method of n.methods)this.functionNode(method,classScope,n.name,n.parent);
+        break;
+      }
+      case "Return":
+        if(!ctx.inFunction)this.error(n,"return outside a function");
+        else{const t=this.expression(n.value,scope,ctx);if(!this.compatible(t,ctx.returnType))this.error(n,"Return type "+t+" does not match "+ctx.returnType);}
+        break;
       case "Throw":this.expression(n.value,scope,ctx);break;
       case "Break":case "Continue":if(!ctx.loop)this.error(n,n.type.toLowerCase()+" outside a loop");break;
-      case "Try":this.block(n.body,new Map(scope),ctx);if(n.handler){const s=new Map(scope);s.set(n.handler.name,"string");this.block(n.handler.body,s,ctx);}this.block(n.finalizer,new Map(scope),ctx);break;
-      case "TypeAlias":if(!BUILTINS.has(n.target)&&!this.classes.has(n.target)&&!this.aliases.has(n.target))this.error(n,"Unknown type "+n.target);break;
+      case "Try":{
+        this.block(n.body,new Map(scope),ctx);
+        if(n.handler){const s=new Map(scope);s.set(n.handler.name,"string");this.block(n.handler.body,s,ctx);}
+        this.block(n.finalizer,new Map(scope),ctx);break;
+      }
+      case "TypeAlias":if(!BUILTINS.has(n.target)&&!this.classes.has(n.target)&&!this.aliases.has(n.target)&&!n.target.includes("<"))this.error(n,"Unknown type "+n.target);break;
       case "Import":break;
       case "ExpressionStatement":this.expression(n.expression,scope,ctx);break;
       default:this.error(n,"Unsupported statement "+n.type);
     }
   }
   block(nodes,scope,ctx){for(const n of nodes)this.statement(n,scope,ctx);}
-  functionNode(n,parent,className=null){
+  functionNode(n,parent,className=null,parentClass=null){
     const scope=new Map(parent),generics=new Set(n.typeParams??[]);
     if(className)scope.set("self",className);
+    if(parentClass)scope.set("super",parentClass);
     for(const p of n.params)scope.set(p.name,p.annotation??"any");
-    this.block(n.body,scope,{returnType:n.returnType??"any",generics,loop:0,inFunction:true});
+    this.block(n.body,scope,{returnType:n.returnType??"any",inFunction:true,generics,loop:0,superType:parentClass});
+  }
+  classFieldType(className,field){
+    let cl=this.classes.get(className),guard=0;
+    while(cl&&guard++<100){
+      for(const method of cl.methods)for(const stmt of method.body??[]){
+        if(stmt.type==="AssignTarget"&&stmt.target.type==="Member"&&stmt.target.object.type==="Variable"&&stmt.target.object.name==="self"&&stmt.target.property===field)return this.expressionShallow(stmt.value,method.params);
+      }
+      cl=cl.parent?this.classes.get(cl.parent):null;
+    }
+    return"any";
+  }
+  expressionShallow(node,params){
+    if(node.type==="Literal")return node.value===null?"null":typeof node.value;
+    const param=params?.find(p=>p.name===node.name);return param?.annotation??"any";
   }
   expression(n,scope,ctx){
     switch(n.type){
       case "Literal":return n.value===null?"null":typeof n.value;
-      case "Variable":if(!scope.has(n.name)){this.error(n,"Unknown identifier "+n.name);return"any";}return scope.get(n.name)??"any";
-      case "Super":return"any";
-      case "Await":{const t=this.expression(n.value,scope,ctx);return t.startsWith("task<")?t.slice(5,-1):"any";}
+      case "Variable":{
+        if(!scope.has(n.name)){this.error(n,"Unknown identifier "+n.name);return"any";}
+        const value=scope.get(n.name);return value?.kind==="function"?value:value??"any";
+      }
+      case "Super":return ctx.superType??"any";
+      case "Await":{
+        const t=this.expression(n.value,scope,ctx);
+        return typeof t==="string"&&t.startsWith("task<")?t.slice(5,-1):"any";
+      }
       case "Unary":return this.expression(n.value,scope,ctx);
-      case "Binary":{const a=this.expression(n.left,scope,ctx),b=this.expression(n.right,scope,ctx);if(["==","!=","<","<=",">",">=","and","or"].includes(n.op))return"boolean";if(n.op==="+"&&(a==="string"||b==="string"))return"string";if(!this.compatible(a,"number")||!this.compatible(b,"number"))this.error(n,"Operator "+n.op+" expects numbers");return"number";}
-      case "Array":{let item="any";for(const e of n.elements){const t=this.expression(e,scope,ctx);if(item==="any")item=t;else if(!this.compatible(t,item))item="any";}return"array<"+item+">";}
-      case "Map":{let kt="any",vt="any";for(const e of n.entries){const k=this.expression(e.key,scope,ctx),v=this.expression(e.value,scope,ctx);if(kt==="any")kt=k;if(vt==="any")vt=v;}return"map<"+kt+","+vt+">";}
-      case "Index":{const o=this.expression(n.object,scope,ctx);this.expression(n.index,scope,ctx);if(o.startsWith("array<"))return o.slice(6,-1);if(o.startsWith("map<"))return o.slice(o.indexOf(",")+1).replace(/>$/,"");if(o==="string")return"string";return"any";}
-      case "Member":{const o=this.expression(n.object,scope,ctx);if(o.startsWith("array<")&&n.property==="length")return"number";if(o==="string"&&n.property==="length")return"number";if(this.classes.has(o)){const cl=this.classes.get(o);const method=cl.methods.find(m=>m.name===n.property);return method?{kind:"method",node:method}:"any";}return"any";}
-      case "Call":{const callee=this.expression(n.callee,scope,ctx);const args=n.args.map(a=>this.expression(a,scope,ctx));if(callee?.kind==="function"){const d=callee.node;if(args.length!==d.params.length)this.error(n,"Function "+d.name+" expects "+d.params.length+" arguments");d.params.forEach((p,i)=>{if(p.annotation&&!this.compatible(args[i],p.annotation)&&!d.typeParams?.includes(p.annotation))this.error(n,"Argument "+p.name+" expects "+p.annotation);});let ret=d.returnType??"any";if(d.typeParams?.length&&ret===d.typeParams[0]){const index=d.params.findIndex(p=>p.annotation===ret);if(index>=0)ret=args[index]??"any";}return d.async?"task<"+ret+">":ret;}if(callee?.kind==="method")return callee.node.returnType??"any";return"any";}
+      case "Binary":{
+        const a=this.expression(n.left,scope,ctx),b=this.expression(n.right,scope,ctx);
+        if(["==","!=","<","<=",">",">=","and","or"].includes(n.op))return"boolean";
+        if(n.op==="+"&&(a==="string"||b==="string"))return"string";
+        if(!this.compatible(a,"number")||!this.compatible(b,"number"))this.error(n,"Operator "+n.op+" expects numbers");
+        return"number";
+      }
+      case "Array":{
+        let item="any";
+        for(const e of n.elements){const t=this.expression(e,scope,ctx);if(item==="any")item=t;else if(!this.compatible(t,item))item="any";}
+        return"array<"+item+">";
+      }
+      case "Map":{
+        let kt="any",vt="any";
+        for(const e of n.entries){const k=this.expression(e.key,scope,ctx),v=this.expression(e.value,scope,ctx);if(kt==="any")kt=k;else if(!this.compatible(k,kt))kt="any";if(vt==="any")vt=v;else if(!this.compatible(v,vt))vt="any";}
+        return"map<"+kt+","+vt+">";
+      }
+      case "Index":{
+        const o=this.expression(n.object,scope,ctx),index=this.expression(n.index,scope,ctx);
+        if(o.startsWith("array<"))return o.slice(6,-1);
+        if(o.startsWith("map<")){const args=splitTypes(o.slice(4,-1));if(args[0]&&!this.compatible(index,args[0]))this.error(n,"Map key type "+index+" does not match "+args[0]);return args[1]??"any";}
+        if(o==="array"||o==="map"||o==="string")return o==="string"?"string":"any";
+        return"any";
+      }
+      case "Member":{
+        const obj=this.expression(n.object,scope,ctx);
+        if((obj==="array"||obj.startsWith("array<"))&&n.property==="length")return"number";
+        if((obj==="string"||obj.startsWith("string<"))&&n.property==="length")return"number";
+        if(obj==="map"||obj==="Map"||obj.startsWith("map<"))if(["size","length"].includes(n.property))return"number";
+        if(this.classes.has(obj)){
+          let cl=this.classes.get(obj),guard=0;
+          while(cl&&guard++<100){const method=cl.methods.find(m=>m.name===n.property);if(method)return{kind:"method",node:method};cl=cl.parent?this.classes.get(cl.parent):null;}
+          return this.classFieldType(obj,n.property);
+        }
+        return"any";
+      }
+      case "Call":{
+        const callee=this.expression(n.callee,scope,ctx),args=n.args.map(a=>this.expression(a,scope,ctx));
+        if(callee?.kind==="function"){
+          const d=callee.node;
+          if(args.length!==d.params.length)this.error(n,"Function "+d.name+" expects "+d.params.length+" arguments");
+          const inferred=new Map();
+          d.params.forEach((p,i)=>{
+            if(!p.annotation)return;
+            const generic=d.typeParams?.includes(p.annotation);
+            if(generic){const actual=args[i]??"any";if(inferred.has(p.annotation)&&!this.compatible(actual,inferred.get(p.annotation)))this.error(n,"Generic type "+p.annotation+" has conflicting argument types");else inferred.set(p.annotation,actual);}
+            else if(!this.compatible(args[i],p.annotation))this.error(n,"Argument "+p.name+" expects "+p.annotation);
+          });
+          let ret=d.returnType??"any";if(inferred.has(ret))ret=inferred.get(ret);
+          return d.async?"task<"+ret+">":ret;
+        }
+        if(callee?.kind==="method")return callee.node.returnType??"any";
+        if(callee?.kind==="class")return callee.node.name;
+        return"any";
+      }
       default:this.error(n,"Unsupported expression "+n.type);return"any";
     }
   }
