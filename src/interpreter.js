@@ -20,7 +20,7 @@ const isControl=e=>e instanceof ReturnSignal||e instanceof BreakSignal||e instan
 export class Interpreter {
   constructor(output=console.log,options={}){
     this.output=output;this.env=options.env??new Environment();this.steps=0;this.loopDepth=0;this.functionDepth=0;
-    this.baseDir=options.baseDir??process.cwd();this.moduleCache=options.moduleCache??new Map();this.trace=options.trace??null;this.debugger=options.debugger??null;
+    this.baseDir=options.baseDir??process.cwd();this.moduleCache=options.moduleCache??new Map();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"]]);
   }
   async run(program){for(const statement of program.body)await this.execute(statement);return this.env;}
@@ -58,7 +58,7 @@ export class Interpreter {
     if(pending)throw pending;
   }
   async evaluate(node){
-    this.tick(node);
+    await this.tick(node);
     switch(node.type){
       case "Literal":return node.value;
       case "Variable":return this.env.get(node.name);
@@ -70,7 +70,7 @@ export class Interpreter {
       case "Map":{const out=new Map();for(const entry of node.entries)out.set(await this.evaluate(entry.key),await this.evaluate(entry.value));return out;}
       case "Index":{const obj=await this.evaluate(node.object),i=await this.evaluate(node.index);if(obj instanceof Map){if(!obj.has(i))throw new Error("Map key not found: "+String(i));return obj.get(i);}if(!Array.isArray(obj)&&typeof obj!=="string")throw new Error("Indexing requires an array, map, or string");if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("Index out of range");return obj[i];}
       case "Member":return this.getMember(await this.evaluate(node.object),node.property);
-      case "Call":{const callee=await this.evaluate(node.callee),args=[];for(const a of node.args)args.push(await this.evaluate(a));const result=this.call(callee,args);const asyncCall=(callee?.kind==="user-function"&&callee.declaration.async)||(callee?.kind==="bound-method"&&callee.fn.declaration.async)||(callee?.kind==="async-native-function");return asyncCall?{kind:"task",promise:result}:await result;}
+      case "Call":{const callee=await this.evaluate(node.callee),args=[];for(const a of node.args)args.push(await this.evaluate(a));const asyncCall=(callee?.kind==="user-function"&&callee.declaration.async)||(callee?.kind==="bound-method"&&callee.fn.declaration.async)||(callee?.kind==="async-native-function");if(asyncCall){const receiver=callee.kind==="bound-method"?callee.receiver:null,fn=callee.kind==="bound-method"?callee.fn:callee;if(callee.kind==="async-native-function")return{kind:"task",promise:Promise.resolve().then(()=>this.call(callee,args))};return{kind:"task",promise:this.invokeAsync(fn,args,receiver)};}return await this.call(callee,args);}
       default:throw new Error("Unknown ASTRA expression: "+node.type);
     }
   }
@@ -112,6 +112,12 @@ export class Interpreter {
       if(init)await this.callUser(init,args,instance);else if(args.length)throw new Error("Class '"+fn.name+"' takes no arguments");return instance;
     }
     throw new Error("Value is not callable");
+  }
+  async invokeAsync(fn,args,receiver=null){
+    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,moduleCache:this.moduleCache,trace:this.trace});
+    isolated.types=new Map(this.types);
+    isolated.genericBindings=new Map(this.genericBindings);
+    return await isolated.callUser(fn,args,receiver);
   }
   async callUser(fn,args,receiver=null){
     const d=fn.declaration,params=d.params,expected=params.length-(receiver?1:0);
