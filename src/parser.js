@@ -19,6 +19,8 @@ export class Parser {
     if(this.matchKeyword("fn"))return this.functionDeclaration();
     if(this.matchKeyword("return"))return{type:"Return",value:this.check("NEWLINE")||this.check("EOF")||this.checkKeyword("end")?{type:"Literal",value:null}:this.expression()};
     if(this.matchKeyword("throw"))return{type:"Throw",value:this.expression()};
+    if(this.matchKeyword("break"))return{type:"Break"};
+    if(this.matchKeyword("continue"))return{type:"Continue"};
     if(this.matchKeyword("if")){const test=this.expression();this.consumeKeyword("then");this.skipLines();const consequent=this.block(["else","end"]);let alternate=[];if(this.matchKeyword("else")){this.skipLines();alternate=this.block(["end"]);}this.consumeKeyword("end");return{type:"If",test,consequent,alternate};}
     if(this.matchKeyword("while")){const test=this.expression();this.consumeKeyword("do");this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"While",test,body};}
     if(this.matchKeyword("for")){const name=this.consume("IDENT","Expected loop variable").value;this.consumeKeyword("in");const iterable=this.expression();this.consumeKeyword("do");this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"For",name,iterable,body};}
