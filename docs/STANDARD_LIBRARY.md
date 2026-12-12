@@ -1,6 +1,6 @@
-# ASTRA Standard Library (v0.3)
+# ASTRA Standard Library (1.0.0)
 
-The v0.3 standard library is built into the interpreter. It has no external npm dependencies.
+The built-in standard modules are implemented in the interpreter and require no third-party npm packages. Import modules using their reserved module paths.
 
 ## std/math
 
@@ -10,25 +10,44 @@ speak math.sqrt(81)
 speak math.PI
 ```
 
-Functions: `abs`, `floor`, `ceil`, `round`, `sqrt`, `sin`, `cos`, `tan`, `log`, `exp`, `min`, `max`, and `pow`. Constants: `PI`, `E`.
+Functions:
+- Unary: `abs`, `floor`, `ceil`, `round`, `sqrt`, `sin`, `cos`, `tan`, `log`, `exp`
+- Binary: `min`, `max`, `pow`
+
+Constants: `PI`, `E`.
+
+Math functions accept finite numeric arguments. Domain behavior follows the JavaScript Math functions used by the runtime.
 
 ## std/text
 
 Functions: `length(text)`, `upper(text)`, `lower(text)`, `trim(text)`, `contains(text, part)`, `split(text, separator)`, and `join(array, separator)`.
 
+`join` requires an array. The other functions convert their first input to a string.
+
 ## std/array
 
-Functions: `length(array)`, `push(array, value)`, `pop(array)`, `sort(array)`, and `reverse(array)`.
+Functions:
+- `length(array)`
+- `push(array, value)`
+- `pop(array)`
+- `sort(array)`
+- `reverse(array)`
 
-`sort` and `reverse` return new arrays. `push` and `pop` modify the supplied array.
+`push` and `pop` modify the supplied array. `sort` and `reverse` return new arrays. Numeric arrays are sorted numerically; other values are sorted by their string representation.
 
 ## std/random
 
-Functions: `random()` returns a number in the range [0, 1), and `integer(min, max)` returns an integer in the inclusive range.
+- `random()` returns a pseudo-random number in the range [0, 1).
+- `integer(min, max)` returns a pseudo-random integer in the inclusive range.
+
+The random module is not intended for cryptographic use.
 
 ## std/sequence
 
-`range(end)` returns integers starting at zero and ending before end. `range(start, end)` returns integers starting at start and ending before end. Bounds must be integers and the range is limited to 50,000 values.
+- `range(end)` returns integers from zero up to, but not including, end.
+- `range(start, end)` returns integers from start up to, but not including, end.
+
+Bounds must be integers. The range length is limited to 50,000 values.
 
 ```astra
 import "std/sequence" as sequence
@@ -36,3 +55,40 @@ for i in sequence.range(1, 4) do
   speak i
 end
 ```
+
+## std/async
+
+```astra
+import "std/async" as async
+
+async fn task()
+  await async.sleep(25)
+  return "ready"
+end
+
+speak await task()
+speak await async.resolve(42)
+```
+
+- `sleep(milliseconds)` returns a task that resolves after the requested delay. The delay is clamped to 0–30,000 milliseconds.
+- `resolve(value)` returns a task that resolves to value.
+
+The runtime uses JavaScript promises, not worker threads. Async support does not make CPU-bound code run in parallel.
+
+## Built-in collection and string members
+
+These members are available without importing a module.
+
+### Arrays
+
+`length`, `push(value)`, `pop()`, `includes(value)`, `join(separator)`, `slice(start, end)`.
+
+### Maps
+
+`size` / `length`, `get(key)`, `set(key, value)`, `has(key)`, `delete(key)`, `keys()`, `values()`, `entries()`.
+
+Map `.get(key)` returns null when the key is absent; index syntax `map[key]` raises an error when the key is missing.
+
+### Strings
+
+`length`, `upper()`, `lower()`, `trim()`, `includes(value)`, `split(separator)`, `replace(old, new)`.
