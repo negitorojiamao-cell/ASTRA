@@ -15,7 +15,7 @@ export class Parser {
       this.consumeKeyword("end");return{type:"Class",name,methods};
     }
     if(this.matchKeyword("speak"))return{type:"Speak",value:this.expression()};
-    if(this.matchKeyword("import")){const source=this.consume("STRING","Expected module path string").value;this.consumeKeyword("as");const name=this.consume("IDENT","Expected module alias").value;return{type:"Import",source,name};}
+    if(this.matchKeyword("import")){const source=this.consume("STRING","Expected module path string").value;this.consumeKeyword("as");const name=this.consumeTypeName();return{type:"Import",source,name};}
     if(this.matchKeyword("fn"))return this.functionDeclaration();
     if(this.matchKeyword("return"))return{type:"Return",value:this.check("NEWLINE")||this.check("EOF")||this.checkKeyword("end")||this.checkKeyword("catch")||this.checkKeyword("finally")?{type:"Literal",value:null}:this.expression()};
     if(this.matchKeyword("throw"))return{type:"Throw",value:this.expression()};
@@ -70,7 +70,7 @@ export class Parser {
     while(true){
       if(this.matchOp("(")){const args=[];if(!this.checkOp(")")){do{args.push(this.expression());}while(this.matchOp(","));}this.consumeOp(")");node={type:"Call",callee:node,args};}
       else if(this.matchOp("[")){const index=this.expression();this.consumeOp("]");node={type:"Index",object:node,index};}
-      else if(this.matchOp(".")){const property=this.consume("IDENT","Expected property name").value;node={type:"Member",object:node,property};}
+      else if(this.matchOp(".")){const property=this.consumeTypeName();node={type:"Member",object:node,property};}
       else break;
     }
     return node;
