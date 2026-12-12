@@ -1,0 +1,15 @@
+# This program uses the VM-supported ASTRA subset.
+value total := 0
+
+for outer in [1, 2] do
+  for inner in [3, 4] do
+    total += outer * inner
+  end
+end
+
+if total == 21 then
+  speak "VM OK"
+else
+  speak "VM ERROR"
+end
+speak total
