@@ -196,3 +196,46 @@ test("restores while and for block scopes across continue and break",()=>{
   const ast=parse("value total := 0\nfor n in [1, 2, 3, 4] do\nif n == 2 then\ncontinue\nend\nif n == 4 then\nbreak\nend\nvalue local := n\ntotal += local\nend\nspeak total");
   const output=[];new VirtualMachine(v=>output.push(v)).run(new BytecodeCompiler().compile(ast));assert.deepEqual(output,[4]);
 });
+
+test("validates bytecode instructions and jump targets",()=>{
+  const code=new BytecodeCompiler().compile(parse("speak 42"));
+  assert.equal(validateBytecode(code).ok,true);
+  assert.throws(()=>validateBytecode([{op:"JUMP",args:[99]},{op:"HALT",args:[]}]),/jump target/);
+  assert.throws(()=>validateBytecode([{op:"UNKNOWN",args:[]},{op:"HALT",args:[]}]),/unknown opcode/);
+  assert.throws(()=>validateBytecode([{op:"CONST",args:[]},{op:"HALT",args:[]}]),/operand count/);
+});
+test("runs a saved bytecode file through the CLI",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-vm-file-"));
+  try{
+    const file=join(dir,"program.ab.json");
+    const instructions=new BytecodeCompiler().compile(parse('value n := 6 * 7\nspeak n'));
+    writeFileSync(file,JSON.stringify({format:"ASTRA-BYTECODE",version:1,source:"test.astra",instructions}));
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"vm-file",file],{encoding:"utf8"});
+    assert.equal(result.status,0,result.stderr);
+    assert.match(result.stdout,/42/);
+    assert.match(result.stdout,/VM finished/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("rejects malformed saved bytecode files",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-vm-invalid-"));
+  try{
+    const file=join(dir,"bad.ab.json");
+    writeFileSync(file,JSON.stringify({format:"ASTRA-BYTECODE",version:1,instructions:[{op:"JUMP",args:[999]},{op:"HALT",args:[]}]}));
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"vm-file",file],{encoding:"utf8"});
+    assert.notEqual(result.status,0);
+    assert.match(result.stderr,/jump target/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("executes VM and async example programs",async()=>{
+  const vmSource=readFileSync(new URL("../examples/vm.astra",import.meta.url),"utf8");
+  const vmOutput=[],vmCode=new BytecodeCompiler().compile(parse(vmSource));
+  new VirtualMachine(v=>vmOutput.push(v)).run(vmCode);
+  assert.deepEqual(vmOutput,["VM OK",21]);
+  const asyncSource=readFileSync(new URL("../examples/async.astra",import.meta.url),"utf8");
+  assert.deepEqual(await execute(asyncSource),[42,20]);
+});
+test("supports list and task type aliases",async()=>assert.deepEqual(await execute(
+  "value values: list<number> := [1, 2, 3]\nspeak values.length"
+),[3]));
