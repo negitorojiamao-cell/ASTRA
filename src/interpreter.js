@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve, relative, isAbsolute, sep } from "node:path";
 import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
@@ -164,6 +164,14 @@ export class Interpreter {
       path=resolve(this.baseDir,node.source);
       if(!isWithin(this.projectDir,path))throw new Error("Module import escapes project directory: "+node.source);
     }
+    const realPath=realpathSync(path);
+    if(dependency){
+      const realPackageRoot=realpathSync(resolve(this.projectDir,dependency.path));
+      if(!isWithin(realPackageRoot,realPath))throw new Error("Package module resolves outside its package directory: "+node.source);
+    }else if(!isWithin(this.projectDir,realPath)){
+      throw new Error("Module resolves outside the project directory: "+node.source);
+    }
+    path=realPath;
     let mod=this.moduleCache.get(path);
     if(!mod){const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache});mod={kind:"module",exports:{},types:{}};this.moduleCache.set(path,mod);
       for(const s of program.body){await child.execute(s);if(s.exported){if(["Declare","Function","Class"].includes(s.type))mod.exports[s.name]=child.env.get(s.name);if(["Class","TypeAlias"].includes(s.type))mod.types[s.name]=child.types.get(s.name);}}
