@@ -1,8 +1,8 @@
 export class BytecodeCompiler {
-  constructor(){this.instructions=[];this.loops=[];}
+  constructor(){this.instructions=[];this.loops=[];this.iteratorCounter=0;}
   emit(op,...args){this.instructions.push({op,args});return this.instructions.length-1;}
   patch(at,argIndex,value){this.instructions[at].args[argIndex]=value;}
-  compile(program){this.instructions=[];this.loops=[];for(const node of program.body)this.statement(node);this.emit("HALT");return this.instructions;}
+  compile(program){this.instructions=[];this.loops=[];this.iteratorCounter=0;for(const node of program.body)this.statement(node);this.emit("HALT");return this.instructions;}
   statement(node){
     switch(node.type){
       case "Declare":this.expression(node.value);this.emit("DECLARE",node.name);return;
@@ -25,9 +25,9 @@ export class BytecodeCompiler {
         this.emit("JUMP",start);const end=this.instructions.length;this.patch(endJump,0,end);for(const b of loop.breaks)this.patch(b,0,end);for(const j of loop.continues)this.patch(j,0,loop.continueTarget);this.loops.pop();return;
       }
       case "For":{
-        this.expression(node.iterable);const init=this.emit("ITER_INIT",node.name,null);const start=this.instructions.length;const loop={breaks:[],continues:[],continueTarget:null};this.loops.push(loop);
+        const iteratorId=this.iteratorCounter++;this.expression(node.iterable);const init=this.emit("ITER_INIT",node.name,iteratorId,null);const start=this.instructions.length;const loop={breaks:[],continues:[],continueTarget:null};this.loops.push(loop);
         for(const child of node.body)this.statement(child);
-        const next=this.emit("ITER_NEXT",node.name,start,null);loop.continueTarget=next;const end=this.instructions.length;this.patch(init,1,end);this.patch(next,2,end);for(const j of loop.continues)this.patch(j,0,next);for(const b of loop.breaks)this.patch(b,0,end);this.loops.pop();return;
+        const next=this.emit("ITER_NEXT",node.name,iteratorId,start,null);loop.continueTarget=next;const end=this.instructions.length;this.patch(init,2,end);this.patch(next,3,end);for(const j of loop.continues)this.patch(j,0,next);for(const b of loop.breaks)this.patch(b,0,end);this.loops.pop();return;
       }
       case "Break":{const loop=this.loops[this.loops.length-1];if(!loop)throw new Error("ASTRA VM compile error: break outside loop");loop.breaks.push(this.emit("JUMP",null));return;}
       case "Continue":{const loop=this.loops[this.loops.length-1];if(!loop)throw new Error("ASTRA VM compile error: continue outside loop");const jump=this.emit("JUMP",loop.continueTarget??null);if(loop.continueTarget===null)loop.continues.push(jump);return;}
@@ -86,8 +86,8 @@ export class VirtualMachine {
         case "GET_MEMBER":{const obj=pop();if((Array.isArray(obj)||typeof obj==="string")&&a[0]==="length")stack.push(obj.length);else if(obj instanceof Map&&["size","length"].includes(a[0]))stack.push(obj.size);else throw new Error("ASTRA VM: unsupported property '"+a[0]+"'");break;}
         case "JUMP":pc=a[0];break;
         case "JUMP_IF_FALSE":if(!pop())pc=a[0];break;
-        case "ITER_INIT":{const iterable=pop();if(!Array.isArray(iterable)&&typeof iterable!=="string"&&!(iterable instanceof Map))throw new Error("ASTRA VM: for requires array, string, or map");const values=iterable instanceof Map?Array.from(iterable.keys()):Array.from(iterable);if(!values.length){pc=a[1];break;}iterators.set(a[0],{values,index:0});env.set(a[0],values[0]);break;}
-        case "ITER_NEXT":{const state=iterators.get(a[0]);if(!state)throw new Error("ASTRA VM: invalid iterator state");state.index++;if(state.index>=state.values.length){iterators.delete(a[0]);pc=a[2];}else{env.set(a[0],state.values[state.index]);pc=a[1];}break;}
+        case "ITER_INIT":{const iterable=pop();if(!Array.isArray(iterable)&&typeof iterable!=="string"&&!(iterable instanceof Map))throw new Error("ASTRA VM: for requires array, string, or map");const values=iterable instanceof Map?Array.from(iterable.keys()):Array.from(iterable);if(!values.length){pc=a[2];break;}iterators.set(a[1],{values,index:0});env.set(a[0],values[0]);break;}
+        case "ITER_NEXT":{const state=iterators.get(a[1]);if(!state)throw new Error("ASTRA VM: invalid iterator state");state.index++;if(state.index>=state.values.length){iterators.delete(a[1]);pc=a[3];}else{env.set(a[0],state.values[state.index]);pc=a[2];}break;}
         case "HALT":return{stack,environment:env,steps};
         default:throw new Error("ASTRA VM: unknown opcode "+instruction.op);
       }
