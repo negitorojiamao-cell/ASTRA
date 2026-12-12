@@ -7,7 +7,7 @@ import { Lexer } from "../src/lexer.js";
 import { Parser } from "../src/parser.js";
 import { Interpreter } from "../src/interpreter.js";
 import { TypeChecker } from "../src/typechecker.js";
-import { BytecodeCompiler, VirtualMachine } from "../src/bytecode.js";
+import { BytecodeCompiler, VirtualMachine, validateBytecode } from "../src/bytecode.js";
 import { PackageManager } from "../src/package-manager.js";
 
 const VERSION="1.0.0";
@@ -18,6 +18,7 @@ Usage:
   astra check <file.astra>     Parse and perform static checks
   astra compile <file.astra>   Compile VM-supported syntax to JSON bytecode
   astra vm <file.astra>        Compile and execute using the stack VM
+  astra vm-file <file.ab.json> Execute a validated bytecode file
   astra debug <file.astra>     Step through interpreter execution
   astra pkg init [name]        Create astra.json
   astra pkg add <name> <dir>   Install a local ASTRA package
@@ -82,7 +83,16 @@ async function main(){
   if(command==="--help"||command==="-h"||!command){console.log(HELP);return;}
   if(command==="pkg"){await packageCommand(args);return;}
   const file=args[0];
-  if(!["run","check","compile","vm","debug"].includes(command)||!file){console.error(HELP);process.exitCode=1;return;}
+  if(!["run","check","compile","vm","vm-file","debug"].includes(command)||!file){console.error(HELP);process.exitCode=1;return;}
+  if(command==="vm-file"){
+    const absolute=resolve(file);
+    const payload=JSON.parse(await readFile(absolute,"utf8"));
+    if(payload?.format!=="ASTRA-BYTECODE"||payload?.version!==1)throw new Error("Unsupported ASTRA bytecode file format");
+    validateBytecode(payload.instructions);
+    const result=new VirtualMachine(console.log).run(payload.instructions);
+    console.log("VM finished in",result.steps,"steps");
+    return;
+  }
   const {absolute,program}=await load(file);
   if(command==="check"){
     const report=new TypeChecker().check(program);
