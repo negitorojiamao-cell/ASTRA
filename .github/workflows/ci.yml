@@ -10,6 +10,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         node-version: [18, 20, 22]
     steps:
@@ -17,7 +18,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
-      - run: npm test
-      - run: node ./bin/astra.js run examples/hello.astra
-      - run: node ./bin/astra.js run examples/features.astra
-      - run: node ./bin/astra.js run examples/modules.astra
+      - name: Run language regression tests
+        run: npm test
+      - name: Check all examples
+        run: |
+          for file in examples/*.astra; do
+            node ./bin/astra.js check "$file"
+          done
+      - name: Run example programs
+        run: |
+          node ./bin/astra.js run examples/hello.astra
+          node ./bin/astra.js run examples/features.astra
+          node ./bin/astra.js run examples/modules.astra
+          node ./bin/astra.js run examples/advanced.astra
+      - name: Check CLI version
+        run: node ./bin/astra.js --version
