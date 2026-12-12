@@ -17,7 +17,7 @@ export class Parser {
     if(this.matchKeyword("speak"))return{type:"Speak",value:this.expression()};
     if(this.matchKeyword("import")){const source=this.consume("STRING","Expected module path string").value;this.consumeKeyword("as");const name=this.consume("IDENT","Expected module alias").value;return{type:"Import",source,name};}
     if(this.matchKeyword("fn"))return this.functionDeclaration();
-    if(this.matchKeyword("return"))return{type:"Return",value:this.check("NEWLINE")||this.check("EOF")||this.checkKeyword("end")?{type:"Literal",value:null}:this.expression()};
+    if(this.matchKeyword("return"))return{type:"Return",value:this.check("NEWLINE")||this.check("EOF")||this.checkKeyword("end")||this.checkKeyword("catch")||this.checkKeyword("finally")?{type:"Literal",value:null}:this.expression()};
     if(this.matchKeyword("throw"))return{type:"Throw",value:this.expression()};
     if(this.matchKeyword("break"))return{type:"Break"};
     if(this.matchKeyword("continue"))return{type:"Continue"};
