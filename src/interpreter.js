@@ -23,7 +23,7 @@ export class Interpreter {
   constructor(output=console.log,options={}){
     this.output=output;this.env=options.env??new Environment();this.steps=0;this.loopDepth=0;this.functionDepth=0;
     this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();
-    this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"]]);
+    this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"],["list","array"],["task","task"],["promise","task"]]);
   }
   async run(program){for(const statement of program.body)await this.execute(statement);return this.env;}
   async tick(node){if(++this.steps>500000)throw new Error("ASTRA: execution-step limit exceeded");const event={step:this.steps,node:node.type};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);}
@@ -125,7 +125,7 @@ export class Interpreter {
     const match=pattern?.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:<(.+)>)?$/);
     if(!match)return;
     const name=match[1],inner=match[2];
-    const builtins=["number","string","boolean","null","array","map","function","any","task","Map"];
+    const builtins=["number","string","boolean","null","array","list","map","function","any","task","promise","Map"];
     if(builtins.includes(name)&&inner){
       const args=splitTypeArgs(inner);
       if(name==="array"&&Array.isArray(value)&&args[0])for(const item of value)this.inferGeneric(args[0],item,bindings);
