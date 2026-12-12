@@ -45,7 +45,7 @@ export class Parser {
   functionDeclaration(){
     const name=this.consume("IDENT","Expected function name").value;this.consumeOp("(");const params=[];
     if(!this.checkOp(")")){do{const p=this.consume("IDENT","Expected parameter name").value;let annotation=null;if(this.matchOp(":"))annotation=this.consumeTypeName();params.push({name:p,annotation});}while(this.matchOp(","));}
-    this.consumeOp(")");this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"Function",name,params,body};
+    this.consumeOp(")");let returnType=null;if(this.matchOp(":"))returnType=this.consumeTypeName();this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"Function",name,params,returnType,body};
   }
   block(stops){const body=[];while(!this.check("EOF")&&!(this.check("KEYWORD")&&stops.includes(this.peek().value))){body.push(this.statement());this.skipLines();}return body;}
   expression(min=0){
