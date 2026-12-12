@@ -21,6 +21,7 @@ function safeRelative(value,label){
 }
 export class PackageManager {
   constructor(projectDir=process.cwd()){this.projectDir=resolve(projectDir);this.packagesDir=join(this.projectDir,"packages");this.manifestPath=join(this.projectDir,"astra.json");this.lockPath=join(this.projectDir,"astra.lock.json");}
+  async hasManifest(){return exists(this.manifestPath);}
   async readManifest(){
     if(!await exists(this.manifestPath))return{name:"astra-app",version:"1.0.0",entry:"main.astra",dependencies:{}};
     let value;try{value=JSON.parse(await readFile(this.manifestPath,"utf8"));}catch(error){throw new Error("Cannot read astra.json: "+error.message);}
