@@ -1,7 +1,7 @@
 export class Lexer {
-  constructor(source) { this.source=source; this.index=0; this.line=1; this.column=1; this.tokens=[]; }
-  scan() {
-    while(!this.done()) {
+  constructor(source){this.source=source;this.index=0;this.line=1;this.column=1;this.tokens=[];}
+  scan(){
+    while(!this.done()){
       const c=this.peek();
       if(c===" "||c==="\t"||c==="\r"){this.advance();continue;}
       if(c==="\n"||c===";"){this.tokens.push({type:"NEWLINE",value:"\\n",line:this.line,column:this.column});this.advance();if(c==="\n"){this.line++;this.column=1;}continue;}
@@ -16,12 +16,29 @@ export class Lexer {
     }
     this.tokens.push({type:"EOF",value:null,line:this.line,column:this.column});return this.tokens;
   }
-  string(){const line=this.line,column=this.column;this.advance();let value="";
-    while(!this.done()&&this.peek()!=='"'){const c=this.advance();if(c==="\n")throw this.error("String cannot cross a line");if(c==="\\"){const n=this.advance();const map={n:"\n",t:"\t",'"':'"',"\\":"\\"};value+=map[n]??n;}else value+=c;}
-    if(this.done())throw this.error("Unterminated string");this.advance();this.tokens.push({type:"STRING",value,line,column});
+  string(){
+    const line=this.line,column=this.column;this.advance();let value="";
+    while(!this.done()&&this.peek()!=='"'){
+      const c=this.advance();
+      if(c==="\n")throw this.error("String cannot cross a line");
+      if(c==="\\"){if(this.done())throw this.error("Unterminated escape sequence");const n=this.advance();const map={n:"\n",t:"\t",'"':'"',"\\":"\\"};value+=map[n]??n;}
+      else value+=c;
+    }
+    if(this.done())throw this.error("Unterminated string");
+    this.advance();this.tokens.push({type:"STRING",value,line,column});
   }
-  number(){const line=this.line,column=this.column;let s="";while(!this.done()&&/[0-9]/.test(this.peek()))s+=this.advance();if(this.peek()==="."&&/[0-9]/.test(this.peek(1))){s+=this.advance();while(!this.done()&&/[0-9]/.test(this.peek()))s+=this.advance();}this.tokens.push({type:"NUMBER",value:Number(s),line,column});}
-  identifier(){const line=this.line,column=this.column;let s="";while(!this.done()&&/[A-Za-z0-9_]/.test(this.peek()))s+=this.advance();const words=["value","speak","if","then","else","end","while","do","true","false","and","or","not","fn","return","array","import","as","export","type"];this.tokens.push({type:words.includes(s)?"KEYWORD":"IDENT",value:s,line,column});}
+  number(){
+    const line=this.line,column=this.column;let s="";
+    while(!this.done()&&/[0-9]/.test(this.peek()))s+=this.advance();
+    if(this.peek()==="."&&/[0-9]/.test(this.peek(1))){s+=this.advance();while(!this.done()&&/[0-9]/.test(this.peek()))s+=this.advance();}
+    this.tokens.push({type:"NUMBER",value:Number(s),line,column});
+  }
+  identifier(){
+    const line=this.line,column=this.column;let s="";
+    while(!this.done()&&/[A-Za-z0-9_]/.test(this.peek()))s+=this.advance();
+    const words=["value","speak","if","then","else","end","while","do","true","false","null","and","or","not","fn","return","array","import","as","export","type","class","for","in","try","catch","finally","throw"];
+    this.tokens.push({type:words.includes(s)?"KEYWORD":"IDENT",value:s,line,column});
+  }
   add(type,value){this.tokens.push({type,value,line:this.line,column:this.column});}
   peek(n=0){return this.source[this.index+n]??"\0";}
   advance(){const c=this.source[this.index++];this.column++;return c;}
