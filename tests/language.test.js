@@ -124,7 +124,7 @@ test("package manager installs local packages and removes them",async()=>{
 
 test("bytecode VM supports nested for loops with independent iterators",()=>{
   const ast=parse("value total := 0\nfor outer in [1, 2] do\nfor inner in [3, 4] do\ntotal += outer * inner\nend\nend\nspeak total");
-  const output=[];new VirtualMachine(v=>output.push(v)).run(new BytecodeCompiler().compile(ast));assert.deepEqual(output,[14]);
+  const output=[];new VirtualMachine(v=>output.push(v)).run(new BytecodeCompiler().compile(ast));assert.deepEqual(output,[21]);
 });
 test("bytecode VM short circuits both boolean operators",()=>{
   const ast=parse('speak false and missing\nspeak true or missing');
