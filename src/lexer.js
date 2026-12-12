@@ -36,7 +36,7 @@ export class Lexer {
   identifier(){
     const line=this.line,column=this.column;let s="";
     while(!this.done()&&/[A-Za-z0-9_]/.test(this.peek()))s+=this.advance();
-    const words=["value","speak","if","then","else","end","while","do","true","false","null","and","or","not","fn","return","array","import","as","export","type","class","for","in","try","catch","finally","throw"];
+    const words=["value","speak","if","then","else","end","while","do","true","false","null","and","or","not","fn","return","array","import","as","export","type","class","for","in","try","catch","finally","throw","break","continue"];
     this.tokens.push({type:words.includes(s)?"KEYWORD":"IDENT",value:s,line,column});
   }
   add(type,value){this.tokens.push({type,value,line:this.line,column:this.column});}
