@@ -62,7 +62,7 @@ export class Interpreter {
     switch(node.type){
       case "Literal":return node.value;
       case "Variable":return this.env.get(node.name);
-      case "Super":{const self=this.env.get("self");if(self?.kind!=="instance"||!self.klass.parent)throw new Error("super is only available in a derived-class method");return{kind:"super",receiver:self,klass:self.klass.parent};}
+      case "Super":{const parent=this.env.get("super");if(parent?.kind!=="super")throw new Error("super is only available in a derived-class method");return parent;}
       case "Await":{const v=await this.evaluate(node.value);if(v?.kind==="task")return await v.promise;if(v?.kind==="resolved")return v.value;return v;}
       case "Unary":{const v=await this.evaluate(node.value);if(node.op==="-")return -this.number(v);if(node.op==="+")return this.number(v);return !this.truthy(v);}
       case "Binary":{if(node.op==="and")return this.truthy(await this.evaluate(node.left))&&this.truthy(await this.evaluate(node.right));if(node.op==="or")return this.truthy(await this.evaluate(node.left))||this.truthy(await this.evaluate(node.right));return this.binary(node.op,await this.evaluate(node.left),await this.evaluate(node.right));}
