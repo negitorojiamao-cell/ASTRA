@@ -17,7 +17,7 @@ All notable ASTRA language changes are documented here.
 - Local package imports by package name.
 - Runtime real-path checks for project and installed-package module boundaries.
 - Expanded tests for async tasks, inheritance, generic types, maps, nested VM loops, bytecode validation, saved bytecode, and local package integration.
-- CI coverage across Node.js 18, 20, and 22.
+- CI coverage across Node.js 18, 20, and 22 on Linux, plus a Windows/PowerShell smoke job.
 
 ### Improved
 - VM lexical scope handling and nested iterator state.
