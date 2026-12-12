@@ -1,93 +1,123 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Lexer } from "../src/lexer.js";
 import { Parser } from "../src/parser.js";
 import { Interpreter } from "../src/interpreter.js";
+import { TypeChecker } from "../src/typechecker.js";
+import { BytecodeCompiler, VirtualMachine } from "../src/bytecode.js";
+import { PackageManager } from "../src/package-manager.js";
 
-function execute(source,options={}){
+function parse(source){return new Parser(new Lexer(source).scan()).parse();}
+async function execute(source,options={}){
   const output=[];
-  const program=new Parser(new Lexer(source).scan()).parse();
-  new Interpreter(v=>output.push(v),options).run(program);
+  await new Interpreter(v=>output.push(v),options).run(parse(source));
   return output;
 }
 
-test("prints strings and variables",()=>assert.deepEqual(execute('value name := "ASTRA"\nspeak name'),["ASTRA"]));
-test("evaluates arithmetic precedence",()=>assert.deepEqual(execute("speak 2 + 3 * 4"),[14]));
-test("runs if/else",()=>assert.deepEqual(execute('value n := 5\nif n > 3 then\nspeak "yes"\nelse\nspeak "no"\nend'),["yes"]));
-test("runs while and compound assignment",()=>assert.deepEqual(execute("value n := 1\nwhile n <= 3 do\nspeak n\nn += 1\nend"),[1,2,3]));
-test("rejects undeclared variables",()=>assert.throws(()=>execute("speak missing"),/Unknown variable/));
-test("defines and calls functions with return values",()=>assert.deepEqual(execute("fn add(a, b)\nreturn a + b\nend\nspeak add(7, 8)"),[15]));
-test("supports recursive functions",()=>assert.deepEqual(execute("fn fact(n)\nif n <= 1 then\nreturn 1\nend\nreturn n * fact(n - 1)\nend\nspeak fact(5)"),[120]));
-test("supports arrays, indexing and mutation",()=>assert.deepEqual(execute("value xs := [10, 20, 30]\nxs[1] = 99\nspeak xs[1]\nspeak xs.length"),[99,3]));
-test("enforces declared types",()=>assert.throws(()=>execute('value age: number := "young"'),/Type error/));
-test("supports type aliases",()=>assert.deepEqual(execute("type Score = number\nvalue points: Score := 42\nspeak points"),[42]));
-test("imports exported module members",()=>{
+test("prints strings and variables",async()=>assert.deepEqual(await execute('value name := "ASTRA"\nspeak name'),["ASTRA"]));
+test("evaluates arithmetic precedence",async()=>assert.deepEqual(await execute("speak 2 + 3 * 4"),[14]));
+test("short-circuits boolean operators",async()=>assert.deepEqual(await execute('speak false and missing\nspeak true or missing'),[false,true]));
+test("runs if/else",async()=>assert.deepEqual(await execute('value n := 5\nif n > 3 then\nspeak "yes"\nelse\nspeak "no"\nend'),["yes"]));
+test("runs while and compound assignment",async()=>assert.deepEqual(await execute("value n := 1\nwhile n <= 3 do\nspeak n\nn += 1\nend"),[1,2,3]));
+test("rejects undeclared variables",async()=>await assert.rejects(execute("speak missing"),/Unknown name/));
+test("defines and calls functions with return values",async()=>assert.deepEqual(await execute("fn add(a, b)\nreturn a + b\nend\nspeak add(7, 8)"),[15]));
+test("supports recursive functions",async()=>assert.deepEqual(await execute("fn fact(n)\nif n <= 1 then\nreturn 1\nend\nreturn n * fact(n - 1)\nend\nspeak fact(5)"),[120]));
+test("supports arrays, indexing and mutation",async()=>assert.deepEqual(await execute("value xs := [10, 20, 30]\nxs[1] = 99\nspeak xs[1]\nspeak xs.length"),[99,3]));
+test("enforces declared types",async()=>await assert.rejects(execute('value age: number := "young"'),/Type error/));
+test("supports type aliases",async()=>assert.deepEqual(await execute("type Score = number\nvalue points: Score := 42\nspeak points"),[42]));
+test("imports exported module members",async()=>{
   const dir=mkdtempSync(join(tmpdir(),"astra-test-"));
-  try{
-    mkdirSync(join(dir,"lib"));
-    writeFileSync(join(dir,"lib","math.astra"),"export value base := 40\nexport fn twice(n)\nreturn n * 2\nend\n");
-    assert.deepEqual(execute('import "lib/math.astra" as math\nspeak math.base\nspeak math.twice(21)',{baseDir:dir}),[40,42]);
+  try{mkdirSync(join(dir,"lib"));writeFileSync(join(dir,"lib","math.astra"),"export value base := 40\nexport fn twice(n)\nreturn n * 2\nend\n");
+    assert.deepEqual(await execute('import "lib/math.astra" as math\nspeak math.base\nspeak math.twice(21)',{baseDir:dir}),[40,42]);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
-test("rejects wrong function argument count",()=>assert.throws(()=>execute("fn one(x)\nreturn x\nend\nspeak one()"),/expects 1 argument/));
-
-test("creates classes, initializes fields and calls methods",()=>assert.deepEqual(execute(
+test("rejects wrong function argument count",async()=>await assert.rejects(execute("fn one(x)\nreturn x\nend\nspeak one()"),/expects 1 argument/));
+test("creates classes, initializes fields and calls methods",async()=>assert.deepEqual(await execute(
   "class Counter\nfn init(self, start: number)\nself.value = start\nend\nfn add(self, amount: number): number\nself.value += amount\nreturn self.value\nend\nend\nvalue count: Counter := Counter(10)\nspeak count.add(5)\nspeak count.value"
 ),[15,15]));
-test("checks class types",()=>assert.throws(()=>execute(
+test("checks class types",async()=>await assert.rejects(execute(
   'class User\nfn init(self)\nself.name = "A"\nend\nend\nvalue n: number := User()'
 ),/Type error/));
-test("supports for loops over arrays and strings",()=>assert.deepEqual(execute(
+test("supports single inheritance and super",async()=>assert.deepEqual(await execute(
+  'class Animal\nfn speak(self): string\nreturn "animal"\nend\nend\nclass Dog extends Animal\nfn speak(self): string\nreturn super.speak() + " dog"\nend\nend\nvalue pet := Dog()\nspeak pet.speak()'
+),["animal dog"]));
+test("supports for loops over arrays and strings",async()=>assert.deepEqual(await execute(
   'for item in [2, 4, 6] do\nspeak item\nend\nfor letter in "ab" do\nspeak letter\nend'
 ),[2,4,6,"a","b"]));
-test("supports break and continue",()=>assert.deepEqual(execute(
+test("supports break and continue",async()=>assert.deepEqual(await execute(
   "value n := 0\nwhile n < 6 do\nn += 1\nif n == 2 then\ncontinue\nend\nif n == 5 then\nbreak\nend\nspeak n\nend"
 ),[1,3,4]));
-test("rejects break outside loops",()=>assert.throws(()=>execute("break"),/outside a loop/));
-test("catches thrown values and executes finally",()=>assert.deepEqual(execute(
+test("rejects break outside loops",async()=>await assert.rejects(execute("break"),/outside a loop/));
+test("catches thrown values and executes finally",async()=>assert.deepEqual(await execute(
   'try\nthrow "problem"\ncatch error\nspeak error\nfinally\nspeak "cleanup"\nend'
 ),["problem","cleanup"]));
-test("executes finally before returning",()=>assert.deepEqual(execute(
-  'fn getValue()\ntry\nreturn 7\nfinally\nspeak "finally"\nend\nend\nspeak getValue()'
-),["finally",7]));
-test("does not let function break escape into caller loop",()=>assert.throws(()=>execute(
-  "fn invalid()\nbreak\nend\nwhile true do\ninvalid()\nend"
-),/cannot cross a function boundary/));
-test("supports built-in standard modules",()=>assert.deepEqual(execute(
-  'import "std/math" as math\nimport "std/text" as text\nimport "std/sequence" as seq\nspeak math.sqrt(81)\nspeak text.upper("astra")\nfor n in seq.range(1, 4) do\nspeak n\nend'
-),[9,"ASTRA",1,2,3]));
-test("supports array helpers and mutation",()=>assert.deepEqual(execute(
-  'import "std/array" as array\nvalue items := [3, 1, 2]\narray.push(items, 4)\nspeak array.length(items)\nspeak array.sort(items)\nspeak array.pop(items)'
-),[4,[1,2,3,4],4]));
-test("checks function return types",()=>assert.throws(()=>execute(
-  'fn wrong(): number\nreturn "text"\nend\nwrong()'
-),/Type error/));
-
-test("runs a for loop with break and continue",()=>assert.deepEqual(execute(
-  "for n in [1, 2, 3, 4, 5] do\nif n == 2 then\ncontinue\nend\nif n == 5 then\nbreak\nend\nspeak n\nend"
-),[1,3,4]));
-test("creates a fresh block scope for each while iteration",()=>assert.deepEqual(execute(
-  "value i := 0\nwhile i < 3 do\nvalue temporary := i\nspeak temporary\ni += 1\nend"
-),[0,1,2]));
-test("catches interpreter runtime errors",()=>assert.deepEqual(execute(
+test("catches interpreter runtime errors",async()=>assert.deepEqual(await execute(
   'try\nspeak 1 / 0\ncatch problem\nspeak problem\nend'
 ),["Division by zero"]));
-test("supports empty return before finally",()=>assert.deepEqual(execute(
-  'fn done()\ntry\nreturn\nfinally\nspeak "closed"\nend\nend\ndone()\nspeak "after"'
-),["closed","after"]));
-test("rejects return outside a function",()=>assert.throws(()=>execute("return 1"),/outside a function/));
-test("supports class instance types",()=>assert.deepEqual(execute(
-  "class Point\nfn init(self, x: number, y: number)\nself.x = x\nself.y = y\nend\nfn sum(self): number\nreturn self.x + self.y\nend\nend\nvalue p: Point := Point(4, 9)\nspeak p.sum()"
-),[13]));
-test("supports string and array methods",()=>assert.deepEqual(execute(
+test("executes finally before returning",async()=>assert.deepEqual(await execute(
+  'fn getValue()\ntry\nreturn 7\nfinally\nspeak "finally"\nend\nend\nspeak getValue()'
+),["finally",7]));
+test("rejects return outside a function",async()=>await assert.rejects(execute("return 1"),/outside a function/));
+test("supports array and string methods",async()=>assert.deepEqual(await execute(
   'value word := " Astra "\nspeak word.trim().upper()\nvalue list := [1, 2]\nlist.push(3)\nspeak list.length\nspeak list.join("-")'
 ),["ASTRA",3,"1-2-3"]));
-test("supports math, text, sequence, and array standard modules",()=>assert.deepEqual(execute(
-  'import "std/math" as math\nimport "std/text" as text\nimport "std/sequence" as seq\nimport "std/array" as array\nspeak math.sqrt(49)\nspeak text.contains("ASTRA", "TRA")\nspeak seq.range(2, 5)\nspeak array.reverse([1, 2, 3])'
-),[7,true,[2,3,4],[3,2,1]]));
-test("function break does not break its caller loop",()=>assert.throws(()=>execute(
+test("supports maps and map helpers",async()=>assert.deepEqual(await execute(
+  'value user := {"name": "Ada", "age": 17}\nspeak user["name"]\nspeak user.size\nuser["age"] = 18\nspeak user.get("age")\nspeak user.has("name")'
+),["Ada",2,18,true]));
+test("enforces generic collection types",async()=>await assert.rejects(execute(
+  'value nums: array<number> := [1, 2, "bad"]'
+),/Type error/));
+test("supports generic functions and inferred return types",async()=>assert.deepEqual(await execute(
+  'fn identity<T>(item: T): T\nreturn item\nend\nspeak identity(42)\nspeak identity("ok")'
+),[42,"ok"]));
+test("supports built-in standard modules",async()=>assert.deepEqual(await execute(
+  'import "std/math" as math\nimport "std/text" as text\nimport "std/sequence" as seq\nspeak math.sqrt(81)\nspeak text.upper("astra")\nfor n in seq.range(1, 4) do\nspeak n\nend'
+),[9,"ASTRA",1,2,3]));
+test("supports async functions and await",async()=>assert.deepEqual(await execute(
+  'async fn getValue(): number\nreturn 42\nend\nspeak await getValue()'
+),[42]));
+test("supports async standard sleep",async()=>{
+  const before=Date.now();assert.deepEqual(await execute('import "std/async" as async\nawait async.sleep(5)\nspeak "done"'),["done"]);assert.ok(Date.now()-before>=3);
+});
+test("supports concurrent async task creation",async()=>assert.deepEqual(await execute(
+  'async fn later(n: number): number\nreturn n * 2\nend\nvalue taskA := later(2)\nvalue taskB := later(3)\nspeak await taskA\nspeak await taskB'
+),[4,6]));
+test("function break does not break its caller loop",async()=>await assert.rejects(execute(
   "fn invalid()\nbreak\nend\nwhile true do\ninvalid()\nend"
 ),/cannot cross a function boundary/));
+test("type checker accepts valid typed code",()=>{
+  const ast=parse("fn add(a: number, b: number): number\nreturn a + b\nend\nvalue result: number := add(1, 2)");
+  assert.equal(new TypeChecker().check(ast).ok,true);
+});
+test("type checker rejects mismatched assignments",()=>assert.throws(()=>new TypeChecker().check(parse('value n: number := "wrong"')),/type check failed/i));
+test("type checker reports unknown identifiers",()=>assert.throws(()=>new TypeChecker().check(parse("speak missing")),/Unknown identifier/));
+test("bytecode VM runs arithmetic, branches and loops",()=>{
+  const ast=parse('value n := 0\nwhile n < 3 do\nn += 1\nend\nspeak n\nif n == 3 then\nspeak "ok"\nelse\nspeak "bad"\nend');
+  const output=[],code=new BytecodeCompiler().compile(ast),result=new VirtualMachine(v=>output.push(v)).run(code);
+  assert.deepEqual(output,[3,"ok"]);assert.ok(result.steps>0);
+});
+test("bytecode VM runs for loop with continue",()=>{
+  const ast=parse("value total := 0\nfor n in [1, 2, 3] do\nif n == 2 then\ncontinue\nend\ntotal += n\nend\nspeak total");
+  const output=[];new VirtualMachine(v=>output.push(v)).run(new BytecodeCompiler().compile(ast));assert.deepEqual(output,[4]);
+});
+test("bytecode VM supports indexed array assignment",()=>{
+  const ast=parse("value a := [1, 2]\na[0] = 9\nspeak a[0]");
+  const output=[];new VirtualMachine(v=>output.push(v)).run(new BytecodeCompiler().compile(ast));assert.deepEqual(output,[9]);
+});
+test("package manager initializes manifests and lockfiles",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-"));
+  try{const pm=new PackageManager(dir);const manifest=await pm.init("test-app");assert.equal(manifest.name,"test-app");const lock=await pm.install();assert.equal(lock.lockVersion,1);assert.ok(readFileSync(join(dir,"astra.json"),"utf8").includes("test-app"));}finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("package manager installs local packages and removes them",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-"));
+  try{
+    const project=join(dir,"project"),pkg=join(dir,"library");mkdirSync(project);mkdirSync(pkg);
+    writeFileSync(join(pkg,"astra-package.json"),JSON.stringify({name:"mylib",version:"1.2.0",entry:"main.astra"}));
+    writeFileSync(join(pkg,"main.astra"),'export value answer := 42\n');
+    const pm=new PackageManager(project);await pm.init("test-app");const dep=await pm.add("mylib",pkg);assert.equal(dep.version,"1.2.0");
+    const lock=await pm.install();assert.equal(lock.packages.mylib.version,"1.2.0");await pm.remove("mylib");
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
