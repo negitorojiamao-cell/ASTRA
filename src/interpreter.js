@@ -20,7 +20,7 @@ const isControl=e=>e instanceof ReturnSignal||e instanceof BreakSignal||e instan
 export class Interpreter {
   constructor(output=console.log,options={}){
     this.output=output;this.env=options.env??new Environment();this.steps=0;this.loopDepth=0;this.functionDepth=0;this.baseDir=options.baseDir??process.cwd();this.moduleCache=options.moduleCache??new Map();
-    this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"]]);
+    this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["map","map"]]);
   }
   run(program){for(const statement of program.body)this.execute(statement);return this.env;}
   tick(){if(++this.steps>250000)throw new Error("ASTRA: execution step limit exceeded");}
@@ -32,7 +32,7 @@ export class Interpreter {
       case "AssignTarget":{const v=this.evaluate(node.value);this.assignTarget(node.target,node.op,v);break;}
       case "If":{const scope=new Environment(this.env),old=this.env;this.env=scope;try{for(const s of (this.truthy(this.evaluate(node.test))?node.consequent:node.alternate))this.execute(s);}finally{this.env=old;}break;}
       case "While":{let guard=0;while(this.truthy(this.evaluate(node.test))){if(++guard>50000)throw new Error("ASTRA: loop iteration limit exceeded");const old=this.env;this.env=new Environment(old);this.loopDepth++;try{for(const s of node.body)this.execute(s);}catch(e){if(e instanceof BreakSignal)break;if(e instanceof ContinueSignal)continue;throw e;}finally{this.loopDepth--;this.env=old;}}break;}
-      case "For":{const iterable=this.evaluate(node.iterable);if(!Array.isArray(iterable)&&typeof iterable!=="string")throw new Error("for requires an array or string");if(iterable.length>50000)throw new Error("ASTRA: loop iteration limit exceeded");const old=this.env,scope=new Environment(old);this.env=scope;try{scope.define(node.name,null);for(const item of iterable){scope.assign(node.name,item);const iteration=new Environment(scope),prev=this.env;this.env=iteration;this.loopDepth++;try{try{for(const s of node.body)this.execute(s);}catch(e){if(e instanceof BreakSignal)break;if(e instanceof ContinueSignal)continue;throw e;}}finally{this.loopDepth--;this.env=prev;}}}finally{this.env=old;}break;}
+      case "For":{const iterable=this.evaluate(node.iterable);if(!Array.isArray(iterable)&&typeof iterable!=="string"&&!(iterable instanceof Map))throw new Error("for requires an array, string, or map");const values=iterable instanceof Map?[...iterable.keys()]:iterable;if(values.length>50000)throw new Error("ASTRA: loop iteration limit exceeded");const old=this.env,scope=new Environment(old);this.env=scope;try{scope.define(node.name,null);for(const item of values){scope.assign(node.name,item);const iteration=new Environment(scope),prev=this.env;this.env=iteration;this.loopDepth++;try{try{for(const s of node.body)this.execute(s);}catch(e){if(e instanceof BreakSignal)break;if(e instanceof ContinueSignal)continue;throw e;}}finally{this.loopDepth--;this.env=prev;}}}finally{this.env=old;}break;}
       case "Function":this.env.define(node.name,{kind:"user-function",declaration:node,closure:this.env},"function");break;
       case "Class":{
         if(this.types.has(node.name))throw new Error("Type "+node.name+" is already declared");
@@ -73,7 +73,9 @@ export class Interpreter {
       case "Unary":{const v=this.evaluate(node.value);if(node.op==="-")return -this.number(v);if(node.op==="+")return this.number(v);return !this.truthy(v);}
       case "Binary":if(node.op==="and")return this.truthy(this.evaluate(node.left))&&this.truthy(this.evaluate(node.right));if(node.op==="or")return this.truthy(this.evaluate(node.left))||this.truthy(this.evaluate(node.right));return this.binary(node.op,this.evaluate(node.left),this.evaluate(node.right));
       case "Array":return node.elements.map(e=>this.evaluate(e));
-      case "Index":{const obj=this.evaluate(node.object),i=this.evaluate(node.index);if(!Array.isArray(obj)&&typeof obj!=="string")throw new Error("Indexing requires an array or string");if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("Index out of range");return obj[i];}
+      case "Map":{const map=new Map();for(const entry of node.entries){const key=this.evaluate(entry.key);if(!["string","number","boolean"].includes(typeof key))throw new Error("Map keys must be strings, numbers, or booleans");map.set(key,this.evaluate(entry.value));}return map;}
+      case "Super":{const receiver=this.env.get("self"),owner=this.env.get("__class");if(!owner?.parent)throw new Error("super used without a parent class");return{kind:"super",receiver,klass:owner.parent};}
+      case "Index":{const obj=this.evaluate(node.object),i=this.evaluate(node.index);if(obj instanceof Map)return obj.get(i);if(!Array.isArray(obj)&&typeof obj!=="string")throw new Error("Indexing requires an array, string, or map");if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("Index out of range");return obj[i];}
       case "Member":return this.getMember(this.evaluate(node.object),node.property);
       case "Call":{const callee=this.evaluate(node.callee),args=node.args.map(a=>this.evaluate(a));return this.call(callee,args);}
       default:throw new Error("Unknown ASTRA expression: "+node.type);
@@ -81,7 +83,8 @@ export class Interpreter {
   }
   getMember(obj,key){
     if(obj?.kind==="module"){if(!Object.hasOwn(obj.exports,key))throw new Error(`Module has no export '${key}'`);return obj.exports[key];}
-    if(obj?.kind==="instance"){if(obj.fields.has(key))return obj.fields.get(key);const method=obj.klass.methods.get(key);if(method)return{kind:"bound-method",fn:method,receiver:obj};throw new Error(`Class '${obj.klass.name}' has no member '${key}'`);}
+    if(obj?.kind==="super"){const found=this.findMethod(obj.klass,key);if(found)return{kind:"bound-method",fn:found.method,receiver:obj.receiver,ownerClass:found.owner};throw new Error("Parent class has no member "+key);}
+    if(obj?.kind==="instance"){if(obj.fields.has(key))return obj.fields.get(key);const found=this.findMethod(obj.klass,key);if(found)return{kind:"bound-method",fn:found.method,receiver:obj,ownerClass:found.owner};throw new Error("Class "+obj.klass.name+" has no member "+key);}
     if(Array.isArray(obj)){
       if(key==="length")return obj.length;
       const methods={push:{min:1,max:1,fn:(a)=>{obj.push(a[0]);return obj.length;}},pop:{min:0,max:0,fn:()=>obj.pop() },includes:{min:1,max:1,fn:a=>obj.includes(a[0])},join:{min:0,max:1,fn:a=>obj.join(a[0]??",")},slice:{min:0,max:2,fn:a=>obj.slice(a[0]??0,a[1])}};
@@ -92,6 +95,7 @@ export class Interpreter {
       if(methods[key])return{kind:"native-function",name:"string."+key,...methods[key]};}
     throw new Error("Cannot read property '"+key+"' from this value");
   }
+  findMethod(klass,key){for(let current=klass;current;current=current.parent){if(current.methods.has(key))return{method:current.methods.get(key),owner:current};}return null;}
   assignTarget(target,op,value){
     if(target.type==="Variable"){const old=this.env.get(target.name),v=op==="="?value:this.binary(op[0],old,value);this.checkType(v,this.env.typeOf(target.name));this.env.assign(target.name,v);return;}
     if(target.type==="Index"){const obj=this.evaluate(target.object),i=this.evaluate(target.index);if(!Array.isArray(obj))throw new Error("Index assignment requires an array");if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("Array index out of range");obj[i]=op==="="?value:this.binary(op[0],obj[i],value);return;}
@@ -100,21 +104,21 @@ export class Interpreter {
   }
   call(fn,args){
     if(fn?.kind==="native-function"){if(args.length<fn.min||args.length>fn.max)throw new Error(`${fn.name} expects ${fn.min===fn.max?fn.min:fn.min+"-"+fn.max} argument(s)`);return fn.fn(args);}
-    if(fn?.kind==="bound-method")return this.callUser(fn.fn,args,fn.receiver);
+    if(fn?.kind==="bound-method")return this.callUser(fn.fn,args,fn.receiver,fn.ownerClass);
     if(fn?.kind==="user-function")return this.callUser(fn,args);
     if(fn?.kind==="class"){
       const instance={kind:"instance",klass:fn,fields:new Map()};
-      const init=fn.methods.get("init");
-      if(init)this.callUser(init,args,instance);else if(args.length)throw new Error(`Class '${fn.name}' takes no arguments`);
+      const init=this.findMethod(fn,"init");
+      if(init)this.callUser(init.method,args,instance,init.owner);else if(args.length)throw new Error(`Class '${fn.name}' takes no arguments`);
       return instance;
     }
     throw new Error("Value is not callable");
   }
-  callUser(fn,args,receiver=null){
+  callUser(fn,args,receiver=null,ownerClass=null){
     const d=fn.declaration,params=d.params,expected=params.length-(receiver?1:0);
     if(args.length!==expected)throw new Error(`Function '${d.name}' expects ${expected} argument(s), got ${args.length}`);
     const local=new Environment(fn.closure);
-    let offset=0;if(receiver){const first=params[0];if(!first||first.name!=="self")throw new Error("The first parameter of a class method must be 'self'");local.define("self",receiver);offset=1;}
+    let offset=0;if(receiver){const first=params[0];if(!first||first.name!=="self")throw new Error("The first parameter of a class method must be 'self'");local.define("self",receiver);local.define("__class",ownerClass??receiver.klass);offset=1;}
     for(let i=offset;i<params.length;i++){const a=args[i-offset],p=params[i];this.checkType(a,p.annotation);local.define(p.name,a,p.annotation);}
     const old=this.env,oldLoopDepth=this.loopDepth,oldFunctionDepth=this.functionDepth;this.env=local;this.loopDepth=0;this.functionDepth++;let result=null;
     try{for(const s of d.body)this.execute(s);}catch(e){if(e instanceof ReturnSignal)result=e.value;else if(e instanceof BreakSignal||e instanceof ContinueSignal)throw new Error("Loop control cannot cross a function boundary");else throw e;}finally{this.env=old;this.loopDepth=oldLoopDepth;this.functionDepth=oldFunctionDepth;}
@@ -153,13 +157,14 @@ export class Interpreter {
       add("reverse",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.reverse expects an array");return [...a[0]].reverse();});return mod;
     }
     if(source==="std/random"){add("random",0,0,()=>Math.random());add("integer",2,2,a=>{const min=this.number(a[0]),max=this.number(a[1]);if(!Number.isInteger(min)||!Number.isInteger(max)||max<min)throw new Error("random.integer expects integer min <= max");return Math.floor(Math.random()*(max-min+1))+min;});return mod;}
+    if(source==="std/map"){add("create",0,0,()=>new Map());add("from",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("map.from expects an array of pairs");return new Map(a[0]);});return mod;}
     if(source==="std/sequence"){add("range",1,2,a=>{const start=a.length===1?0:this.number(a[0]),end=this.number(a[a.length-1]);if(a.length===1&&typeof a[0]!=="number")throw new Error("range expects numeric arguments");if(!Number.isInteger(start)||!Number.isInteger(end)||Math.abs(end-start)>50000)throw new Error("range bounds must be integers within 50000");const out=[];for(let i=start;i<end;i++)out.push(i);return out;});return mod;}
     return null;
   }
   checkType(value,annotation){
     if(!annotation)return;const expected=this.types.get(annotation);if(expected===undefined)throw new Error(`Unknown type '${annotation}'`);
     if(expected&&typeof expected==="object"&&expected.classType){if(value?.kind!=="instance"||value.klass.name!==expected.classType)throw new Error(`Type error: expected ${annotation}`);return;}
-    const actual=Array.isArray(value)?"array":value===null?"null":typeof value==="boolean"?"boolean":typeof value==="number"?"number":typeof value==="string"?"string":value?.kind==="user-function"||value?.kind==="bound-method"||value?.kind==="native-function"?"function":value?.kind==="instance"?"object":"object";
+    const actual=value instanceof Map?"map":Array.isArray(value)?"array":value===null?"null":typeof value==="boolean"?"boolean":typeof value==="number"?"number":typeof value==="string"?"string":value?.kind==="user-function"||value?.kind==="bound-method"||value?.kind==="native-function"?"function":value?.kind==="instance"?"object":"object";
     if(expected!=="any"&&actual!==expected)throw new Error(`Type error: expected ${annotation}, got ${actual}`);
   }
   binary(op,a,b){
