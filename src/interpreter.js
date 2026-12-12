@@ -127,13 +127,13 @@ export class Interpreter {
     const name=match[1],inner=match[2];
     const builtins=["number","string","boolean","null","array","map","function","any","task","Map"];
     if(builtins.includes(name)&&inner){
-      const args=inner.split(",");
+      const args=splitTypeArgs(inner);
       if(name==="array"&&Array.isArray(value)&&args[0])for(const item of value)this.inferGeneric(args[0],item,bindings);
       if((name==="map"||name==="Map")&&value instanceof Map&&args.length>=2)for(const [k,v] of value){this.inferGeneric(args[0],k,bindings);this.inferGeneric(args[1],v,bindings);}
       return;
     }
     if(builtins.includes(name))return;
-    const actual=value instanceof Map?"Map":Array.isArray(value)?"array":value===null?"null":typeof value;
+    const actual=value?.kind==="instance"?value.klass.name:value instanceof Map?"Map":Array.isArray(value)?"array":value===null?"null":typeof value;
     if(bindings.has(name)&&bindings.get(name)!==actual&&bindings.get(name)!=="any")throw new Error("Generic type "+name+" inferred as both "+bindings.get(name)+" and "+actual);
     bindings.set(name,actual);
   }
@@ -145,7 +145,7 @@ export class Interpreter {
     const previousBindings=this.genericBindings,newBindings=new Map(previousBindings);
     for(let i=offset;i<params.length;i++)if(params[i].annotation)this.inferGeneric(params[i].annotation,args[i-offset],newBindings);
     this.genericBindings=newBindings;
-    for(let i=offset;i<params.length;i++){const value=args[i-offset],p=params[i];this.checkType(value,p.annotation);local.define(p.name,value,p.annotation);}
+    try{for(let i=offset;i<params.length;i++){const value=args[i-offset],p=params[i];this.checkType(value,p.annotation);local.define(p.name,value,p.annotation);}}catch(error){this.genericBindings=previousBindings;throw error;}
     const old=this.env,oldLoopDepth=this.loopDepth,oldFunctionDepth=this.functionDepth;this.env=local;this.loopDepth=0;this.functionDepth++;let result=null;
     try{for(const s of d.body)await this.execute(s);}catch(e){if(e instanceof ReturnSignal)result=e.value;else if(e instanceof BreakSignal||e instanceof ContinueSignal)throw new Error("Loop control cannot cross a function boundary");else throw e;}finally{this.env=old;this.loopDepth=oldLoopDepth;this.functionDepth=oldFunctionDepth;this.genericBindings=previousBindings;}
     this.genericBindings=newBindings;try{if(d.returnType)this.checkType(result,d.returnType);}finally{this.genericBindings=previousBindings;}return result;
@@ -181,12 +181,33 @@ export class Interpreter {
     if(source==="std/async"){return{kind:"module",exports:{sleep:{kind:"async-native-function",name:"async.sleep",min:1,max:1,fn:a=>new Promise(resolve=>setTimeout(resolve,Math.max(0,Math.min(30000,this.number(a[0])))))},resolve:{kind:"async-native-function",name:"async.resolve",min:1,max:1,fn:a=>Promise.resolve(a[0])}}};}
     return null;
   }
+  validateTypeAnnotation(annotation){
+    if(typeof annotation!=="string"||!annotation)throw new Error("Invalid type annotation");
+    const match=annotation.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:<(.+)>)?$/);
+    if(!match)throw new Error("Invalid type annotation "+annotation);
+    const base=match[1],generic=match[2],builtins=["number","string","boolean","null","array","list","map","Map","function","any","task","promise"];
+    if(!builtins.includes(base)&&!this.types.has(base))throw new Error("Unknown type "+base);
+    if(generic){
+      const args=splitTypeArgs(generic);
+      if((base==="array"||base==="list"||base==="task"||base==="promise")&&args.length!==1)throw new Error(base+" expects one type argument");
+      if((base==="map"||base==="Map")&&args.length!==2)throw new Error(base+" expects two type arguments");
+      for(const arg of args)this.validateTypeAnnotation(arg);
+    }
+  }
   checkType(value,annotation){
     if(!annotation)return;
     if(this.genericBindings.has(annotation))return this.checkType(value,this.genericBindings.get(annotation));
     const match=annotation.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
-    if(match){const base=match[1].toLowerCase(),args=match[2].split(",");if(base==="array"||base==="list"){if(!Array.isArray(value))throw new Error("Type error: expected "+annotation);for(const item of value)this.checkType(item,args[0]);return;}if(base==="map"){if(!(value instanceof Map))throw new Error("Type error: expected "+annotation);for(const [k,v] of value){this.checkType(k,args[0]);this.checkType(v,args[1]??"any");}return;}if(base==="task"||base==="promise"){if(value?.kind!=="task")throw new Error("Type error: expected "+annotation);return;}throw new Error("Unsupported generic type '"+base+"'");}
-    const expected=this.types.get(annotation);if(expected===undefined)throw new Error("Unknown type '"+annotation+"'");
+    if(match){
+      const base=match[1].toLowerCase(),args=splitTypeArgs(match[2]);
+      if(base==="array"||base==="list"){if(!Array.isArray(value))throw new Error("Type error: expected "+annotation);for(const item of value)this.checkType(item,args[0]);return;}
+      if(base==="map"){if(!(value instanceof Map))throw new Error("Type error: expected "+annotation);for(const [key,item] of value){this.checkType(key,args[0]);this.checkType(item,args[1]??"any");}return;}
+      if(base==="task"||base==="promise"){if(value?.kind!=="task")throw new Error("Type error: expected "+annotation);return;}
+      throw new Error("Unsupported generic type "+base);
+    }
+    const expected=this.types.get(annotation);
+    if(expected===undefined)throw new Error("Unknown type "+annotation);
+    if(expected!==annotation)return this.checkType(value,expected);
     if(expected&&typeof expected==="object"&&expected.classType){if(value?.kind!=="instance"||!this.isSubclass(value.klass,expected.classType))throw new Error("Type error: expected "+annotation);return;}
     const actual=value instanceof Map?"map":Array.isArray(value)?"array":value?.kind==="task"?"task":value===null?"null":typeof value==="boolean"?"boolean":typeof value==="number"?"number":typeof value==="string"?"string":value?.kind?.includes("function")?"function":value?.kind==="instance"?"object":"object";
     if(actual==="number"&&!Number.isFinite(value))throw new Error("Type error: number must be finite");
