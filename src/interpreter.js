@@ -34,13 +34,13 @@ export class Interpreter {
       case "While":{let guard=0;while(this.truthy(this.evaluate(node.test))){if(++guard>50000)throw new Error("ASTRA: loop iteration limit exceeded");const old=this.env;this.env=new Environment(old);this.loopDepth++;try{for(const s of node.body)this.execute(s);}catch(e){if(e instanceof BreakSignal)break;if(e instanceof ContinueSignal)continue;throw e;}finally{this.loopDepth--;this.env=old;}}break;}
       case "For":{const iterable=this.evaluate(node.iterable);if(!Array.isArray(iterable)&&typeof iterable!=="string")throw new Error("for requires an array or string");if(iterable.length>50000)throw new Error("ASTRA: loop iteration limit exceeded");const old=this.env,scope=new Environment(old);this.env=scope;try{scope.define(node.name,null);for(const item of iterable){scope.assign(node.name,item);const iteration=new Environment(scope),prev=this.env;this.env=iteration;this.loopDepth++;try{try{for(const s of node.body)this.execute(s);}catch(e){if(e instanceof BreakSignal)break;if(e instanceof ContinueSignal)continue;throw e;}}finally{this.loopDepth--;this.env=prev;}}}finally{this.env=old;}break;}
       case "Function":this.env.define(node.name,{kind:"user-function",declaration:node,closure:this.env},"function");break;
-      case "Class":{const methods=new Map();for(const m of node.methods)methods.set(m.name,{kind:"user-function",declaration:m,closure:this.env});const klass={kind:"class",name:node.name,methods,closure:this.env};this.env.define(node.name,klass,node.name);this.types.set(node.name,{classType:node.name});break;}
+      case "Class":{if(this.types.has(node.name))throw new Error("Type "+node.name+" is already declared");const methods=new Map();for(const m of node.methods)methods.set(m.name,{kind:"user-function",declaration:m,closure:this.env});const klass={kind:"class",name:node.name,methods,closure:this.env};this.env.define(node.name,klass,node.name);this.types.set(node.name,{classType:node.name});break;}
       case "Return":if(this.functionDepth===0)throw new Error("return used outside a function");throw new ReturnSignal(this.evaluate(node.value));
       case "Throw":throw new AstraThrown(this.evaluate(node.value));
       case "Break":if(this.loopDepth===0)throw new Error(this.functionDepth>0?"Loop control cannot cross a function boundary":"break used outside a loop");throw new BreakSignal();
       case "Continue":if(this.loopDepth===0)throw new Error(this.functionDepth>0?"Loop control cannot cross a function boundary":"continue used outside a loop");throw new ContinueSignal();
       case "Try":this.executeTry(node);break;
-      case "TypeAlias":if(!this.types.has(node.target))throw new Error(`Unknown base type '${node.target}'`);this.types.set(node.name,this.types.get(node.target));break;
+      case "TypeAlias":if(this.types.has(node.name))throw new Error("Type "+node.name+" is already declared");if(!this.types.has(node.target))throw new Error(`Unknown base type '${node.target}'`);this.types.set(node.name,this.types.get(node.target));break;
       case "Import":this.importModule(node);break;
       case "ExpressionStatement":this.evaluate(node.expression);break;
       default:throw new Error("Unknown ASTRA statement: "+node.type);
@@ -120,9 +120,10 @@ export class Interpreter {
     if(!mod){
       const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();
       const child=new Interpreter(this.output,{baseDir:dirname(path),moduleCache:this.moduleCache});
-      mod={kind:"module",exports:{}};this.moduleCache.set(path,mod);
-      for(const s of program.body){child.execute(s);if(s.exported){if(["Declare","Function","Class"].includes(s.type))mod.exports[s.name]=child.env.get(s.name);}}
+      mod={kind:"module",exports:{},types:{}};this.moduleCache.set(path,mod);
+      for(const s of program.body){child.execute(s);if(s.exported){if(["Declare","Function","Class"].includes(s.type))mod.exports[s.name]=child.env.get(s.name);if(["Class","TypeAlias"].includes(s.type))mod.types[s.name]=child.types.get(s.name);}}
     }
+    for(const [typeName,typeValue] of Object.entries(mod.types??{})){if(this.types.has(typeName))throw new Error("Imported type "+typeName+" conflicts with an existing type");this.types.set(typeName,typeValue);}
     this.env.define(node.name,mod);
   }
   standardModule(source){
