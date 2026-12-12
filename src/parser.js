@@ -4,11 +4,11 @@ export class Parser {
   parse(){const body=[];this.skipLines();while(!this.check("EOF")){body.push(this.statement());this.skipLines();}return{type:"Program",body};}
   statement(){
     if(this.matchKeyword("export")){const declaration=this.statement();if(!["Declare","Function","TypeAlias"].includes(declaration.type))throw this.error("Only values, functions, and types can be exported");declaration.exported=true;return declaration;}
-    if(this.matchKeyword("value")){const name=this.consume("IDENT","Expected variable name").value;let annotation=null;if(this.matchOp(":"))annotation=this.consume("IDENT","Expected type name").value;this.consumeOp(":=");return{type:"Declare",name,annotation,value:this.expression()};}
+    if(this.matchKeyword("value")){const name=this.consume("IDENT","Expected variable name").value;let annotation=null;if(this.matchOp(":"))annotation=this.consumeTypeName();this.consumeOp(":=");return{type:"Declare",name,annotation,value:this.expression()};}
     if(this.matchKeyword("type")){const name=this.consume("IDENT","Expected type name").value;this.consumeOp("=");const target=this.consume("IDENT","Expected built-in type").value;return{type:"TypeAlias",name,target};}
     if(this.matchKeyword("speak"))return{type:"Speak",value:this.expression()};
     if(this.matchKeyword("import")){const source=this.consume("STRING","Expected module path string").value;this.consumeKeyword("as");const name=this.consume("IDENT","Expected module alias").value;return{type:"Import",source,name};}
-    if(this.matchKeyword("fn")){const name=this.consume("IDENT","Expected function name").value;this.consumeOp("(");const params=[];if(!this.checkOp(")")){do{const p=this.consume("IDENT","Expected parameter name").value;let annotation=null;if(this.matchOp(":"))annotation=this.consume("IDENT","Expected parameter type").value;params.push({name:p,annotation});}while(this.matchOp(","));}this.consumeOp(")");this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"Function",name,params,body};}
+    if(this.matchKeyword("fn")){const name=this.consume("IDENT","Expected function name").value;this.consumeOp("(");const params=[];if(!this.checkOp(")")){do{const p=this.consume("IDENT","Expected parameter name").value;let annotation=null;if(this.matchOp(":"))annotation=this.consumeTypeName();params.push({name:p,annotation});}while(this.matchOp(","));}this.consumeOp(")");this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"Function",name,params,body};}
     if(this.matchKeyword("return"))return{type:"Return",value:this.check("NEWLINE")||this.check("EOF")?{type:"Literal",value:null}:this.expression()};
     if(this.matchKeyword("if")){const test=this.expression();this.consumeKeyword("then");this.skipLines();const consequent=this.block(["else","end"]);let alternate=[];if(this.matchKeyword("else")){this.skipLines();alternate=this.block(["end"]);}this.consumeKeyword("end");return{type:"If",test,consequent,alternate};}
     if(this.matchKeyword("while")){const test=this.expression();this.consumeKeyword("do");this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"While",test,body};}
@@ -45,7 +45,7 @@ export class Parser {
   matchKeyword(v){if(this.check("KEYWORD")&&this.peek().value===v){this.advance();return true;}return false;}
   matchOp(v){if(this.checkOp(v)){this.advance();return true;}return false;}
   checkOp(v){return this.check("OP")&&this.peek().value===v;}
-  consume(t,m){if(this.check(t))return this.advance();throw this.error(m);}
+  consume(t,m){if(this.check(t))return this.advance();throw this.error(m);}\n  consumeTypeName(){if(this.check("IDENT")||this.check("KEYWORD"))return this.advance().value;throw this.error("Expected type name");}
   consumeOp(v){if(!this.matchOp(v))throw this.error("Expected "+v);}
   consumeKeyword(v){if(!this.matchKeyword(v))throw this.error("Expected "+v);}
   check(t){return this.peek().type===t;}
