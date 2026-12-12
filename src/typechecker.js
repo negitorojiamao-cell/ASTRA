@@ -66,8 +66,9 @@ export class TypeChecker {
       case "While":this.expression(n.test,scope,ctx);this.block(n.body,new Map(scope),{...ctx,loop:ctx.loop+1});break;
       case "For":{
         const t=this.expression(n.iterable,scope,ctx);
-        const item=t==="string"?"string":t.startsWith("array<")?t.slice(6,-1):t.startsWith("map<")?splitTypes(t.slice(4,-1))[0]:"any";
-        if(!["string","any"].includes(t)&&!t.startsWith("array")&&!t.startsWith("map"))this.error(n,"for requires an array, string, or map");
+        const typeName=typeof t==="string"?t:"any";
+        const item=typeName==="string"?"string":typeName.startsWith("array<")?typeName.slice(6,-1):typeName.startsWith("map<")?splitTypes(typeName.slice(4,-1))[0]:"any";
+        if(!["string","any"].includes(typeName)&&!typeName.startsWith("array")&&!typeName.startsWith("map"))this.error(n,"for requires an array, string, or map");
         const s=new Map(scope);s.set(n.name,item);this.block(n.body,s,{...ctx,loop:ctx.loop+1});break;
       }
       case "Function":this.functionNode(n,scope);break;
@@ -148,6 +149,7 @@ export class TypeChecker {
       }
       case "Index":{
         const o=this.expression(n.object,scope,ctx),index=this.expression(n.index,scope,ctx);
+        if(typeof o!=="string")return"any";
         if(o.startsWith("array<"))return o.slice(6,-1);
         if(o.startsWith("map<")){const args=splitTypes(o.slice(4,-1));if(args[0]&&!this.compatible(index,args[0]))this.error(n,"Map key type "+index+" does not match "+args[0]);return args[1]??"any";}
         if(o==="array"||o==="map"||o==="string")return o==="string"?"string":"any";
@@ -155,6 +157,7 @@ export class TypeChecker {
       }
       case "Member":{
         const obj=this.expression(n.object,scope,ctx);
+        if(typeof obj!=="string")return"any";
         if((obj==="array"||obj.startsWith("array<"))&&n.property==="length")return"number";
         if((obj==="string"||(typeof obj==="string"&&obj.startsWith("string<")))&&n.property==="length")return"number";
         if(obj==="map"||obj==="Map"||(typeof obj==="string"&&obj.startsWith("map<")) )if(["size","length"].includes(n.property))return"number";
