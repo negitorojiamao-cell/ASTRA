@@ -20,7 +20,7 @@ const isControl=e=>e instanceof ReturnSignal||e instanceof BreakSignal||e instan
 export class Interpreter {
   constructor(output=console.log,options={}){
     this.output=output;this.env=options.env??new Environment();this.steps=0;this.loopDepth=0;this.functionDepth=0;
-    this.baseDir=options.baseDir??process.cwd();this.moduleCache=options.moduleCache??new Map();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();
+    this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"]]);
   }
   async run(program){for(const statement of program.body)await this.execute(statement);return this.env;}
@@ -114,7 +114,7 @@ export class Interpreter {
     throw new Error("Value is not callable");
   }
   async invokeAsync(fn,args,receiver=null){
-    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,moduleCache:this.moduleCache,trace:this.trace});
+    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace});
     isolated.types=new Map(this.types);
     isolated.genericBindings=new Map(this.genericBindings);
     return await isolated.callUser(fn,args,receiver);
@@ -151,8 +151,17 @@ export class Interpreter {
   async importModule(node){
     if(this.env.has(node.name))throw new Error("'"+node.name+"' is already declared");
     const standard=this.standardModule(node.source);if(standard){this.env.define(node.name,standard);return;}
-    const path=resolve(this.baseDir,node.source);let mod=this.moduleCache.get(path);
-    if(!mod){const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();const child=new Interpreter(this.output,{baseDir:dirname(path),moduleCache:this.moduleCache});mod={kind:"module",exports:{},types:{}};this.moduleCache.set(path,mod);
+    const dependency=this.dependencies[node.source];
+    let path;
+    if(dependency){
+      const packageRoot=resolve(this.projectDir,dependency.path);
+      path=resolve(packageRoot,dependency.entry);
+      const relativePath=path.slice(packageRoot.length);
+      if(path!==packageRoot&&(!relativePath.startsWith("/")&&!relativePath.startsWith("\\\\")))throw new Error("Invalid package entry path: "+node.source);
+      if(path===packageRoot)throw new Error("Package entry must be a file: "+node.source);
+    }else path=resolve(this.baseDir,node.source);
+    let mod=this.moduleCache.get(path);
+    if(!mod){const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache});mod={kind:"module",exports:{},types:{}};this.moduleCache.set(path,mod);
       for(const s of program.body){await child.execute(s);if(s.exported){if(["Declare","Function","Class"].includes(s.type))mod.exports[s.name]=child.env.get(s.name);if(["Class","TypeAlias"].includes(s.type))mod.types[s.name]=child.types.get(s.name);}}
     }
     for(const [typeName,typeValue] of Object.entries(mod.types??{})){if(this.types.has(typeName))throw new Error("Imported type '"+typeName+"' conflicts with an existing type");this.types.set(typeName,typeValue);}
