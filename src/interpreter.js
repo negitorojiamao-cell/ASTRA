@@ -34,7 +34,15 @@ export class Interpreter {
       case "While":{let guard=0;while(this.truthy(this.evaluate(node.test))){if(++guard>50000)throw new Error("ASTRA: loop iteration limit exceeded");const old=this.env;this.env=new Environment(old);this.loopDepth++;try{for(const s of node.body)this.execute(s);}catch(e){if(e instanceof BreakSignal)break;if(e instanceof ContinueSignal)continue;throw e;}finally{this.loopDepth--;this.env=old;}}break;}
       case "For":{const iterable=this.evaluate(node.iterable);if(!Array.isArray(iterable)&&typeof iterable!=="string")throw new Error("for requires an array or string");if(iterable.length>50000)throw new Error("ASTRA: loop iteration limit exceeded");const old=this.env,scope=new Environment(old);this.env=scope;try{scope.define(node.name,null);for(const item of iterable){scope.assign(node.name,item);const iteration=new Environment(scope),prev=this.env;this.env=iteration;this.loopDepth++;try{try{for(const s of node.body)this.execute(s);}catch(e){if(e instanceof BreakSignal)break;if(e instanceof ContinueSignal)continue;throw e;}}finally{this.loopDepth--;this.env=prev;}}}finally{this.env=old;}break;}
       case "Function":this.env.define(node.name,{kind:"user-function",declaration:node,closure:this.env},"function");break;
-      case "Class":{if(this.types.has(node.name))throw new Error("Type "+node.name+" is already declared");const methods=new Map();for(const m of node.methods)methods.set(m.name,{kind:"user-function",declaration:m,closure:this.env});const klass={kind:"class",name:node.name,methods,closure:this.env};this.env.define(node.name,klass,node.name);this.types.set(node.name,{classType:node.name});break;}
+      case "Class":{
+        if(this.types.has(node.name))throw new Error("Type "+node.name+" is already declared");
+        const parent=node.parent?this.env.get(node.parent):null;
+        if(node.parent&&parent?.kind!=="class")throw new Error("Parent class "+node.parent+" was not found");
+        const methods=new Map();
+        const klass={kind:"class",name:node.name,methods,parent,typeParams:node.typeParams??[],closure:this.env};
+        for(const m of node.methods)methods.set(m.name,{kind:"user-function",declaration:m,closure:this.env});
+        this.env.define(node.name,klass,node.name);this.types.set(node.name,{classType:node.name});break;
+      }
       case "Return":if(this.functionDepth===0)throw new Error("return used outside a function");throw new ReturnSignal(this.evaluate(node.value));
       case "Throw":throw new AstraThrown(this.evaluate(node.value));
       case "Break":if(this.loopDepth===0)throw new Error(this.functionDepth>0?"Loop control cannot cross a function boundary":"break used outside a loop");throw new BreakSignal();
