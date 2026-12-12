@@ -14,9 +14,9 @@ async function rejectSymlinks(root){
   }
 }
 function safeRelative(value,label){
-  if(typeof value!=="string"||!value||isAbsolute(value))throw new Error(label+" must be a relative path");
-  const normalized=resolve("/",value).slice(1);
-  if(normalized===".."||normalized.startsWith(".."+sep))throw new Error(label+" cannot escape its package directory");
+  if(typeof value!=="string"||!value||isAbsolute(value)||/^[A-Za-z]:/.test(value))throw new Error(label+" must be a relative path");
+  const parts=value.replace(/\\/g,"/").split("/");
+  if(parts.some(part=>!part||part==="."||part==="..")||value.includes("\0"))throw new Error(label+" contains an unsafe path segment");
   return value;
 }
 export class PackageManager {
@@ -44,7 +44,7 @@ export class PackageManager {
   async add(name,sourceDir){
     if(!VALID.test(name))throw new Error("Invalid package name");
     const manifest=await this.readManifest(),source=resolve(this.projectDir,sourceDir),target=join(this.packagesDir,name);
-    if(!within(this.projectDir,source)||source===this.projectDir)throw new Error("Package source must be inside or beside the project directory without escaping it");
+    if(source===this.projectDir||within(source,target))throw new Error("Package source cannot be the project root or contain the install destination");
     if(await exists(target))throw new Error("Package already installed: "+name);
     await rejectSymlinks(source);
     const packageFile=join(source,"astra-package.json");
