@@ -1,15 +1,17 @@
 # ASTRA
 
-ASTRA is an experimental general-purpose programming language with its own `.astra` syntax, lexer, parser, AST, interpreter, static-checking pass, and a stack-based bytecode VM for a supported subset. The runtime and tools are implemented in Node.js. ASTRA programs are not JavaScript files.
+**A custom interpreted programming language built with Node.js.**  
+**Node.jsで実装された、独自構文を持つインタプリタ型プログラミング言語です。**
 
-> **Release:** 1.0.0 development milestone. The language is usable for small programs and experiments, but it is not yet a production-hardened compiler toolchain.
+- **Release / リリース:** 1.0.0 development milestone / 開発マイルストーン
+- **Runtime / 実行環境:** Node.js 18+ / Node.js 18以降
+- **Source extension / ソース拡張子:** `.astra`
+- **Dependencies / 依存関係:** No third-party runtime dependencies / 実行時の外部依存パッケージなし
 
-## Requirements
+> **Status / 状態:** ASTRA can run small programs and experiments, but it is not yet a production-hardened language toolchain.  
+> ASTRAは小規模なプログラムや実験に利用できますが、実運用向けに十分な堅牢性を備えた言語処理系として完成したわけではありません。
 
-- Node.js 18 or newer
-- No third-party runtime dependencies
-
-## Quick start
+## Quick start / はじめ方
 
 ```powershell
 git clone https://github.com/negitorojiamao-cell/ASTRA.git
@@ -20,7 +22,9 @@ node ./bin/astra.js run examples/hello.astra
 npm test
 ```
 
-## A taste of ASTRA
+**日本語:** WindowsではPowerShellを開き、上記を順番に実行してください。Node.js 18以降が必要です。Pythonや追加のnpmパッケージは必要ありません。
+
+## A taste of ASTRA / ASTRAのコード例
 
 ```astra
 value name := "ASTRA"
@@ -36,58 +40,68 @@ end
 speak factorial(5)
 ```
 
-## Language capabilities
+**日本語:** `value`で値を宣言し、`speak`で出力します。`fn`で関数を定義でき、`if / else / end`で条件分岐できます。
 
-- Values: numbers, strings, booleans, null, arrays, maps, functions, classes, instances, modules, and asynchronous tasks.
-- Runtime type annotations for variables, parameters, return values, class instances, and generic arrays/maps.
-- Generic functions with inferred type parameters and type aliases.
-- Arithmetic, comparisons, short-circuit boolean operators, array/map literals and indexing.
-- `if / else`, `while`, `for ... in`, `break`, and `continue`.
-- Functions, lexical closures, recursion, and return values.
-- Classes, constructors (`init`), single inheritance, `self`, and `super`.
-- Exceptions using `throw`, `try`, `catch`, and `finally`.
-- `async fn`, task values, `await`, and `std/async`.
-- File modules and local package imports with `export`.
-- Built-in modules: `std/math`, `std/text`, `std/array`, `std/random`, `std/sequence`, and `std/async`.
-- An AST-based static-checking command, a simple step debugger, and an independently executable stack VM for its supported language subset.
-- A local package manager with project manifests, package metadata, and a lock file.
+## Language features / 言語機能
 
-## CLI
+| English | 日本語 |
+|---|---|
+| Numbers, strings, booleans, null, arrays and maps | 数値・文字列・真偽値・null・配列・マップ |
+| Runtime type annotations and generic collection types | 実行時の型注釈とジェネリックなコレクション型 |
+| Generic functions and type aliases | ジェネリック関数と型エイリアス |
+| Arithmetic, comparisons and short-circuit boolean operators | 算術・比較・短絡評価付き論理演算 |
+| Conditions, while/for loops, break and continue | 条件分岐・while/forループ・break・continue |
+| Functions, closures and recursion | 関数・クロージャ・再帰 |
+| Classes, constructors and single inheritance | クラス・コンストラクタ・単一継承 |
+| Exceptions: throw, try, catch and finally | 例外処理：throw・try・catch・finally |
+| Async functions, tasks and await | 非同期関数・タスク・await |
+| File modules and local packages | ファイルモジュールとローカルパッケージ |
+| Static-check command, AST step debugger and stack VM subset | 静的チェックコマンド・ASTステップデバッガ・一部構文に対応したスタックVM |
 
-Run these from the project directory:
+## CLI reference / コマンド一覧
+
+Run commands from the repository or project directory.  
+リポジトリまたはASTRAプロジェクトのディレクトリで実行してください。
+
+| Command | English | 日本語 |
+|---|---|---|
+| `run file.astra` | Run with the interpreter | インタプリタで実行 |
+| `check file.astra` | Parse and perform best-effort static checks | 構文解析と簡易静的チェック |
+| `compile file.astra` | Compile the VM-supported subset to JSON bytecode | VM対応構文をJSONバイトコードに変換 |
+| `vm file.astra` | Compile and run using the stack VM | スタックVMでコンパイル・実行 |
+| `vm-file file.ab.json` | Validate and run saved bytecode | 保存済みバイトコードを検証して実行 |
+| `debug file.astra` | Step through interpreter execution | インタプリタのステップ実行 |
+| `pkg init [name]` | Create a project manifest | プロジェクト設定ファイルを作成 |
+| `pkg add name folder` | Install a local package | ローカルパッケージを追加 |
+| `pkg install` | Validate local dependencies and write the lock file | ローカル依存関係を検証してロックファイルを作成 |
+| `pkg remove name` | Remove a local package | ローカルパッケージを削除 |
+| `npm test` | Run automated tests | 自動テストを実行 |
+
+Examples:
 
 ```powershell
-# Interpret an ASTRA source file
 node ./bin/astra.js run examples/advanced.astra
-
-# Parse and perform best-effort static checks
 node ./bin/astra.js check examples/advanced.astra
-
-# Compile VM-supported syntax to a portable JSON bytecode file
 node ./bin/astra.js compile examples/vm.astra
-
-# Execute directly in the VM, or execute a saved bytecode file
 node ./bin/astra.js vm examples/vm.astra
 node ./bin/astra.js vm-file examples/vm.ab.json
-
-# Step through AST nodes interactively
 node ./bin/astra.js debug examples/hello.astra
-
-# Create a project and manage local packages
-node ./bin/astra.js pkg init my-project
-node ./bin/astra.js pkg add mylib ..\mylib
-node ./bin/astra.js pkg install
-node ./bin/astra.js pkg remove mylib
-
-# Run the regression suite
 npm test
 ```
 
-The bytecode compiler deliberately rejects unsupported syntax rather than silently switching to the interpreter. The VM currently supports values, variables, assignments, arrays, maps, expressions, conditional branches, loops, and loop control. Functions, classes, modules, exceptions, and async execution currently use the interpreter.
+**日本語:** `astra`コマンドをグローバルインストールしていない場合は、上記のように`node ./bin/astra.js`を先頭につけて実行します。
 
-## Local packages
+## VM compatibility / VMの対応範囲
 
-A local package source folder contains an `astra-package.json` manifest:
+The bytecode compiler intentionally rejects unsupported syntax. The VM supports variables, expressions, arrays, maps, branches, loops and loop control. Functions, classes, modules, exceptions and async code currently run through the interpreter only.
+
+バイトコードコンパイラは未対応の構文を明示的に拒否します。VMは変数・式・配列・マップ・条件分岐・ループ・ループ制御に対応しています。関数・クラス・モジュール・例外・非同期処理は現時点ではインタプリタ専用です。
+
+## Local packages / ローカルパッケージ
+
+A local package folder must contain an `astra-package.json` file:
+
+ローカルパッケージのフォルダには、次の`astra-package.json`が必要です。
 
 ```json
 {
@@ -97,33 +111,49 @@ A local package source folder contains an `astra-package.json` manifest:
 }
 ```
 
-After installing it with `astra pkg add mylib <folder>`, import it by package name:
+Install it with `node ./bin/astra.js pkg add mylib ..\\mylib`, then import it:
+
+`node ./bin/astra.js pkg add mylib ..\\mylib`で追加し、ASTRAコードから次のように読み込みます。
 
 ```astra
 import "mylib" as lib
 speak lib.answer
 ```
 
-The package manager is local-directory based. It does not download packages from a public registry or perform semantic-version resolution yet. Installed files are copied into the project's `packages/` directory; `astra.lock.json` records the selected local package versions and entry paths.
+The package manager currently uses local folders only. There is no public registry, semantic-version solver or transitive dependency resolver.
 
-## Documentation and examples
+パッケージ管理は現在ローカルフォルダ方式です。公開レジストリ、セマンティックバージョンによる依存解決、推移的依存関係の自動解決には未対応です。
 
-- [Language specification](docs/LANGUAGE_SPEC.md)
-- [Standard library reference](docs/STANDARD_LIBRARY.md)
-- [Change log](CHANGELOG.md)
+## Documentation / ドキュメント
+
+- [Language specification (EN)](docs/LANGUAGE_SPEC.md)
+- [言語仕様書（日本語）](docs/LANGUAGE_SPEC_JA.md)
+- [Standard library (EN)](docs/STANDARD_LIBRARY.md)
+- [標準ライブラリ（日本語）](docs/STANDARD_LIBRARY_JA.md)
+- [Development roadmap / 開発ロードマップ](docs/ROADMAP.md)
+- [Changelog / 変更履歴](CHANGELOG.md)
 - [Advanced interpreter example](examples/advanced.astra)
 - [Bytecode VM example](examples/vm.astra)
 - [Async/task example](examples/async.astra)
 
-## Important limitations
+## Known limitations / 現在の制限
 
-ASTRA 1.0.0 is a development milestone, not a claim of production readiness. In particular:
+- The static checker is best-effort, not a formally sound or complete type system.  
+  静的チェッカーは補助的な検査機能であり、完全または形式的に健全な型システムではありません。
+- The VM supports only a subset of the language.  
+  VMはASTRA全構文ではなく、一部の構文のみ対応しています。
+- Package management is local-folder based and has no public registry or dependency solver.  
+  パッケージ管理はローカルフォルダ方式で、公開レジストリや依存解決機能はありません。
+- The debugger is an AST stepper, not a full IDE debugger.  
+  デバッガはASTを順に実行する簡易版で、IDE統合型デバッガではありません。
+- Native compilation, optimization, language server, formatter and editor extensions are not implemented.  
+  ネイティブコンパイル・最適化・言語サーバー・フォーマッター・エディタ拡張は未実装です。
 
-- The static checker is a useful early diagnostic pass, not a formally sound or complete static type system. Runtime type checks remain authoritative.
-- The VM supports a subset of ASTRA. It does not yet compile functions, classes, module imports, exceptions, or async code.
-- The package manager supports local folders only; there is no public package registry, dependency solver, or package signing.
-- Class inheritance is single inheritance. Static methods, access modifiers, interfaces/traits, and reflection are not implemented.
-- The debugger is a simple interactive AST-stepper, not a full IDE debugger with breakpoints or variable inspection panes.
-- There is no native-code compiler, optimizer, language server, formatter, or editor extension yet.
+## CI / 自動テスト
 
-The CI workflow runs the test suite and checks examples using Node.js 18, 20, and 22. Passing CI confirms those tested paths, not every possible program or platform configuration.
+GitHub Actions tests Node.js 18, 20 and 22 on Linux, plus Node.js 22 on Windows. It runs the regression suite, checks examples, executes interpreter programs and compiles/runs saved VM bytecode.
+
+GitHub ActionsではLinux上のNode.js 18・20・22と、Windows上のNode.js 22を検証します。回帰テスト、サンプルの構文・型チェック、インタプリタ実行、バイトコードの保存・再実行を確認します。
+
+Passing CI confirms the tested paths only; it cannot prove that every possible program is error-free.  
+CI成功はテスト対象の経路が正常であることを示しますが、あらゆるプログラムでエラーが起きないことを保証するものではありません。
