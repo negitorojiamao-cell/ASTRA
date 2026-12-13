@@ -1090,3 +1090,58 @@ test("type checker infers nested generic arguments and checks methods and constr
 test("type checker rejects incompatible comparison operand types",()=>{
   assert.throws(()=>new TypeChecker().check(parse('speak 1 < "one"')),/Cannot compare different types/);
 });
+
+test("package manager validates exact semantic version pins and transitive dependencies",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-version-pins-"));
+  try{
+    const project=join(dir,"project"),root=join(dir,"root"),vendor=join(root,"vendor"),base=join(vendor,"base");
+    mkdirSync(project);mkdirSync(base,{recursive:true});
+    writeFileSync(join(base,"astra-package.json"),JSON.stringify({name:"base",version:"1.0.0",entry:"main.astra"}));
+    writeFileSync(join(base,"main.astra"),"export value base := 1\n");
+    writeFileSync(join(root,"astra-package.json"),JSON.stringify({
+      name:"root",version:"1.0.0",entry:"main.astra",
+      dependencies:{base:{path:"vendor/base",version:"2.0.0"}}
+    }));
+    writeFileSync(join(root,"main.astra"),"export value root := 2\n");
+    const pm=new PackageManager(project);
+    await pm.init("demo");
+    await assert.rejects(pm.add("root",root),/requires version 2.0.0 but found 1.0.0/);
+    writeFileSync(join(project,"astra.json"),JSON.stringify({name:"demo",version:"1.0",entry:"main.astra",dependencies:{}}));
+    await assert.rejects(pm.readManifest(),/exact semantic version/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("package manager resolves recursive cycles and rejects same-version content conflicts",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-cycle-"));
+  try{
+    const project=join(dir,"project"),a=join(dir,"a"),b=join(a,"vendor","b"),nestedA=join(b,"vendor","a");
+    mkdirSync(project);mkdirSync(nestedA,{recursive:true});
+    writeFileSync(join(a,"astra-package.json"),JSON.stringify({name:"a",version:"1.0.0",entry:"main.astra",dependencies:{b:{path:"vendor/b",version:"1.0.0"}}}));
+    writeFileSync(join(a,"main.astra"),"export value a := 1\n");
+    writeFileSync(join(b,"astra-package.json"),JSON.stringify({name:"b",version:"1.0.0",entry:"main.astra",dependencies:{a:{path:"vendor/a",version:"1.0.0"}}}));
+    writeFileSync(join(b,"main.astra"),"export value b := 2\n");
+    writeFileSync(join(nestedA,"astra-package.json"),JSON.stringify({name:"a",version:"1.0.0",entry:"main.astra",dependencies:{b:{path:"vendor/b",version:"1.0.0"}}}));
+    writeFileSync(join(nestedA,"main.astra"),"export value a := 3\n");
+    const pm=new PackageManager(project);await pm.init("demo");
+    await assert.rejects(pm.add("a",a),/Circular local package dependency/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("package manager rejects stale and extra lockfile package entries",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-lock-extra-"));
+  try{
+    const project=join(dir,"project"),library=join(dir,"library");
+    mkdirSync(project);mkdirSync(library);
+    writeFileSync(join(library,"astra-package.json"),JSON.stringify({name:"locked",version:"1.2.3",entry:"main.astra"}));
+    writeFileSync(join(library,"main.astra"),"export value answer := 42\n");
+    const pm=new PackageManager(project);await pm.init("demo");await pm.add("locked",library);
+    const lock=JSON.parse(readFileSync(join(project,"astra.lock.json"),"utf8"));
+    lock.packages.ghost={version:"1.0.0",path:"packages/ghost",entry:"main.astra",integrity:"sha256-"+"0".repeat(64)};
+    writeFileSync(join(project,"astra.lock.json"),JSON.stringify(lock));
+    await assert.rejects(pm.install(),/Lockfile dependency set does not match astra.json/);
+    lock.packages=Object.fromEntries(Object.entries(lock.packages).filter(([name])=>name!=="ghost"));
+    lock.project.name="other";
+    writeFileSync(join(project,"astra.lock.json"),JSON.stringify(lock));
+    await assert.rejects(pm.install(),/Project metadata does not match astra.lock.json/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
