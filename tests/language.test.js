@@ -737,6 +737,7 @@ test("VM standard modules support math, text, arrays, ranges and JSON",async()=>
     'speak math.sqrt(81)',
     'speak math.PI',
     'speak text.upper("astra")',
+    'speak text.join(values, "-")',
     "speak arrays.length(arrays.sort(values))",
     "for number in sequence.range(5, 0, -2) do",
     "speak number",
@@ -748,7 +749,7 @@ test("VM standard modules support math, text, arrays, ranges and JSON",async()=>
   const expected=await execute(source),output=[];
   new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(source)));
   assert.deepEqual(output,expected);
-  assert.deepEqual(output,[9,Math.PI,"ASTRA",3,5,3,1,42,'{"score":42}']);
+  assert.deepEqual(output,[9,Math.PI,"ASTRA","3-1-2",3,5,3,1,42,'{"score":42}']);
 });
 test("VM reports async standard library as unsupported",()=>{
   const source='import "std/async" as async';
