@@ -1,7 +1,7 @@
 {
   "name": "astra-language",
   "version": "1.0.0",
-  "description": "ASTRA is an interpreted programming language with a custom syntax, static checks, async runtime, packages and a stack virtual machine.",
+  "description": "ASTRA is a Node.js-based interpreted programming language with a custom syntax, static checks, async runtime, local packages and a stack virtual machine.",
   "type": "module",
   "private": false,
   "engines": {
@@ -12,7 +12,9 @@
   },
   "scripts": {
     "start": "node ./bin/astra.js",
-    "test": "node --test"
+    "test": "node --test",
+    "check:examples": "node ./scripts/check-examples.js",
+    "prepublishOnly": "npm test && npm run check:examples"
   },
   "exports": {
     "./lexer": "./src/lexer.js",
@@ -21,5 +23,28 @@
     "./typechecker": "./src/typechecker.js",
     "./bytecode": "./src/bytecode.js",
     "./package-manager": "./src/package-manager.js"
-  }
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "docs/",
+    "examples/",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/negitorojiamao-cell/ASTRA.git"
+  },
+  "homepage": "https://github.com/negitorojiamao-cell/ASTRA#readme",
+  "bugs": {
+    "url": "https://github.com/negitorojiamao-cell/ASTRA/issues"
+  },
+  "keywords": [
+    "astra",
+    "programming-language",
+    "interpreter",
+    "virtual-machine",
+    "nodejs"
+  ]
 }
