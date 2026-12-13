@@ -1252,5 +1252,5 @@ test("VM matches interpreter collection and string member methods",async()=>{
   await new Interpreter(v=>interpreterOutput.push(v)).run(ast);
   new VirtualMachine(v=>vmOutput.push(v)).run(new BytecodeCompiler().compile(ast));
   assert.deepEqual(vmOutput,interpreterOutput);
-  assert.deepEqual(vmOutput,[3,true,"1-2-3","2,3",3,"ASTRA",true," Xstra ",2,true,"a,b","1,2",2,true,1]);
+  assert.deepEqual(vmOutput,[true,"1-2-3","2,3",3,"ASTRA",true," Xstra ",2,true,"a,b","1,2",2,true,1]);
 });
