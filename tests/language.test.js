@@ -1070,6 +1070,20 @@ test("package manager enforces exact semantic versions, dependency graph and loc
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
+test("package manager rejects exact transitive version mismatches",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-version-"));
+  try{
+    const project=join(dir,"project"),root=join(dir,"root"),vendor=join(root,"vendor"),dependency=join(vendor,"base");
+    mkdirSync(project);mkdirSync(dependency,{recursive:true});
+    writeFileSync(join(dependency,"astra-package.json"),JSON.stringify({name:"base",version:"1.0.0",entry:"main.astra"}));
+    writeFileSync(join(dependency,"main.astra"),"export value base := 1\\n");
+    writeFileSync(join(root,"astra-package.json"),JSON.stringify({name:"root",version:"1.0.0",entry:"main.astra",dependencies:{base:{path:"vendor/base",version:"2.0.0"}}}));
+    writeFileSync(join(root,"main.astra"),"export value root := 1\\n");
+    const pm=new PackageManager(project);await pm.init("demo");
+    await assert.rejects(pm.add("root",root),/requires version 2.0.0 but found 1.0.0/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
 test("package manager rejects duplicate package identity with different content",async()=>{
   const dir=mkdtempSync(join(tmpdir(),"astra-pkg-conflict-"));
   try{
@@ -1100,6 +1114,10 @@ test("package CLI commands validate dependencies and report manifest locations",
     result=run("install");
     assert.equal(result.status,0,result.stderr);
     assert.match(result.stdout,/Verified 1 local package/);
+    writeFileSync(join(project,"astra.lock.json"),JSON.stringify({lockVersion:2,project:{name:"cli_app",version:"1.0.0"},packages:{ghost:{version:"1.0.0",path:"packages/ghost",entry:"main.astra",integrity:"sha256-"+ "0".repeat(64)}}}));
+    result=run("install");
+    assert.notEqual(result.status,0);
+    assert.match(result.stderr,/Lockfile dependency set does not match/);
     writeFileSync(join(project,"astra.lock.json"),JSON.stringify({lockVersion:2,project:{name:"wrong",version:"1.0.0"},packages:{}}));
     result=run("install");
     assert.notEqual(result.status,0);
