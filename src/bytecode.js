@@ -304,6 +304,7 @@ export class VirtualMachine {
     this.projectDir=resolve(options.projectDir??this.baseDir);
     this.dependencies=options.dependencies??{};
     this.moduleCache=options.moduleCache??new Map();
+    this.trace=options.trace??null;
   }
   run(code){
     validateBytecode(code);
@@ -427,6 +428,7 @@ export class VirtualMachine {
           throw error;
         }
       }
+      if(this.trace)this.trace({pc:pc-1,op:instruction.op,stackDepth:stack.length,top:stack[stack.length-1]});
     }
     return{stack,environment:scopes[0],steps};
   }
