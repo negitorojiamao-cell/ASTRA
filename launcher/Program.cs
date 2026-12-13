@@ -278,7 +278,7 @@ namespace AstraLauncher
 
         private static string QuoteArgument(string value)
         {
-            return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+            return "\"" + value + "\"";
         }
 
         private void SetBusy(bool busy)
