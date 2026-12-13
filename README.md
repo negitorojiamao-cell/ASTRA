@@ -19,11 +19,16 @@ cd ASTRA
 node ./bin/astra.js --version
 node ./bin/astra.js check examples/hello.astra
 node ./bin/astra.js run examples/hello.astra
+node ./bin/astra.js serve
 npm test
 npm run check:examples
 ```
 
 **日本語:** WindowsではPowerShellを開き、上記を順番に実行してください。Node.js 18以降が必要です。Pythonや追加のnpmパッケージは必要ありません。
+
+Run `node ./bin/astra.js serve` to open the local browser editor. It listens only on `127.0.0.1` and opens your browser automatically. Press Ctrl+C in the terminal to stop it.
+
+**日本語:** `node ./bin/astra.js serve`でブラウザ用エディタを起動できます。接続先はPC内の`127.0.0.1`だけです。停止するときはターミナルでCtrl+Cを押してください。
 
 ## Windows install without Git / GitなしでWindowsにインストール
 
