@@ -80,6 +80,7 @@ speak factorial(5)
 | English | 日本語 |
 |---|---|
 | Numbers, strings, booleans, null, arrays and maps | 数値・文字列・真偽値・null・配列・マップ |
+| Immutable constants, typed values and default function parameters | 定数・型注釈付き変数・関数のデフォルト引数 |
 | Runtime type annotations and generic collection types | 実行時の型注釈とジェネリックなコレクション型 |
 | Generic functions and type aliases | ジェネリック関数と型エイリアス |
 | Arithmetic, comparisons and short-circuit boolean operators | 算術・比較・短絡評価付き論理演算 |
@@ -88,6 +89,7 @@ speak factorial(5)
 | Classes, constructors and single inheritance | クラス・コンストラクタ・単一継承 |
 | Exceptions: throw, try, catch and finally | 例外処理：throw・try・catch・finally |
 | Async functions, tasks and await | 非同期関数・タスク・await |
+| JSON parsing and serialization through `std/json` | `std/json`によるJSON解析・シリアライズ |
 | File modules and local packages | ファイルモジュールとローカルパッケージ |
 | Static-check command, AST step debugger and stack VM subset | 静的チェックコマンド・ASTステップデバッガ・一部構文に対応したスタックVM |
 
@@ -186,7 +188,7 @@ The package manager currently uses local folders only. There is no public regist
 
 ## CI / 自動テスト
 
-GitHub Actions tests Node.js 18, 20 and 22 on Linux, plus Node.js 22 on Windows. It runs the regression suite, checks examples, executes interpreter programs and compiles/runs saved VM bytecode.
+GitHub Actions tests Node.js 18, 20 and 22 on both Linux and Windows. It runs the regression suite, checks examples, executes interpreter programs and compiles/runs saved VM bytecode.
 
 GitHub ActionsではLinux上のNode.js 18・20・22と、Windows上のNode.js 22を検証します。回帰テスト、サンプルの構文・型チェック、インタプリタ実行、バイトコードの保存・再実行を確認します。
 
