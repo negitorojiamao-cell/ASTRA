@@ -2,7 +2,7 @@
 
 [English version](STANDARD_LIBRARY.md)
 
-組み込み標準モジュールはインタプリタ内に実装されており、外部npmパッケージは必要ありません。予約されたモジュール名をimportして使用します。
+組み込み標準モジュールに外部npmパッケージは必要ありません。`std/math`、`std/text`、`std/array`、`std/random`、`std/sequence`、`std/json` はインタプリタとVMの両方で利用できます。`std/async` は現在インタプリタ専用です。予約されたモジュール名をimportして使用します。
 
 ## std/math — 数学
 
