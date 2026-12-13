@@ -549,7 +549,11 @@ test("VM imports file modules and calls exported functions",async()=>{
     const source='import "helpers.astra" as helpers\nspeak helpers.answer\nspeak helpers.double(21)';
     const expected=await execute(source,{baseDir:dir,projectDir:dir}),output=[];
     const code=new BytecodeCompiler().compile(parse(source));
-    new VirtualMachine(value=>output.push(value),{baseDir:dir,projectDir:dir}).run(code);
+    const trace=[];
+    new VirtualMachine(value=>output.push(value),{baseDir:dir,projectDir:dir,trace:event=>trace.push(event)}).run(code);
+    assert.deepEqual(trace.filter(event=>["IMPORT","LOAD","GET_MEMBER","PRINT","CONST","CALL"].includes(event.op)).map(event=>[event.op,event.stackDepth]),[
+      ["IMPORT",0],["LOAD",1],["GET_MEMBER",1],["PRINT",0],["LOAD",1],["GET_MEMBER",1],["CONST",2],["CALL",1],["PRINT",0]
+    ]);
     assert.deepEqual(output,expected);
     assert.deepEqual(output,[40,42]);
   }finally{rmSync(dir,{recursive:true,force:true});}
