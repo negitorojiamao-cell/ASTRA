@@ -89,7 +89,7 @@ namespace AstraLauncher
 
             AddButton(toolbar, "New", NewFile);
             AddButton(toolbar, "Open", OpenFile);
-            saveButton = AddButton(toolbar, "Save", SaveFile);
+            saveButton = AddButton(toolbar, "Save", delegate { SaveFile(this, EventArgs.Empty); });
             AddButton(toolbar, "Save As", SaveFileAs);
             runButton = AddButton(toolbar, "▶ Run", delegate { StartAstraCommand("run"); });
             runButton.BackColor = Color.FromArgb(38, 92, 160);
@@ -106,7 +106,6 @@ namespace AstraLauncher
                 Panel2MinSize = 100
             };
             Controls.Add(split);
-            split.BringToFront();
 
             var editorHeader = new Panel { Dock = DockStyle.Top, Height = 30, BackColor = Color.FromArgb(250, 251, 253) };
             editorHeader.Controls.Add(new Label {
@@ -204,8 +203,8 @@ namespace AstraLauncher
             if (e.Control && e.KeyCode == Keys.S) { SaveFile(this, EventArgs.Empty); e.SuppressKeyPress = true; }
             else if (e.Control && e.KeyCode == Keys.O) { OpenFile(this, EventArgs.Empty); e.SuppressKeyPress = true; }
             else if (e.Control && e.KeyCode == Keys.N) { NewFile(this, EventArgs.Empty); e.SuppressKeyPress = true; }
-            else if (e.KeyCode == Keys.F5) { StartAstraCommand("run"); e.SuppressKeyPress = true; }
             else if (e.Control && e.KeyCode == Keys.F5) { StartAstraCommand("check"); e.SuppressKeyPress = true; }
+            else if (e.KeyCode == Keys.F5) { StartAstraCommand("run"); e.SuppressKeyPress = true; }
         }
 
         private void UpdateTitle()
