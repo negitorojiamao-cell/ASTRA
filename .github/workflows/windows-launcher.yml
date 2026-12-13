@@ -6,6 +6,7 @@ on:
     paths:
       - "launcher/**"
       - ".github/workflows/windows-launcher.yml"
+      - "ASTRA.cmd"
       - "bin/**"
       - "src/**"
       - "examples/**"
@@ -19,15 +20,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build Windows desktop launcher
+      - name: Build Windows desktop launcher and flat package
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $csc = Join-Path $env:WINDIR "Microsoft\NET\Framework64\v4.0.30319\csc.exe"
           if (-not (Test-Path $csc)) { throw "C# compiler was not found: $csc" }
           New-Item -ItemType Directory -Force -Path ".\dist\ASTRA" | Out-Null
           & $csc /nologo /target:winexe /platform:anycpu /out:".\dist\ASTRA\ASTRA Launcher.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll ".\launcher\Program.cs"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item ".\ASTRA.cmd" ".\dist\ASTRA\ASTRA.cmd"
           Copy-Item ".\bin" ".\dist\ASTRA\bin" -Recurse
           Copy-Item ".\src" ".\dist\ASTRA\src" -Recurse
           Copy-Item ".\examples" ".\dist\ASTRA\examples" -Recurse
@@ -35,11 +37,15 @@ jobs:
           Copy-Item ".\package.json" ".\dist\ASTRA\package.json"
           Copy-Item ".\README.md" ".\dist\ASTRA\README.md"
           Copy-Item ".\CHANGELOG.md" ".\dist\ASTRA\CHANGELOG.md"
-          Compress-Archive -Path ".\dist\ASTRA\*" -DestinationPath ".\dist\ASTRA-Windows-x64.zip" -Force
-      - name: Upload Windows launcher package
+          if (-not (Test-Path ".\dist\ASTRA\ASTRA Launcher.exe")) { throw "Launcher EXE missing from package" }
+          if (-not (Test-Path ".\dist\ASTRA\ASTRA.cmd")) { throw "ASTRA.cmd missing from package" }
+          if (-not (Test-Path ".\dist\ASTRA\bin\astra.js")) { throw "ASTRA runtime missing from package" }
+      - name: Upload flat Windows package
         uses: actions/upload-artifact@v4
         with:
           name: ASTRA-Windows-x64
-          path: dist/ASTRA-Windows-x64.zip
+          # Upload the folder directly. GitHub creates the single downloadable ZIP.
+          # Do not upload a ZIP inside the artifact; that caused the ZIP-in-ZIP layout.
+          path: dist/ASTRA/
           if-no-files-found: error
           retention-days: 14
