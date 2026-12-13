@@ -131,9 +131,9 @@ npm test
 
 ## VM compatibility / VMの対応範囲
 
-The bytecode compiler intentionally rejects unsupported syntax. The VM supports variables, immutable bindings, expressions, arrays, maps, branches, loops, function declarations, calls, recursion, closures, returns, classes, single inheritance, project-local file modules, and `try/catch/throw`. The VM supports synchronous standard modules `std/math`, `std/text`, `std/array`, `std/random`, `std/sequence`, and `std/json`. `std/async`, `await`, and `finally` remain interpreter-only. Default function and class-method parameters are supported in both runtimes. The validator checks operand types and counts, jump bounds and function-region boundaries, call metadata, and reachable stack heights. The formatter validates syntax and normalizes two-space block indentation; it does not rewrite expression layout or token spacing.
+The stack VM supports declarations, expressions, arrays/maps, branches and loops; functions, closures, recursion and ordered default arguments; classes, constructors, methods, single inheritance and `super`; project-local file modules; `try/catch/finally/throw`; and asynchronous functions, methods, `await`, and `std/async`. Standard synchronous modules include `std/math`, `std/text`, `std/array`, `std/random`, `std/sequence`, and `std/json`. `VirtualMachine.run()` is the synchronous API; asynchronous programs use `VirtualMachine.runAsync()`. The `astra vm` and `astra vm-file` CLI commands use the async-capable API automatically. Unsupported syntax is rejected at compile time; the CLI does not silently fall back to the interpreter.
 
-バイトコードコンパイラは未対応構文を明示的に拒否します。VMは変数・定数・式・配列・マップ・分岐・ループ・関数・再帰・クロージャ・return・クラス・単一継承・プロジェクト内ファイルモジュール・`try/catch/throw`に対応しています。VMは同期標準モジュール `std/math`・`std/text`・`std/array`・`std/random`・`std/sequence`・`std/json` に対応しています。`std/async`・`await`・`finally`はインタプリタ専用です。関数とクラスメソッドのデフォルト引数はVMとインタプリタの両方で利用できます。検証器は命令引数の型と数・ジャンプ先・関数領域境界・呼び出しメタデータ・到達可能なスタック高さを検査します。フォーマッターは構文を検証して2スペースのブロック字下げを整えますが、式の配置やトークン間の空白までは変更しません。
+スタックVMは、宣言・式・配列/マップ・分岐/ループ、関数・クロージャ・再帰・左から順に評価されるデフォルト引数、クラス・コンストラクタ・メソッド・単一継承・`super`、プロジェクト内ファイルモジュール、`try/catch/finally/throw`、非同期関数・非同期メソッド・`await`・`std/async`に対応します。同期標準モジュールは `std/math`・`std/text`・`std/array`・`std/random`・`std/sequence`・`std/json` です。`VirtualMachine.run()`は同期API、非同期コードは`VirtualMachine.runAsync()`で実行します。CLIの`astra vm`と`astra vm-file`は非同期対応APIを自動的に使います。未対応構文はコンパイル時に拒否し、インタプリタへ暗黙にフォールバックしません。
 
 ## Local packages / ローカルパッケージ
 
@@ -165,6 +165,7 @@ The package manager recursively resolves exact-version local folder dependencies
 ## Documentation / ドキュメント
 
 - [Installation guide / インストールガイド](docs/INSTALLATION.md)
+- [CLI reference (EN/JA) / CLIリファレンス](docs/CLI.md)
 - [Language specification (EN)](docs/LANGUAGE_SPEC.md)
 - [言語仕様書（日本語）](docs/LANGUAGE_SPEC_JA.md)
 - [Standard library (EN)](docs/STANDARD_LIBRARY.md)
@@ -179,10 +180,10 @@ The package manager recursively resolves exact-version local folder dependencies
 
 - The static checker is best-effort, not a formally sound or complete type system.  
   静的チェッカーは補助的な検査機能であり、完全または形式的に健全な型システムではありません。
-- The VM supports only a subset of the language.  
-  VMはASTRA全構文ではなく、一部の構文のみ対応しています。
-- Package management is local-folder based and has no public registry or dependency solver.  
-  パッケージ管理はローカルフォルダ方式で、公開レジストリや依存解決機能はありません。
+- The VM is not yet a full language implementation; syntax outside its documented subset is rejected.  
+  VMはまだ言語全体を実装しておらず、対応範囲外の構文は拒否します。
+- Package management resolves exact semantic-version pins from local folders; semantic-version ranges and a public registry are not implemented.  
+  パッケージ管理はローカルフォルダ内の完全一致semver pinを解決します。semver範囲指定や公開レジストリは未実装です。
 - The debugger is an AST stepper, not a full IDE debugger.  
   デバッガはASTを順に実行する簡易版で、IDE統合型デバッガではありません。
 - Native compilation, optimization, language server and editor extensions are not implemented. The formatter currently handles block indentation only.  

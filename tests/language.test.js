@@ -552,9 +552,11 @@ test("VM try/catch handles thrown values and runtime errors",async()=>{
   assert.deepEqual(output,expected);
   assert.deepEqual(output,["caught: failure value","runtime: Division by zero"]);
 });
-test("VM rejects finally until all control-transfer paths are supported",()=>{
+test("VM executes finally on normal completion",()=>{
   const source='try\nspeak "work"\nfinally\nspeak "cleanup"\nend';
-  assert.throws(()=>new BytecodeCompiler().compile(parse(source)),/try\/finally/);
+  const output=[];
+  new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(source)));
+  assert.deepEqual(output,["work","cleanup"]);
 });
 test("bytecode validator rejects invalid exception handler targets",()=>{
   assert.throws(()=>validateBytecode([
@@ -775,10 +777,12 @@ test("VM standard modules support math, text, arrays, ranges and JSON",async()=>
   assert.deepEqual(output,expected);
   assert.deepEqual(output,[9,Math.PI,"ASTRA","3-1-2",3,5,3,1,42,'{"score":42}']);
 });
-test("VM reports async standard library as unsupported",()=>{
-  const source='import "std/async" as async';
-  const code=new BytecodeCompiler().compile(parse(source));
-  assert.throws(()=>new VirtualMachine(()=>{}).run(code),error=>error.message.includes("std/async requires asynchronous VM execution"));
+test("VM runs std/async through the async execution API",async()=>{
+  const source=['import "std/async" as async','speak await async.resolve("ready")'].join("\n");
+  const output=[],code=new BytecodeCompiler().compile(parse(source));
+  const result=await new VirtualMachine(value=>output.push(value)).runAsync(code);
+  assert.deepEqual(output,["ready"]);
+  assert.ok(result.steps>0);
 });
 
 test("VM functions support ordered default parameters with interpreter parity",async()=>{
@@ -819,4 +823,375 @@ test("VM class methods and constructors support default parameters",async()=>{
   new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(source)));
   assert.deepEqual(output,expected);
   assert.deepEqual(output,[12,9]);
+});
+
+function executeVM(source,options={}){
+  const output=[];
+  const vm=new VirtualMachine(value=>output.push(value),options);
+  const code=new BytecodeCompiler().compile(parse(source));
+  vm.run(code);
+  return output;
+}
+
+test("VM and interpreter match finally on normal completion and caught throws",async()=>{
+  const normal=[
+    'try',
+    'speak "body"',
+    'finally',
+    'speak "cleanup"',
+    'end',
+    'speak "after"'
+  ].join("\n");
+  const thrown=[
+    "try",
+    'throw "failure"',
+    "catch problem",
+    'speak "caught: " + problem',
+    "finally",
+    'speak "cleanup"',
+    "end"
+  ].join("\n");
+  assert.deepEqual(executeVM(normal),await execute(normal));
+  assert.deepEqual(executeVM(thrown),await execute(thrown));
+  assert.deepEqual(executeVM(normal),["body","cleanup","after"]);
+  assert.deepEqual(executeVM(thrown),["caught: failure","cleanup"]);
+});
+
+test("VM and interpreter run finally before return, break and continue",async()=>{
+  const returning=[
+    "fn getValue()",
+    "try",
+    "return 7",
+    "finally",
+    'speak "return cleanup"',
+    "end",
+    "end",
+    "speak getValue()"
+  ].join("\n");
+  const looping=[
+    "value n := 0",
+    "while n < 3 do",
+    "try",
+    "n += 1",
+    "if n == 2 then",
+    "continue",
+    "end",
+    "if n == 3 then",
+    "break",
+    "end",
+    "finally",
+    "speak n",
+    "end",
+    "end"
+  ].join("\n");
+  assert.deepEqual(executeVM(returning),await execute(returning));
+  assert.deepEqual(executeVM(looping),await execute(looping));
+  assert.deepEqual(executeVM(returning),["return cleanup",7]);
+  assert.deepEqual(executeVM(looping),[1,2,3]);
+});
+
+test("VM and interpreter preserve exceptions through finally and allow finally to replace them",async()=>{
+  const propagated=[
+    "try",
+    "try",
+    'throw "original"',
+    "finally",
+    'speak "cleanup"',
+    "end",
+    "catch problem",
+    "speak problem",
+    "end"
+  ].join("\n");
+  const replaced=[
+    "try",
+    "try",
+    'throw "original"',
+    "finally",
+    'throw "replacement"',
+    "end",
+    "catch problem",
+    "speak problem",
+    "end"
+  ].join("\n");
+  assert.deepEqual(executeVM(propagated),await execute(propagated));
+  assert.deepEqual(executeVM(replaced),await execute(replaced));
+  assert.deepEqual(executeVM(propagated),["cleanup","original"]);
+  assert.deepEqual(executeVM(replaced),["replacement"]);
+});
+
+test("VM and interpreter support ordered default parameters and defaults using earlier parameters",async()=>{
+  const source=[
+    'fn greet(name: string, prefix: string = "Hello "): string',
+    "return prefix + name",
+    "end",
+    "fn scale(base: number, factor: number = base): number",
+    "return base * factor",
+    "end",
+    'speak greet("ASTRA")',
+    'speak greet("Ada", "Welcome ")',
+    "speak scale(4)",
+    "speak scale(4, 3)"
+  ].join("\n");
+  assert.deepEqual(executeVM(source),await execute(source));
+  assert.deepEqual(executeVM(source),["Hello ASTRA","Welcome Ada",16,12]);
+});
+
+test("VM and interpreter match nested finally execution order",async()=>{
+  const source=[
+    "try",
+    "try",
+    'speak "inner body"',
+    "finally",
+    'speak "inner cleanup"',
+    "end",
+    'speak "outer body"',
+    "finally",
+    'speak "outer cleanup"',
+    "end"
+  ].join("\n");
+  assert.deepEqual(executeVM(source),await execute(source));
+  assert.deepEqual(executeVM(source),["inner body","inner cleanup","outer body","outer cleanup"]);
+});
+
+async function executeVMAsync(source,options={}){
+  const output=[];
+  const vm=new VirtualMachine(value=>output.push(value),options);
+  await vm.runAsync(new BytecodeCompiler().compile(parse(source)));
+  return output;
+}
+
+test("VM async functions, await and std/async match interpreter values",async()=>{
+  const source=[
+    'import "std/async" as async',
+    "async fn later(n: number = 21): number",
+    "await async.sleep(1)",
+    "return n * 2",
+    "end",
+    "value first := later()",
+    "value second := later(10)",
+    'value ready := async.resolve("ready")',
+    "speak await first",
+    "speak await second",
+    "speak await ready"
+  ].join("\n");
+  assert.deepEqual(await executeVMAsync(source),await execute(source));
+  assert.deepEqual(await executeVMAsync(source),[42,20,"ready"]);
+});
+
+test("VM async methods and constructors match interpreter behavior",async()=>{
+  const source=[
+    'import "std/async" as async',
+    "class Worker",
+    "async fn init(self)",
+    'self.ready = await async.resolve(true)',
+    "end",
+    "async fn work(self, amount: number = 6): number",
+    "return await async.resolve(amount * 7)",
+    "end",
+    "end",
+    "value worker := Worker()",
+    "speak worker.ready",
+    "speak await worker.work()"
+  ].join("\n");
+  assert.deepEqual(await executeVMAsync(source),await execute(source));
+  assert.deepEqual(await executeVMAsync(source),[true,42]);
+});
+
+test("VM async failures flow through catch and finally exactly like the interpreter",async()=>{
+  const source=[
+    "async fn fail()",
+    'throw "async failure"',
+    "end",
+    "try",
+    "await fail()",
+    "catch problem",
+    "speak problem",
+    "finally",
+    'speak "async cleanup"',
+    "end"
+  ].join("\n");
+  assert.deepEqual(await executeVMAsync(source),await execute(source));
+  assert.deepEqual(await executeVMAsync(source),["async failure","async cleanup"]);
+});
+
+test("synchronous VM entry point rejects awaited bytecode with a clear API hint",()=>{
+  const source=[
+    'import "std/async" as async',
+    'speak await async.resolve("ready")'
+  ].join("\n");
+  const code=new BytecodeCompiler().compile(parse(source));
+  assert.throws(()=>new VirtualMachine(()=>{}).run(code),/asynchronous bytecode requires runAsync/);
+});
+
+test("type checker proves explicit return coverage and detects unreachable statements",()=>{
+  const valid=parse([
+    "fn choose(flag: boolean): number",
+    "if flag then",
+    "return 1",
+    "else",
+    "return 2",
+    "end",
+    "end"
+  ].join("\n"));
+  assert.equal(new TypeChecker().check(valid).ok,true);
+  assert.throws(()=>new TypeChecker().check(parse([
+    "fn incomplete(flag: boolean): number",
+    "if flag then",
+    "return 1",
+    "end",
+    "end"
+  ].join("\n"))),/may complete without returning number/);
+  assert.throws(()=>new TypeChecker().check(parse([
+    "fn unreachable()",
+    "return 1",
+    'speak "never"',
+    "end"
+  ].join("\n"))),/Unreachable code/);
+});
+
+test("type checker infers nested generic arguments and checks methods and constructors",()=>{
+  const valid=parse([
+    "fn first<T>(items: array<T>): T",
+    "return items[0]",
+    "end",
+    "class Box",
+    "fn init(self, initial: number)",
+    "self.value = initial",
+    "end",
+    "fn add(self, amount: number = 1): number",
+    "return self.value + amount",
+    "end",
+    "end",
+    "value box := Box(4)",
+    "value result: number := box.add()",
+    "value item: number := first([1, 2, 3])"
+  ].join("\n"));
+  assert.equal(new TypeChecker().check(valid).ok,true);
+  assert.throws(()=>new TypeChecker().check(parse([
+    "fn same<T>(left: T, right: T): T",
+    "return left",
+    "end",
+    'speak same(1, "two")'
+  ].join("\n"))),/Generic type T has conflicting argument types/);
+  assert.throws(()=>new TypeChecker().check(parse([
+    "class Box",
+    "fn init(self, initial: number)",
+    "self.value = initial",
+    "end",
+    "fn read(self, scale: number)",
+    "return self.value * scale",
+    "end",
+    "end",
+    "value box := Box()",
+    "speak box.read()"
+  ].join("\n"))),/expects 1 arguments/);
+});
+
+test("type checker rejects incompatible comparison operand types",()=>{
+  assert.throws(()=>new TypeChecker().check(parse('speak 1 < "one"')),/Cannot compare different types/);
+});
+
+test("package manager validates exact semantic version pins and transitive dependencies",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-version-pins-"));
+  try{
+    const project=join(dir,"project"),root=join(dir,"root"),vendor=join(root,"vendor"),base=join(vendor,"base");
+    mkdirSync(project);mkdirSync(base,{recursive:true});
+    writeFileSync(join(base,"astra-package.json"),JSON.stringify({name:"base",version:"1.0.0",entry:"main.astra"}));
+    writeFileSync(join(base,"main.astra"),"export value base := 1\n");
+    writeFileSync(join(root,"astra-package.json"),JSON.stringify({
+      name:"root",version:"1.0.0",entry:"main.astra",
+      dependencies:{base:{path:"vendor/base",version:"2.0.0"}}
+    }));
+    writeFileSync(join(root,"main.astra"),"export value root := 2\n");
+    const pm=new PackageManager(project);
+    await pm.init("demo");
+    await assert.rejects(pm.add("root",root),/requires version 2.0.0 but found 1.0.0/);
+    writeFileSync(join(project,"astra.json"),JSON.stringify({name:"demo",version:"1.0",entry:"main.astra",dependencies:{}}));
+    await assert.rejects(pm.readManifest(),/exact semantic version/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("package manager resolves recursive cycles and rejects same-version content conflicts",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-cycle-"));
+  try{
+    const project=join(dir,"project"),a=join(dir,"a"),b=join(a,"vendor","b"),nestedA=join(b,"vendor","a");
+    mkdirSync(project);mkdirSync(nestedA,{recursive:true});
+    writeFileSync(join(a,"astra-package.json"),JSON.stringify({name:"a",version:"1.0.0",entry:"main.astra",dependencies:{b:{path:"vendor/b",version:"1.0.0"}}}));
+    writeFileSync(join(a,"main.astra"),"export value a := 1\n");
+    writeFileSync(join(b,"astra-package.json"),JSON.stringify({name:"b",version:"1.0.0",entry:"main.astra",dependencies:{a:{path:"vendor/a",version:"1.0.0"}}}));
+    writeFileSync(join(b,"main.astra"),"export value b := 2\n");
+    writeFileSync(join(nestedA,"astra-package.json"),JSON.stringify({name:"a",version:"1.0.0",entry:"main.astra",dependencies:{b:{path:"vendor/b",version:"1.0.0"}}}));
+    writeFileSync(join(nestedA,"main.astra"),"export value a := 3\n");
+    const pm=new PackageManager(project);await pm.init("demo");
+    await assert.rejects(pm.add("a",a),/Circular local package dependency/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("package manager rejects stale and extra lockfile package entries",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-lock-extra-"));
+  try{
+    const project=join(dir,"project"),library=join(dir,"library");
+    mkdirSync(project);mkdirSync(library);
+    writeFileSync(join(library,"astra-package.json"),JSON.stringify({name:"locked",version:"1.2.3",entry:"main.astra"}));
+    writeFileSync(join(library,"main.astra"),"export value answer := 42\n");
+    const pm=new PackageManager(project);await pm.init("demo");await pm.add("locked",library);
+    const lock=JSON.parse(readFileSync(join(project,"astra.lock.json"),"utf8"));
+    lock.packages.ghost={version:"1.0.0",path:"packages/ghost",entry:"main.astra",integrity:"sha256-"+"0".repeat(64)};
+    writeFileSync(join(project,"astra.lock.json"),JSON.stringify(lock));
+    await assert.rejects(pm.install(),/Lockfile dependency set does not match astra.json/);
+    lock.packages=Object.fromEntries(Object.entries(lock.packages).filter(([name])=>name!=="ghost"));
+    lock.project.name="other";
+    writeFileSync(join(project,"astra.lock.json"),JSON.stringify(lock));
+    await assert.rejects(pm.install(),/Project metadata does not match astra.lock.json/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("CLI executes asynchronous programs through the VM",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-cli-async-vm-"));
+  try{
+    const file=join(dir,"async.astra");
+    writeFileSync(file,[
+      'import "std/async" as async',
+      "async fn answer(amount: number = 42): number",
+      "return await async.resolve(amount)",
+      "end",
+      "speak await answer()"
+    ].join("\n"),"utf8");
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"vm",file],{encoding:"utf8"});
+    assert.equal(result.status,0,result.stderr);
+    assert.match(result.stdout,/42/);
+    assert.match(result.stdout,/VM finished/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("CLI package errors include a manifest path, line and column",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-cli-pkg-diagnostic-"));
+  try{
+    writeFileSync(join(dir,"astra.json"),JSON.stringify({name:"bad",version:"1.0",entry:"main.astra",dependencies:{}}));
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"pkg","install"],{cwd:dir,encoding:"utf8"});
+    assert.notEqual(result.status,0);
+    assert.ok(result.stderr.includes(join(dir,"astra.json")+":1:1:"));
+    assert.match(result.stderr,/exact semantic version/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("formatter preserves async, finally, default parameters, classes and generics idempotently",()=>{
+  const source=[
+    "class Box",
+    "async fn resolve<T>(self, items: array<T>, fallback: T = items[0]): T",
+    "try",
+    "return await async.resolve(fallback)",
+    "finally",
+    'speak "cleanup"',
+    "end",
+    "end",
+    "end"
+  ].join("\n")+"\n";
+  const formatted=formatSource(source);
+  assert.equal(formatSource(formatted),formatted);
+  assert.doesNotThrow(()=>parse(formatted));
+  assert.match(formatted,/async fn resolve<T>/);
+  assert.match(formatted,/finally/);
 });

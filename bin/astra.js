@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, resolve, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { Lexer } from "../src/lexer.js";
@@ -31,20 +31,26 @@ Usage:
   astra --version              Show version
   astra --help                 Show this help
 
-The VM supports values, maps, constants, expressions, branches, loops, function calls, recursion, closures, classes, file modules, try/catch and synchronous standard modules.
-Async/await, finally and std/async use the interpreter. Function and class-method default parameters are supported in the VM.
+The VM supports values, maps, constants, expressions, branches, loops, functions, recursion, closures, classes, file modules, try/catch/finally, async functions, await, defaults and standard modules including std/async.
+Use runAsync() for asynchronous bytecode. The CLI uses asynchronous VM execution for vm and vm-file automatically.
 `;
 function fileDiagnostic(error,file){
   const message=String(error.message??error);
-  const match=message.match(/ASTRA (\d+):(\d+):\s*/);
-  if(match){
-    error.message=file+":"+match[1]+":"+match[2]+": "+message.replace(/^ASTRA \d+:\d+:\s*/,"");
-  }else if(message.startsWith("ASTRA type check failed:")){
-    error.message=message.replace(/(^|\n)(\s*)line (\d+)(?:, column (\d+))?: /g,
-      (whole,prefix,indent,line,column)=>prefix+indent+file+":"+line+":"+(column??"1")+": ");
-  }else if(!message.includes(file)){
-    error.message=file+": "+message;
+  const sourceLocation=message.match(/ASTRA (\d+):(\d+):\s*/);
+  if(sourceLocation){
+    error.message=file+":"+sourceLocation[1]+":"+sourceLocation[2]+": "+message.replace(/^ASTRA \d+:\d+:\s*/,"");
+    return error;
   }
+  if(Array.isArray(error.diagnostics)){
+    const entries=error.diagnostics.map(item=>{
+      const match=String(item).match(/^line (\d+)(?:, column (\d+))?:\s*(.*)$/);
+      return match?file+":"+match[1]+":"+(match[2]??"1")+": "+match[3]:file+":1:1: "+item;
+    });
+    error.message=file+":1:1: Static type check failed"+(entries.length?"\n"+entries.join("\n"):"");
+    return error;
+  }
+  if(message.includes(file+":"))return error;
+  error.message=file+":1:1: "+message;
   return error;
 }
 async function load(file){
@@ -64,7 +70,7 @@ async function projectContext(sourceDir){
         await pm.install();
         return{projectDir:cursor,dependencies:manifest.dependencies??{}};
       }
-    }catch(error){throw new Error("Project dependency validation failed: "+error.message);}
+    }catch(error){throw fileDiagnostic(new Error("Project dependency validation failed: "+error.message),join(cursor,"astra.json"));}
     const parent=dirname(cursor);
     if(parent===cursor)break;
     cursor=parent;
@@ -108,7 +114,7 @@ async function main(){
   const args=process.argv.slice(2),command=args.shift();
   if(command==="--version"||command==="-v"){console.log("ASTRA "+VERSION);return;}
   if(command==="--help"||command==="-h"||!command){console.log(HELP);return;}
-  if(command==="pkg"){await packageCommand(args);return;}
+  if(command==="pkg"){try{await packageCommand(args);}catch(error){throw fileDiagnostic(error,resolve("astra.json"));}return;}
   const file=args[0];
   if(!["run","check","compile","vm","vm-file","debug","format"].includes(command)||!file){console.error(HELP);process.exitCode=1;return;}
   if(command==="format"){
@@ -133,7 +139,7 @@ async function main(){
       if(payload?.format!=="ASTRA-BYTECODE"||payload?.version!==1)throw new Error("Unsupported ASTRA bytecode file format");
       validateBytecode(payload.instructions);
       const context=await projectContext(dirname(absolute));
-      const result=new VirtualMachine(console.log,{...context,baseDir:dirname(absolute)}).run(payload.instructions);
+      const result=await new VirtualMachine(console.log,{...context,baseDir:dirname(absolute)}).runAsync(payload.instructions);
       console.log("VM finished in",result.steps,"steps");
     }catch(error){throw fileDiagnostic(error,absolute);}
     return;
@@ -158,7 +164,7 @@ async function main(){
     const context=await projectContext(dirname(absolute));
     try{
       const code=new BytecodeCompiler().compile(program);
-      const result=new VirtualMachine(console.log,{...context,baseDir:dirname(absolute)}).run(code);
+      const result=await new VirtualMachine(console.log,{...context,baseDir:dirname(absolute)}).runAsync(code);
       console.log("VM finished in",result.steps,"steps");
     }catch(error){throw fileDiagnostic(error,absolute);}
     return;

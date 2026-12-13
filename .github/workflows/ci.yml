@@ -22,6 +22,8 @@ jobs:
         run: npm test
       - name: Check every ASTRA example
         run: npm run check:examples
+      - name: Parse documented ASTRA code samples
+        run: npm run check:docs
       - name: Check canonical source formatting
         run: node ./bin/astra.js format examples/hello.astra --check
       - name: Verify distributable package contents
@@ -70,6 +72,8 @@ jobs:
         shell: pwsh
         run: |
           npm run check:examples
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run check:docs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm pack --dry-run
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

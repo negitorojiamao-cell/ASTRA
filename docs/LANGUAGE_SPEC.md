@@ -288,20 +288,22 @@ The package manager supports local folder copying, recursive local dependencies 
 
 The static checker infers function and method return types from reachable `return` statements and checks their consistency; explicit return annotations are checked against each return. It remains best-effort and does not implement union types or full control-flow proof. It can miss errors or report false positives in unsupported or dynamic code. Runtime checks remain authoritative.
 
-## 9. Bytecode VM subset
+## 9. Bytecode VM compatibility
 
-The stack VM has a separate compiler, instruction validator, and runtime. It currently supports:
+The stack VM has a separate compiler, instruction validator, and runtime. Its supported subset includes:
 - Declarations (including immutable `const`), variable access and assignment.
-- Output, literals, arithmetic, comparisons, unary and short-circuit boolean expressions.
-- Function declarations, calls, recursion, lexical closures, default parameters and `return`.
-- Classes, constructors, instance fields, methods, single inheritance, `super` and default method parameters.
-- Project-local file modules with exported values/functions/classes and cross-module calls.
-- `throw` and `try/catch` (not `finally`).
-- Arrays, maps, indexing, indexed assignment, and length/size properties.
+- Literals, arithmetic, comparisons, unary operators, short-circuit boolean expressions, arrays, maps, indexing and member access.
+- Functions, recursion, lexical closures, ordered default parameters and `return`.
+- Classes, constructors, instance fields, methods, async methods, single inheritance and `super`.
 - `if / else`, `while`, `for ... in`, `break`, and `continue`.
-- Lexical block scopes, including nested loops.
+- `throw`, `try/catch`, and `finally`. The VM executes finalizers on normal completion, thrown errors, returns, breaks and continues.
+- Async functions, `await`, and `std/async` (`sleep(milliseconds)` and `resolve(value)`).
+- Project-local file modules with exported values/functions/classes and cross-module calls.
+- Synchronous `std/math`, `std/text`, `std/array`, `std/random`, `std/sequence`, and `std/json` modules.
 
-Async functions, `await`, and `std/async` are interpreter-only. Function and class-method default parameters are supported in the VM. The VM also provides synchronous `std/math`, `std/text`, `std/array`, `std/random`, `std/sequence`, and `std/json` imports. VM file imports are restricted to the project directory (or installed local packages) after real-path/symlink resolution; circular file-module imports are rejected. `finally` remains interpreter-only because the VM does not guarantee cleanup on every return/break/continue path. Compiling unsupported syntax produces an explicit compiler error; the CLI does not silently fall back to the interpreter. Saved bytecode is validated for known opcodes, operand counts, jump bounds, function region metadata, control-flow boundaries, reachable stack heights, and the final HALT instruction before execution.
+`VirtualMachine.run(code)` executes synchronous bytecode and throws a clear API error if the program suspends. Use `await vm.runAsync(code)` for bytecode that may use asynchronous functions, `await`, or async standard-library calls. The `astra vm` and `astra vm-file` CLI commands call the async-capable API automatically. Default values are evaluated from left to right at call time, so they can refer to earlier parameters.
+
+VM file imports are restricted to the project directory (or installed local packages) after real-path/symlink resolution; circular file-module imports are rejected. Compiling unsupported syntax produces an explicit compiler error; the CLI does not silently fall back to the interpreter. Saved bytecode is validated for known opcodes, operand counts, jump bounds, function region metadata, control-flow boundaries, reachable stack heights, and the final HALT instruction before execution.
 
 ## 10. Runtime limits and known gaps
 
