@@ -36,6 +36,12 @@ Use runAsync() for asynchronous bytecode. The CLI uses asynchronous VM execution
 `;
 function fileDiagnostic(error,file){
   const message=String(error.message??error);
+  const location=error.location;
+  if(location&&Number.isInteger(location.line)&&location.line>0){
+    const column=Number.isInteger(location.column)&&location.column>0?location.column:null;
+    error.message=(location.file??file)+(column?":"+location.line+":"+column:":"+location.line)+": "+message;
+    return error;
+  }
   const sourceLocation=message.match(/ASTRA (\d+):(\d+):\s*/);
   if(sourceLocation){
     error.message=file+":"+sourceLocation[1]+":"+sourceLocation[2]+": "+message.replace(/^ASTRA \d+:\d+:\s*/,"");
@@ -44,13 +50,13 @@ function fileDiagnostic(error,file){
   if(Array.isArray(error.diagnostics)){
     const entries=error.diagnostics.map(item=>{
       const match=String(item).match(/^line (\d+)(?:, column (\d+))?:\s*(.*)$/);
-      return match?file+":"+match[1]+":"+(match[2]??"1")+": "+match[3]:file+":1:1: "+item;
+      return match?file+":"+match[1]+":"+(match[2]??"1")+": "+match[3]:file+": "+item;
     });
-    error.message=file+":1:1: Static type check failed"+(entries.length?"\n"+entries.join("\n"):"");
+    error.message="Static type check failed"+(entries.length?"\n"+entries.join("\n"):"");
     return error;
   }
   if(message.includes(file+":"))return error;
-  error.message=file+":1:1: "+message;
+  error.message=file+": "+message;
   return error;
 }
 async function load(file){
