@@ -49,9 +49,11 @@ This uses Windows PowerShell, Node.js and npm only; Git and Python are not neede
 ```powershell
 npm install --global git+https://github.com/negitorojiamao-cell/ASTRA.git
 astra --version
-
-If Git is not installed on Windows, use the [Git-free ZIP installation](docs/INSTALLATION.md#windows-install-without-git--gitなしでwindowsにインストール) instead.
 ```
+
+**English:** This Git-based command requires Git to be installed and available on `PATH`. If Git is unavailable, use the [Git-free ZIP installation](docs/INSTALLATION.md#windows-install-without-git--gitなしでwindowsにインストール).
+
+**日本語:** このGit経由のコマンドには、GitのインストールとPATH設定が必要です。Gitがない場合は、[Gitを使わないZIPインストール](docs/INSTALLATION.md#windows-install-without-git--gitなしでwindowsにインストール)を使用してください。
 
 After installation, you can run `astra run your-file.astra` from any project folder. To update, run the same install command again.
 
