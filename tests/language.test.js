@@ -291,3 +291,46 @@ test("supports ascending, descending and bounded std/sequence ranges",async()=>{
   ),[1,2,3,5,3,1]);
   await assert.rejects(execute('import "std/sequence" as seq\nseq.range(0, 5, 0)'),/non-zero safe integer step/);
 });
+
+test("VM functions support calls, recursion, closures and interpreter parity",async()=>{
+  const source=[
+    "fn factorial(n: number): number",
+    "if n <= 1 then",
+    "return 1",
+    "end",
+    "return n * factorial(n - 1)",
+    "end",
+    "fn makeAdder(base: number)",
+    "fn add(value: number): number",
+    "return base + value",
+    "end",
+    "return add",
+    "end",
+    "value addFive := makeAdder(5)",
+    "speak factorial(6)",
+    "speak addFive(8)"
+  ].join("\n");
+  const interpreted=await execute(source),compiled=parse(source),output=[];
+  const code=new BytecodeCompiler().compile(compiled);
+  const result=new VirtualMachine(value=>output.push(value)).run(code);
+  assert.deepEqual(output,interpreted);
+  assert.deepEqual(output,[720,13]);
+  assert.equal(result.environment.get("addFive")?.kind,"bytecode-function");
+});
+test("VM and interpreter agree on runtime arithmetic errors",async()=>{
+  const source="fn divide(a, b)\nreturn a / b\nend\nspeak divide(4, 0)";
+  await assert.rejects(execute(source),/Division by zero/);
+  assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/Division by zero/);
+});
+test("bytecode validator rejects stack underflow, stack leaks and malformed functions",()=>{
+  assert.throws(()=>validateBytecode([{op:"POP",args:[]},{op:"HALT",args:[]}]),/stack underflow/);
+  assert.throws(()=>validateBytecode([{op:"CONST",args:[1]},{op:"HALT",args:[]}]),/non-empty stack/);
+  assert.throws(()=>validateBytecode([
+    {op:"MAKE_FUNCTION",args:["broken",2,2,[]]},
+    {op:"HALT",args:[]}
+  ]),/function metadata/);
+});
+test("VM constants cannot be reassigned",()=>{
+  const source="const limit := 10\nlimit = 11";
+  assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/cannot reassign constant/);
+});
