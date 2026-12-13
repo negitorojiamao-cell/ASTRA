@@ -754,5 +754,5 @@ test("VM standard modules support math, text, arrays, ranges and JSON",async()=>
 test("VM reports async standard library as unsupported",()=>{
   const source='import "std/async" as async';
   const code=new BytecodeCompiler().compile(parse(source));
-  assert.throws(()=>new VirtualMachine(()=>{}).run(code),/std\\/async requires asynchronous VM execution/);
+  assert.throws(()=>new VirtualMachine(()=>{}).run(code),error=>error.message.includes("std/async requires asynchronous VM execution"));
 });
