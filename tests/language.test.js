@@ -1254,3 +1254,13 @@ test("VM matches interpreter collection and string member methods",async()=>{
   assert.deepEqual(vmOutput,interpreterOutput);
   assert.deepEqual(vmOutput,[true,"1-2-3","2,3",3,"ASTRA",true," Xstra ",2,true,"a,b","1,2",2,true,1]);
 });
+
+
+test("VM and interpreter agree on random.integer safe-integer boundary",async()=>{
+  const source='import "std/random" as random\nspeak random.integer(9007199254740992, 9007199254740992)';
+  const ast=parse(source),interpreterOutput=[],vmOutput=[];
+  await new Interpreter(v=>interpreterOutput.push(v)).run(ast);
+  new VirtualMachine(v=>vmOutput.push(v)).run(new BytecodeCompiler().compile(ast));
+  assert.deepEqual(vmOutput,interpreterOutput);
+  assert.deepEqual(vmOutput,[9007199254740992]);
+});
