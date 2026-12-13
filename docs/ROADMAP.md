@@ -19,7 +19,7 @@ This roadmap separates verified current capabilities from proposed next work. A 
 
 ## Completed in current implementation / 現在実装・検証した範囲
 
-- VM functions, calls, recursion, closures, returns, classes, constructors, instance fields, single inheritance, `super`, project-local file modules, cross-module calls, `throw`, `try/catch`, immutable declarations and reachable stack/control-flow validation.
+- VM functions, calls, recursion, closures, returns, classes, constructors, instance fields, single inheritance, `super`, project-local file modules, cross-module calls, synchronous standard modules, `throw`, `try/catch`, immutable declarations and reachable stack/control-flow validation.
 - Source path/line/column diagnostics for CLI parse, static-check and interpreter errors; BOM handling for source and bytecode files.
 - Local transitive package installation and SHA-256 package content integrity in lockfile version 2.
 - Windows PowerShell 5.1 ZIP launcher and debugger variable inspection.
