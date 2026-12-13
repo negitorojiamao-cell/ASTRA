@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, symlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -1165,14 +1165,15 @@ test("CLI executes asynchronous programs through the VM",()=>{
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
-test("CLI package errors include a manifest path, line and column",()=>{
+test("CLI package errors identify the manifest without inventing a source position",()=>{
   const dir=mkdtempSync(join(tmpdir(),"astra-cli-pkg-diagnostic-"));
   try{
     writeFileSync(join(dir,"astra.json"),JSON.stringify({name:"bad",version:"1.0",entry:"main.astra",dependencies:{}}));
     const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
     const result=spawnSync(process.execPath,[cli,"pkg","install"],{cwd:dir,encoding:"utf8"});
     assert.notEqual(result.status,0);
-    assert.ok(result.stderr.includes(join(dir,"astra.json")+":1:1:"));
+    assert.ok(result.stderr.includes(join(dir,"astra.json")+":"));
+    assert.doesNotMatch(result.stderr,/:1:1:/);
     assert.match(result.stderr,/exact semantic version/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
@@ -1194,4 +1195,52 @@ test("formatter preserves async, finally, default parameters, classes and generi
   assert.doesNotThrow(()=>parse(formatted));
   assert.match(formatted,/async fn resolve<T>/);
   assert.match(formatted,/finally/);
+});
+
+
+test("package manager rejects a symlinked packages root that escapes the project",async t=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-symlink-root-"));
+  try{
+    const project=join(dir,"project"),outside=join(dir,"outside");
+    mkdirSync(project);mkdirSync(outside);
+    try{symlinkSync(outside,join(project,"packages"),"junction");}
+    catch(error){if(["EPERM","EACCES","ENOTSUP","UNKNOWN"].includes(error.code)){t.skip("directory symlinks are unavailable on this platform");return;}throw error;}
+    const pm=new PackageManager(project);
+    await assert.rejects(pm.install(),/packages directory must be a real directory|packages directory resolves outside/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("package add rolls back copied folders and metadata when lockfile update fails",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-transaction-"));
+  try{
+    const project=join(dir,"project"),library=join(dir,"library");
+    mkdirSync(project);mkdirSync(library);
+    writeFileSync(join(library,"astra-package.json"),JSON.stringify({name:"rollback",version:"1.0.0",entry:"main.astra"}));
+    writeFileSync(join(library,"main.astra"),"export value answer := 42\n");
+    const pm=new PackageManager(project);
+    await pm.init("demo");
+    await pm.install();
+    const originalManifest=readFileSync(join(project,"astra.json"),"utf8");
+    const originalLock=readFileSync(join(project,"astra.lock.json"),"utf8");
+    pm.install=async()=>{};
+    pm.writeLock=async()=>{throw new Error("forced lockfile failure");};
+    await assert.rejects(pm.add("rollback",library),/forced lockfile failure/);
+    assert.equal(existsSync(join(project,"packages","rollback")),false);
+    assert.equal(readFileSync(join(project,"astra.json"),"utf8"),originalManifest);
+    assert.equal(readFileSync(join(project,"astra.lock.json"),"utf8"),originalLock);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test("CLI compile and VM commands run static type checks before compilation",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-cli-typecheck-"));
+  try{
+    const file=join(dir,"invalid.astra"),cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    writeFileSync(file,'speak 1 < "one"',"utf8");
+    for(const command of ["compile","vm"]){
+      const result=spawnSync(process.execPath,[cli,command,file],{encoding:"utf8"});
+      assert.notEqual(result.status,0,command+" should reject a type-invalid program");
+      assert.match(result.stderr,/Cannot compare different types/);
+    }
+  }finally{rmSync(dir,{recursive:true,force:true});}
 });

@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, lstatSync } from "node:fs";
 import { dirname, resolve, relative, isAbsolute, sep } from "node:path";
 import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
@@ -676,8 +676,15 @@ export class VirtualMachine {
       path=resolve(this.baseDir,source);
       if(!isWithin(this.projectDir,path))throw new Error("ASTRA VM: module import escapes project directory: "+source);
     }
-    const realPath=realpathSync(path),realRoot=realpathSync(packageRoot??this.projectDir);
-    if(!isWithin(realRoot,realPath))throw new Error("ASTRA VM: module resolves outside its permitted directory: "+source);
+    const projectReal=realpathSync(this.projectDir),realPath=realpathSync(path);
+    if(packageRoot){
+      const packagesPath=resolve(this.projectDir,"packages");
+      if(lstatSync(packagesPath).isSymbolicLink())throw new Error("ASTRA VM: packages directory cannot be a symbolic link");
+      const realPackages=realpathSync(packagesPath),realPackageRoot=realpathSync(packageRoot);
+      if(!isWithin(projectReal,realPackages)||!isWithin(realPackages,realPackageRoot)||!isWithin(realPackageRoot,realPath))throw new Error("ASTRA VM: module resolves outside its real package boundary: "+source);
+    }else if(!isWithin(projectReal,realPath)){
+      throw new Error("ASTRA VM: module resolves outside the real project directory: "+source);
+    }
     let module=this.moduleCache.get(realPath);
     if(module){
       if(this.loadingModules.has(realPath))throw new Error("ASTRA VM: circular module import detected: "+source);

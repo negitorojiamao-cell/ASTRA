@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, lstatSync } from "node:fs";
 import { dirname, resolve, relative, isAbsolute, sep } from "node:path";
 import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
@@ -22,7 +22,7 @@ const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));ret
 export class Interpreter {
   constructor(output=console.log,options={}){
     this.output=output;this.env=options.env??new Environment();this.steps=0;this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;
-    this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();
+    this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"],["list","array"],["task","task"],["promise","task"]]);
   }
   async run(program){
@@ -195,17 +195,30 @@ export class Interpreter {
       path=resolve(this.baseDir,node.source);
       if(!isWithin(this.projectDir,path))throw new Error("Module import escapes project directory: "+node.source);
     }
+    const projectReal=realpathSync(this.projectDir);
     const realPath=realpathSync(path);
     if(dependency){
+      const packagesPath=resolve(this.projectDir,"packages");
+      const packagesInfo=lstatSync(packagesPath);
+      if(packagesInfo.isSymbolicLink())throw new Error("Package directory cannot be a symbolic link");
+      const realPackages=realpathSync(packagesPath);
       const realPackageRoot=realpathSync(resolve(this.projectDir,dependency.path));
-      if(!isWithin(realPackageRoot,realPath))throw new Error("Package module resolves outside its package directory: "+node.source);
-    }else if(!isWithin(this.projectDir,realPath)){
-      throw new Error("Module resolves outside the project directory: "+node.source);
+      if(!isWithin(projectReal,realPackages)||!isWithin(realPackages,realPackageRoot)||!isWithin(realPackageRoot,realPath))throw new Error("Package module resolves outside its real project package boundary: "+node.source);
+    }else if(!isWithin(projectReal,realPath)){
+      throw new Error("Module resolves outside the real project directory: "+node.source);
     }
     path=realPath;
     let mod=this.moduleCache.get(path);
-    if(!mod){const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,sourceFile:path});mod={kind:"module",exports:{},types:{}};this.moduleCache.set(path,mod);
-      for(const s of program.body){await child.execute(s);if(s.exported){if(["Declare","Function","Class"].includes(s.type))mod.exports[s.name]=child.env.get(s.name);if(["Class","TypeAlias"].includes(s.type))mod.types[s.name]=child.types.get(s.name);}}
+    if(mod&&this.loadingModules.has(path))throw new Error("Circular module import detected: "+node.source);
+    if(!mod){
+      mod={kind:"module",exports:{},types:{}};
+      this.moduleCache.set(path,mod);this.loadingModules.add(path);
+      try{
+        const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();
+        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path});
+        for(const statement of program.body){await child.execute(statement);if(statement.exported){if(["Declare","Function","Class"].includes(statement.type))mod.exports[statement.name]=child.env.get(statement.name);if(["Class","TypeAlias"].includes(statement.type))mod.types[statement.name]=child.types.get(statement.name);}}
+      }catch(error){this.moduleCache.delete(path);throw error;}
+      finally{this.loadingModules.delete(path);}
     }
     for(const [typeName,typeValue] of Object.entries(mod.types??{})){if(this.types.has(typeName))throw new Error("Imported type '"+typeName+"' conflicts with an existing type");this.types.set(typeName,typeValue);}
     this.env.define(node.name,mod);
