@@ -301,7 +301,7 @@ The stack VM has a separate compiler, instruction validator, and runtime. It cur
 - `if / else`, `while`, `for ... in`, `break`, and `continue`.
 - Lexical block scopes, including nested loops.
 
-Async and standard-library module imports are interpreter-only. VM file imports are restricted to the project directory (or installed local packages) after real-path/symlink resolution; circular file-module imports are rejected. `finally` remains interpreter-only because the VM does not guarantee cleanup on every return/break/continue path. Compiling unsupported syntax produces an explicit compiler error; the CLI does not silently fall back to the interpreter. Saved bytecode is validated for known opcodes, operand counts, jump bounds, function region metadata, control-flow boundaries, reachable stack heights, and the final HALT instruction before execution.
+Async functions, `await`, and `std/async` are interpreter-only. The VM also provides synchronous `std/math`, `std/text`, `std/array`, `std/random`, `std/sequence`, and `std/json` imports. VM file imports are restricted to the project directory (or installed local packages) after real-path/symlink resolution; circular file-module imports are rejected. `finally` remains interpreter-only because the VM does not guarantee cleanup on every return/break/continue path. Compiling unsupported syntax produces an explicit compiler error; the CLI does not silently fall back to the interpreter. Saved bytecode is validated for known opcodes, operand counts, jump bounds, function region metadata, control-flow boundaries, reachable stack heights, and the final HALT instruction before execution.
 
 ## 10. Runtime limits and known gaps
 
