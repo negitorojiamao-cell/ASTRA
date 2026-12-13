@@ -25,11 +25,32 @@ npm run check:examples
 
 **日本語:** WindowsではPowerShellを開き、上記を順番に実行してください。Node.js 18以降が必要です。Pythonや追加のnpmパッケージは必要ありません。
 
+## Windows install without Git / GitなしでWindowsにインストール
+
+Git is not required. Download the repository ZIP using PowerShell, extract it, and install the local Node.js package.
+
+Gitは不要です。PowerShellでGitHubのZIPをダウンロード・展開し、ローカルのNode.jsパッケージとしてインストールします。
+
+```powershell
+$zip = Join-Path $env:TEMP "ASTRA-main.zip"
+$extract = Join-Path $env:TEMP ("ASTRA-" + [guid]::NewGuid().ToString("N"))
+Invoke-WebRequest -Uri "https://github.com/negitorojiamao-cell/ASTRA/archive/refs/heads/main.zip" -OutFile $zip
+Expand-Archive -Path $zip -DestinationPath $extract
+npm install --global (Join-Path $extract "ASTRA-main")
+astra --version
+```
+
+This uses Windows PowerShell, Node.js and npm only; Git and Python are not needed. If PowerShell says `astra` is not recognized after installation, close and reopen the terminal and try again.
+
+この方法はWindows PowerShell・Node.js・npmだけを使用します。GitとPythonは不要です。インストール後に`astra`が認識されない場合は、PowerShellを再起動して再試行してください。
+
 ### Install the `astra` command / `astra`コマンドをインストール
 
 ```powershell
 npm install --global git+https://github.com/negitorojiamao-cell/ASTRA.git
 astra --version
+
+If Git is not installed on Windows, use the [Git-free ZIP installation](docs/INSTALLATION.md#windows-install-without-git--gitなしでwindowsにインストール) instead.
 ```
 
 After installation, you can run `astra run your-file.astra` from any project folder. To update, run the same install command again.
