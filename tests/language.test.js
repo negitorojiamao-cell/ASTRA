@@ -1145,3 +1145,34 @@ test("package manager rejects stale and extra lockfile package entries",async()=
     await assert.rejects(pm.install(),/Project metadata does not match astra.lock.json/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("CLI executes asynchronous programs through the VM",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-cli-async-vm-"));
+  try{
+    const file=join(dir,"async.astra");
+    writeFileSync(file,[
+      'import "std/async" as async',
+      "async fn answer(value: number = 42): number",
+      "return await async.resolve(value)",
+      "end",
+      "speak await answer()"
+    ].join("\n"),"utf8");
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"vm",file],{encoding:"utf8"});
+    assert.equal(result.status,0,result.stderr);
+    assert.match(result.stdout,/42/);
+    assert.match(result.stdout,/VM finished/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("CLI package errors include a manifest path, line and column",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-cli-pkg-diagnostic-"));
+  try{
+    writeFileSync(join(dir,"astra.json"),JSON.stringify({name:"bad",version:"1.0",entry:"main.astra",dependencies:{}}));
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"pkg","install"],{cwd:dir,encoding:"utf8"});
+    assert.notEqual(result.status,0);
+    assert.ok(result.stderr.includes(join(dir,"astra.json")+":1:1:"));
+    assert.match(result.stderr,/exact semantic version/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
