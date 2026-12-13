@@ -3,6 +3,11 @@ export class Parser {
   constructor(tokens){this.tokens=tokens;this.current=0;}
   parse(){const body=[];this.skipLines();while(!this.check("EOF")){body.push(this.statement());this.skipLines();}return{type:"Program",body};}
   statement(){
+    const token=this.peek(),node=this.parseStatement();
+    if(node&&typeof node==="object"){node.line??=token.line;node.column??=token.column;}
+    return node;
+  }
+  parseStatement(){
     if(this.matchKeyword("export")){const d=this.statement();if(!["Declare","Function","TypeAlias","Class"].includes(d.type))throw this.error("This declaration cannot be exported");d.exported=true;return d;}
     const constant=this.matchKeyword("const");if(constant||this.matchKeyword("value")){const name=this.consume("IDENT","Expected variable name").value;let annotation=null;if(this.matchOp(":"))annotation=this.parseType();this.consumeOp(":=");return{type:"Declare",name,annotation,value:this.expression(),constant};}
     if(this.matchKeyword("type")){const name=this.consume("IDENT","Expected type name").value;this.consumeOp("=");const target=this.parseType();return{type:"TypeAlias",name,target};}
@@ -34,7 +39,12 @@ export class Parser {
   parseType(){let name=this.consumeTypeName();if(this.matchOp("<")){const args=[];do{args.push(this.parseType());}while(this.matchOp(","));this.consumeOp(">");name+="<"+args.join(",")+">";}return name;}
   isTerminator(){return this.check("NEWLINE")||this.check("EOF")||["end","catch","finally","else"].some(v=>this.checkKeyword(v));}
   block(stops){const body=[];while(!this.check("EOF")&&!(this.check("KEYWORD")&&stops.includes(this.peek().value))){body.push(this.statement());this.skipLines();}return body;}
-  expression(min=0){let left=this.prefix();while(this.check("OP")||(this.check("KEYWORD")&&["and","or"].includes(this.peek().value))){const op=this.peek().value,prec=PRECEDENCE[op];if(prec===undefined||prec<min)break;this.advance();const right=this.expression(prec+(op==="^"?0:1));left={type:"Binary",op,left,right};}return left;}
+  expression(min=0){
+    const token=this.peek(),node=this.parseExpression(min);
+    if(node&&typeof node==="object"){node.line??=token.line;node.column??=token.column;}
+    return node;
+  }
+  parseExpression(min=0){let left=this.prefix();while(this.check("OP")||(this.check("KEYWORD")&&["and","or"].includes(this.peek().value))){const op=this.peek().value,prec=PRECEDENCE[op];if(prec===undefined||prec<min)break;this.advance();const right=this.expression(prec+(op==="^"?0:1));left={type:"Binary",op,left,right};}return left;}
   prefix(){
     if(this.matchOp("-")||this.matchOp("+")||this.matchKeyword("not")){const op=this.previous().value;return{type:"Unary",op,value:this.expression(8)};}
     let node;
