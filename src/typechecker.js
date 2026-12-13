@@ -53,6 +53,67 @@ export class TypeChecker {
     return false;
   }
   isGeneric(type,ctx){return typeof type==="string"&&ctx.generics.has(type);}
+  isAbrupt(node){
+    if(["Return","Throw","Break","Continue"].includes(node?.type))return true;
+    if(node?.type==="If")return node.alternate.length>0&&this.blockAbrupt(node.consequent)&&this.blockAbrupt(node.alternate);
+    if(node?.type==="Try"){
+      if(this.blockAbrupt(node.finalizer))return true;
+      return this.blockAbrupt(node.body)&&(!node.handler||this.blockAbrupt(node.handler.body));
+    }
+    return false;
+  }
+  blockAbrupt(nodes){for(const node of nodes)if(this.isAbrupt(node))return true;return false;}
+  blockExitsFunction(nodes){for(const node of nodes)if(this.exitsFunction(node))return true;return false;}
+  exitsFunction(node){
+    if(node?.type==="Return"||node?.type==="Throw")return true;
+    if(node?.type==="If")return node.alternate.length>0&&this.blockExitsFunction(node.consequent)&&this.blockExitsFunction(node.alternate);
+    if(node?.type==="Try"){
+      if(this.blockExitsFunction(node.finalizer))return true;
+      return this.blockExitsFunction(node.body)&&(!node.handler||this.blockExitsFunction(node.handler.body));
+    }
+    return false;
+  }
+  unifyGeneric(pattern,actual,generics,bindings,node){
+    if(typeof pattern!=="string"||typeof actual!=="string")return;
+    if(generics.has(pattern)){
+      if(bindings.has(pattern)&&!this.compatible(actual,bindings.get(pattern))&&!this.compatible(bindings.get(pattern),actual)){
+        this.error(node,"Generic type "+pattern+" has conflicting argument types "+bindings.get(pattern)+" and "+actual);
+      }else if(!bindings.has(pattern)||bindings.get(pattern)==="any")bindings.set(pattern,actual);
+      return;
+    }
+    const p=pattern.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/),a=actual.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
+    if(!p||!a||p[1].toLowerCase()!==a[1].toLowerCase())return;
+    const pa=splitTypes(p[2]),aa=splitTypes(a[2]);
+    if(pa.length!==aa.length)return;
+    pa.forEach((part,index)=>this.unifyGeneric(part,aa[index],generics,bindings,node));
+  }
+  substituteGenerics(type,bindings){
+    if(typeof type!=="string")return"any";
+    if(bindings.has(type))return this.substituteGenerics(bindings.get(type),new Map());
+    const match=type.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
+    if(!match)return type;
+    return match[1]+"<"+splitTypes(match[2]).map(part=>this.substituteGenerics(part,bindings)).join(",")+">";
+  }
+  checkCallArguments(declaration,args,node,offset=0){
+    const params=declaration.params.slice(offset),required=params.filter(p=>!p.hasDefault).length;
+    if(args.length<required||args.length>params.length)this.error(node,"Function "+declaration.name+" expects "+(required===params.length?required:required+"-"+params.length)+" arguments");
+    const generics=new Set(declaration.typeParams??[]),bindings=new Map();
+    for(let i=0;i<Math.min(args.length,params.length);i++)if(params[i].annotation)this.unifyGeneric(params[i].annotation,args[i],generics,bindings,node);
+    for(let i=0;i<Math.min(args.length,params.length);i++){
+      const expected=this.substituteGenerics(params[i].annotation,bindings);
+      if(params[i].annotation&&!this.compatible(args[i],expected))this.error(node,"Argument "+params[i].name+" expects "+expected+", got "+args[i]);
+    }
+    return bindings;
+  }
+  findClassMethod(className,name){
+    let current=this.classes.get(className),guard=0;
+    while(current&&guard++<100){
+      const method=current.methods.find(item=>item.name===name);
+      if(method)return method;
+      current=current.parent?this.classes.get(current.parent):null;
+    }
+    return null;
+  }
   statement(n,scope,ctx){
     switch(n.type){
       case "Declare":{
@@ -104,7 +165,15 @@ export class TypeChecker {
       default:this.error(n,"Unsupported statement "+n.type);
     }
   }
-  block(nodes,scope,ctx){for(const n of nodes)this.statement(n,scope,ctx);}
+  block(nodes,scope,ctx){
+    let terminated=false;
+    for(const n of nodes){
+      if(terminated)this.error(n,"Unreachable code");
+      this.statement(n,scope,ctx);
+      if(this.isAbrupt(n))terminated=true;
+    }
+    return terminated;
+  }
   functionNode(n,parent,className=null,parentClass=null){
     const scope=this.cloneScope(parent),generics=new Set(n.typeParams??[]),returns=[];
     if(className){scope.readonly.delete("self");scope.set("self",className);}
@@ -116,6 +185,7 @@ export class TypeChecker {
       scope.readonly.delete(p.name);scope.set(p.name,p.annotation??defaultType??"any");
     }
     this.block(n.body,scope,ctx);
+    if(n.returnType&&!this.blockExitsFunction(n.body))this.error(n,"Function "+n.name+" may complete without returning "+n.returnType);
     let inferredReturn=returns.length?null:"null";
     for(const returned of returns){
       const actual=returned.type;
@@ -204,21 +274,21 @@ export class TypeChecker {
       case "Call":{
         const callee=this.expression(n.callee,scope,ctx),args=n.args.map(a=>this.expression(a,scope,ctx));
         if(callee?.kind==="function"){
-          const d=callee.node;
-          const required=d.params.filter(p=>!p.hasDefault).length;
-          if(args.length<required||args.length>d.params.length)this.error(n,"Function "+d.name+" expects "+(required===d.params.length?required:required+"-"+d.params.length)+" arguments");
-          const inferred=new Map();
-          d.params.forEach((p,i)=>{
-            if(i>=args.length||!p.annotation)return;
-            const generic=d.typeParams?.includes(p.annotation);
-            if(generic){const actual=args[i]??"any";if(inferred.has(p.annotation)&&!this.compatible(actual,inferred.get(p.annotation)))this.error(n,"Generic type "+p.annotation+" has conflicting argument types");else inferred.set(p.annotation,actual);}
-            else if(!this.compatible(args[i],p.annotation))this.error(n,"Argument "+p.name+" expects "+p.annotation);
-          });
-          let ret=d.returnType??this.functionReturns.get(d)??"any";if(inferred.has(ret))ret=inferred.get(ret);
+          const d=callee.node,bindings=this.checkCallArguments(d,args,n,0);
+          const ret=this.substituteGenerics(d.returnType??this.functionReturns.get(d)??"any",bindings);
           return d.async?"task<"+ret+">":ret;
         }
-        if(callee?.kind==="method")return callee.node.returnType??this.functionReturns.get(callee.node)??"any";
-        if(callee?.kind==="class")return callee.node.name;
+        if(callee?.kind==="method"){
+          const d=callee.node,bindings=this.checkCallArguments(d,args,n,1);
+          const ret=this.substituteGenerics(d.returnType??this.functionReturns.get(d)??"any",bindings);
+          return d.async?"task<"+ret+">":ret;
+        }
+        if(callee?.kind==="class"){
+          const initializer=this.findClassMethod(callee.node.name,"init");
+          if(initializer)this.checkCallArguments(initializer,args,n,1);
+          else if(args.length)this.error(n,"Class "+callee.node.name+" takes no arguments");
+          return callee.node.name;
+        }
         return"any";
       }
       default:this.error(n,"Unsupported expression "+n.type);return"any";
