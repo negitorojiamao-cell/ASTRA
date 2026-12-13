@@ -19,6 +19,24 @@ async function execute(source,options={}){
   return output;
 }
 
+test("strips a UTF-8 BOM at the beginning of source",async()=>{
+  assert.deepEqual(await execute("\\uFEFFspeak \\"BOM OK\\""),["BOM OK"]);
+});
+test("runs while loops with comparisons and modulo",async()=>assert.deepEqual(await execute(
+  "value n := 1\\nwhile n <= 5 do\\nif n % 2 == 0 then\\nspeak n\\nend\\nn += 1\\nend"
+),[2,4]));
+test("runs a BOM-prefixed source file through the CLI",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-bom-cli-"));
+  try{
+    const file=join(dir,"bom.astra");
+    writeFileSync(file,"\\uFEFFspeak \\"CLI BOM OK\\"","utf8");
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"run",file],{encoding:"utf8"});
+    assert.equal(result.status,0,result.stderr);
+    assert.match(result.stdout,/CLI BOM OK/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
 test("prints strings and variables",async()=>assert.deepEqual(await execute('value name := "ASTRA"\nspeak name'),["ASTRA"]));
 test("evaluates arithmetic precedence",async()=>assert.deepEqual(await execute("speak 2 + 3 * 4"),[14]));
 test("short-circuits boolean operators",async()=>assert.deepEqual(await execute('speak false and missing\nspeak true or missing'),[false,true]));
