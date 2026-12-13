@@ -1216,7 +1216,7 @@ test("package add rolls back copied folders and metadata when lockfile update fa
     const project=join(dir,"project"),library=join(dir,"library");
     mkdirSync(project);mkdirSync(library);
     writeFileSync(join(library,"astra-package.json"),JSON.stringify({name:"rollback",version:"1.0.0",entry:"main.astra"}));
-    writeFileSync(join(library,"main.astra"),"export value answer := 42\\n");
+    writeFileSync(join(library,"main.astra"),"export value answer := 42\n");
     const pm=new PackageManager(project);
     await pm.init("demo");
     await pm.install();
