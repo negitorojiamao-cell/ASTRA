@@ -19,6 +19,33 @@ async function execute(source,options={}){
   return output;
 }
 
+test("ignores a UTF-8 BOM at the start of source",async()=>assert.deepEqual(
+  await execute('\uFEFFspeak "bom-safe"'),["bom-safe"]
+));
+test("runs a UTF-8 BOM source file through the CLI",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-bom-"));
+  try{
+    const file=join(dir,"bom.astra");
+    writeFileSync(file,'\uFEFFspeak "bom-safe"',"utf8");
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"run",file],{encoding:"utf8"});
+    assert.equal(result.status,0,result.stderr);
+    assert.match(result.stdout,/bom-safe/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("includes the source filename in CLI syntax errors",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-diagnostic-"));
+  try{
+    const file=join(dir,"broken.astra");
+    writeFileSync(file,"speak )\n","utf8");
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"run",file],{encoding:"utf8"});
+    assert.notEqual(result.status,0);
+    assert.ok(result.stderr.includes(file),result.stderr);
+    assert.match(result.stderr,/ASTRA 1:/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
 test("prints strings and variables",async()=>assert.deepEqual(await execute('value name := "ASTRA"\nspeak name'),["ASTRA"]));
 test("evaluates arithmetic precedence",async()=>assert.deepEqual(await execute("speak 2 + 3 * 4"),[14]));
 test("short-circuits boolean operators",async()=>assert.deepEqual(await execute('speak false and missing\nspeak true or missing'),[false,true]));
