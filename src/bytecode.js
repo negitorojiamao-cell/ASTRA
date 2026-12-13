@@ -575,7 +575,7 @@ export class VirtualMachine {
           frames.push({returnPc:pc,stackBase,scopes,iterators,constructInstance,handlerDepth:handlers.length,code:activeCode});
           scopes=[...fn.closureScopes,scope];iterators=new Map();activeCode=fn.code??activeCode;pc=fn.entry;break;
         }
-        case "IMPORT":define(a[1],yield this.importModuleAsync(a[0]));break;
+        case "IMPORT":{let imported;try{imported=this.importModule(a[0]);}catch(error){if(!/asynchronous bytecode requires runAsync/.test(String(error?.message)))throw error;imported=yield this.importModuleAsync(a[0]);}define(a[1],imported);break;}
         case "TRY_BEGIN":handlers.push({catchPc:a[0],stackDepth:stack.length,scopes:scopes.slice(),iterators:new Map(iterators),frameDepth:frames.length,code:activeCode});break;
         case "TRY_END":{const active=handlers[handlers.length-1];if(!active||active.frameDepth!==frames.length)throw new Error("ASTRA VM: exception handler stack mismatch");handlers.pop();break;}
         case "AWAIT":{
