@@ -1152,8 +1152,8 @@ test("CLI executes asynchronous programs through the VM",()=>{
     const file=join(dir,"async.astra");
     writeFileSync(file,[
       'import "std/async" as async',
-      "async fn answer(value: number = 42): number",
-      "return await async.resolve(value)",
+      "async fn answer(amount: number = 42): number",
+      "return await async.resolve(amount)",
       "end",
       "speak await answer()"
     ].join("\n"),"utf8");
