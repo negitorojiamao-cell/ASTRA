@@ -4,12 +4,12 @@ import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
 
 class Environment {
-  constructor(parent=null){this.parent=parent;this.values=new Map();this.types=new Map();}
-  define(name,value,type=null){if(this.values.has(name))throw new Error("Name '"+name+"' is already declared in this scope");this.values.set(name,value);this.types.set(name,type);}
+  constructor(parent=null){this.parent=parent;this.values=new Map();this.types=new Map();this.constants=new Set();}
+  define(name,value,type=null,constant=false){if(this.values.has(name))throw new Error("Name '"+name+"' is already declared in this scope");this.values.set(name,value);this.types.set(name,type);if(constant)this.constants.add(name);}
   has(name){return this.values.has(name)||Boolean(this.parent?.has(name));}
   get(name){if(this.values.has(name))return this.values.get(name);if(this.parent)return this.parent.get(name);throw new Error("Unknown name '"+name+"'");}
   typeOf(name){if(this.types.has(name))return this.types.get(name);return this.parent?.typeOf(name)??null;}
-  assign(name,value){if(this.values.has(name)){this.values.set(name,value);return;}if(this.parent){this.parent.assign(name,value);return;}throw new Error("Unknown name '"+name+"'");}
+  assign(name,value){if(this.values.has(name)){if(this.constants.has(name))throw new Error("Cannot reassign constant '"+name+"'");this.values.set(name,value);return;}if(this.parent){this.parent.assign(name,value);return;}throw new Error("Unknown name '"+name+"'");}
 }
 class ReturnSignal extends Error{constructor(value){super("return");this.value=value;}}
 class BreakSignal extends Error{}
@@ -30,7 +30,7 @@ export class Interpreter {
   async execute(node){
     await this.tick(node);
     switch(node.type){
-      case "Declare":{const v=await this.evaluate(node.value);this.checkType(v,node.annotation);this.env.define(node.name,v,node.annotation);break;}
+      case "Declare":{const v=await this.evaluate(node.value);this.checkType(v,node.annotation);this.env.define(node.name,v,node.annotation,node.constant===true);break;}
       case "Speak":this.output(await this.evaluate(node.value));break;
       case "AssignTarget":{const v=await this.evaluate(node.value);await this.assignTarget(node.target,node.op,v);break;}
       case "If":{const scope=new Environment(this.env),old=this.env;this.env=scope;try{const branch=this.truthy(await this.evaluate(node.test))?node.consequent:node.alternate;for(const s of branch)await this.execute(s);}finally{this.env=old;}break;}
@@ -138,17 +138,35 @@ export class Interpreter {
     bindings.set(name,actual);
   }
   async callUser(fn,args,receiver=null){
-    const d=fn.declaration,params=d.params,expected=params.length-(receiver?1:0);
-    if(args.length!==expected)throw new Error("Function '"+d.name+"' expects "+expected+" argument(s), got "+args.length);
-    const local=new Environment(fn.closure);let offset=0;
-    if(receiver){local.define("self",receiver);if(fn.ownerClass?.parent)local.define("super",{kind:"super",receiver,klass:fn.ownerClass.parent});offset=1;}
+    const d=fn.declaration,params=d.params,offset=receiver?1:0,callableParams=params.slice(offset);
+    const required=callableParams.filter(p=>!p.hasDefault).length;
+    if(args.length<required||args.length>callableParams.length){
+      const expected=required===callableParams.length?String(required):required+"-"+callableParams.length;
+      throw new Error("Function '"+d.name+"' expects "+expected+" argument(s), got "+args.length);
+    }
+    const local=new Environment(fn.closure);
+    if(receiver){local.define("self",receiver);if(fn.ownerClass?.parent)local.define("super",{kind:"super",receiver,klass:fn.ownerClass.parent});}
     const previousBindings=this.genericBindings,newBindings=new Map(previousBindings);
-    for(let i=offset;i<params.length;i++)if(params[i].annotation)this.inferGeneric(params[i].annotation,args[i-offset],newBindings);
+    for(let i=offset;i<params.length;i++)if(i-offset<args.length&&params[i].annotation)this.inferGeneric(params[i].annotation,args[i-offset],newBindings);
+    const old=this.env,oldLoopDepth=this.loopDepth,oldFunctionDepth=this.functionDepth;
+    this.genericBindings=newBindings;this.env=local;this.loopDepth=0;this.functionDepth++;let result=null;
+    try{
+      for(let i=offset;i<params.length;i++){
+        const p=params[i],argIndex=i-offset;
+        const value=argIndex<args.length?args[argIndex]:await this.evaluate(p.defaultValue);
+        this.checkType(value,p.annotation);local.define(p.name,value,p.annotation);
+      }
+      for(const s of d.body)await this.execute(s);
+    }catch(e){
+      if(e instanceof ReturnSignal)result=e.value;
+      else if(e instanceof BreakSignal||e instanceof ContinueSignal)throw new Error("Loop control cannot cross a function boundary");
+      else throw e;
+    }finally{
+      this.env=old;this.loopDepth=oldLoopDepth;this.functionDepth=oldFunctionDepth;this.genericBindings=previousBindings;
+    }
     this.genericBindings=newBindings;
-    try{for(let i=offset;i<params.length;i++){const value=args[i-offset],p=params[i];this.checkType(value,p.annotation);local.define(p.name,value,p.annotation);}}catch(error){this.genericBindings=previousBindings;throw error;}
-    const old=this.env,oldLoopDepth=this.loopDepth,oldFunctionDepth=this.functionDepth;this.env=local;this.loopDepth=0;this.functionDepth++;let result=null;
-    try{for(const s of d.body)await this.execute(s);}catch(e){if(e instanceof ReturnSignal)result=e.value;else if(e instanceof BreakSignal||e instanceof ContinueSignal)throw new Error("Loop control cannot cross a function boundary");else throw e;}finally{this.env=old;this.loopDepth=oldLoopDepth;this.functionDepth=oldFunctionDepth;this.genericBindings=previousBindings;}
-    this.genericBindings=newBindings;try{if(d.returnType)this.checkType(result,d.returnType);}finally{this.genericBindings=previousBindings;}return result;
+    try{if(d.returnType)this.checkType(result,d.returnType);}finally{this.genericBindings=previousBindings;}
+    return result;
   }
   async importModule(node){
     if(this.env.has(node.name))throw new Error("'"+node.name+"' is already declared");
@@ -185,7 +203,36 @@ export class Interpreter {
     if(source==="std/text"){add("length",1,1,a=>String(a[0]).length);add("upper",1,1,a=>String(a[0]).toUpperCase());add("lower",1,1,a=>String(a[0]).toLowerCase());add("trim",1,1,a=>String(a[0]).trim());add("contains",2,2,a=>String(a[0]).includes(String(a[1])));add("split",2,2,a=>String(a[0]).split(String(a[1])));add("join",2,2,a=>{if(!Array.isArray(a[0]))throw new Error("text.join expects an array");return a[0].join(String(a[1]));});return mod;}
     if(source==="std/array"){add("length",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.length expects an array");return a[0].length;});add("push",2,2,a=>{if(!Array.isArray(a[0]))throw new Error("array.push expects an array");a[0].push(a[1]);return a[0].length;});add("pop",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.pop expects an array");return a[0].pop();});add("sort",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.sort expects an array");return [...a[0]].sort((x,y)=>typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)));});add("reverse",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.reverse expects an array");return [...a[0]].reverse();});return mod;}
     if(source==="std/random"){return{kind:"module",exports:{random:{kind:"native-function",name:"random",min:0,max:0,fn:()=>Math.random()},integer:{kind:"native-function",name:"integer",min:2,max:2,fn:a=>{const min=this.number(a[0]),max=this.number(a[1]);if(!Number.isInteger(min)||!Number.isInteger(max)||max<min)throw new Error("random.integer expects integer min <= max");return Math.floor(Math.random()*(max-min+1))+min;}}}};}
-    if(source==="std/sequence"){add("range",1,2,a=>{const start=a.length===1?0:this.number(a[0]),end=this.number(a[a.length-1]);if(!Number.isInteger(start)||!Number.isInteger(end)||Math.abs(end-start)>50000)throw new Error("range bounds must be integers within 50000");const out=[];for(let i=start;i<end;i++)out.push(i);return out;});return mod;}
+    if(source==="std/json"){
+      const toAstra=value=>{
+        if(Array.isArray(value))return value.map(toAstra);
+        if(value&&typeof value==="object")return new Map(Object.entries(value).map(([key,item])=>[key,toAstra(item)]));
+        if(typeof value==="number"&&!Number.isFinite(value))throw new Error("json.parse produced a non-finite number");
+        return value;
+      };
+      const fromAstra=(value,seen=new WeakSet())=>{
+        if(value===null||typeof value==="string"||typeof value==="boolean"||typeof value==="number")return value;
+        if(Array.isArray(value)){
+          if(seen.has(value))throw new Error("json.stringify does not support circular values");
+          seen.add(value);const out=value.map(item=>fromAstra(item,seen));seen.delete(value);return out;
+        }
+        if(value instanceof Map){
+          if(seen.has(value))throw new Error("json.stringify does not support circular values");
+          seen.add(value);const out=Object.create(null);
+          for(const [key,item] of value){if(typeof key!=="string")throw new Error("json.stringify requires string map keys");out[key]=fromAstra(item,seen);}
+          seen.delete(value);return out;
+        }
+        throw new Error("json.stringify supports only JSON values, arrays, and maps");
+      };
+      add("parse",1,1,a=>{if(typeof a[0]!=="string")throw new Error("json.parse expects a string");return toAstra(JSON.parse(a[0]));});
+      add("stringify",1,2,a=>{
+        const space=a[1]??0;
+        if(!(typeof space==="number"&&Number.isInteger(space)&&space>=0&&space<=10)&&!(typeof space==="string"&&space.length<=10))throw new Error("json.stringify indentation must be an integer from 0 to 10 or a string up to 10 characters");
+        return JSON.stringify(fromAstra(a[0]),null,space);
+      });
+      return mod;
+    }
+    if(source==="std/sequence"){add("range",1,3,a=>{const start=a.length===1?0:this.number(a[0]),end=this.number(a.length===1?a[0]:a[1]),step=a.length===3?this.number(a[2]):1;if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||!Number.isSafeInteger(step)||step===0)throw new Error("range expects safe integer bounds and a non-zero safe integer step");const length=Math.max(0,Math.ceil((end-start)/step));if(length>50000)throw new Error("range length exceeds 50000");const out=[];for(let i=start;step>0?i<end:i>end;i+=step)out.push(i);return out;});return mod;}
     if(source==="std/async"){return{kind:"module",exports:{sleep:{kind:"async-native-function",name:"async.sleep",min:1,max:1,fn:a=>new Promise(resolve=>setTimeout(resolve,Math.max(0,Math.min(30000,this.number(a[0])))))},resolve:{kind:"async-native-function",name:"async.resolve",min:1,max:1,fn:a=>Promise.resolve(a[0])}}};}
     return null;
   }
