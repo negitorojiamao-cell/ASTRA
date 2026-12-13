@@ -55,6 +55,11 @@ jobs:
           npm pack --dry-run
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node ./bin/astra.js run examples/async.astra
+      - name: Run ZIP-folder launcher in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          .\\astra.cmd run .\\hello.astra
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compile and run VM bytecode on Windows
         shell: pwsh
         run: |
