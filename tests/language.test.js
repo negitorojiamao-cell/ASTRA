@@ -536,3 +536,29 @@ test("bytecode validator rejects invalid exception handler targets",()=>{
     {op:"HALT",args:[]}
   ]),/jump target/);
 });
+
+test("VM imports file modules and calls exported functions",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-vm-module-"));
+  try{
+    writeFileSync(join(dir,"helpers.astra"),[
+      "export value answer := 40",
+      "export fn double(n: number)",
+      "return n * 2",
+      "end"
+    ].join("\n"),"utf8");
+    const source='import "helpers.astra" as helpers\nspeak helpers.answer\nspeak helpers.double(21)';
+    const expected=await execute(source,{baseDir:dir,projectDir:dir}),output=[];
+    const code=new BytecodeCompiler().compile(parse(source));
+    new VirtualMachine(value=>output.push(value),{baseDir:dir,projectDir:dir}).run(code);
+    assert.deepEqual(output,expected);
+    assert.deepEqual(output,[40,42]);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("VM rejects file module path traversal",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-vm-module-security-"));
+  try{
+    const source='import "../outside.astra" as outside';
+    const code=new BytecodeCompiler().compile(parse(source));
+    assert.throws(()=>new VirtualMachine(()=>{},{baseDir:dir,projectDir:dir}).run(code),/escapes project directory/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
