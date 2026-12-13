@@ -6,6 +6,7 @@ function splitTypes(source){
 }
 export class TypeChecker {
   constructor(){this.errors=[];this.global=new Map();this.aliases=new Map();this.classes=new Map();}
+  cloneScope(scope){const copy=this.cloneScope(scope);copy.readonly=new Set(scope.readonly??[]);return copy;}
   check(program){
     this.errors=[];this.global=new Map();this.aliases=new Map();this.classes=new Map();
     for(const node of program.body){
@@ -13,8 +14,9 @@ export class TypeChecker {
       if(node.type==="Class"){this.classes.set(node.name,node);this.global.set(node.name,{kind:"class",node});}
       if(node.type==="TypeAlias")this.aliases.set(node.name,node.target);
       if(node.type==="Import")this.global.set(node.name,{kind:"module"});
+      if(node.type==="Declare"){this.global.set(node.name,node.annotation??"any");if(node.constant){if(!this.global.readonly)this.global.readonly=new Set();this.global.readonly.add(node.name);}}
     }
-    const scope=new Map(this.global);
+    const scope=this.cloneScope(this.global);
     for(const node of program.body)this.statement(node,scope,{returnType:null,inFunction:false,generics:new Set(),loop:0,superType:null});
     if(this.errors.length){const err=new Error("ASTRA type check failed:\n"+this.errors.map(e=>"  "+e).join("\n"));err.diagnostics=this.errors;throw err;}
     return{ok:true,checked:program.body.length,errors:[]};
@@ -53,27 +55,27 @@ export class TypeChecker {
       case "Declare":{
         const actual=this.expression(n.value,scope,ctx);
         if(n.annotation&&!this.isGeneric(n.annotation,ctx)&&!this.compatible(actual,n.annotation))this.error(n,"Cannot assign "+actual+" to "+n.annotation);
-        scope.set(n.name,n.annotation??actual);break;
+        scope.set(n.name,n.annotation??actual);if(!scope.readonly)scope.readonly=new Set();scope.readonly.delete(n.name);if(n.constant)scope.readonly.add(n.name);break;
       }
       case "Speak":this.expression(n.value,scope,ctx);break;
       case "AssignTarget":{
         const target=this.expression(n.target,scope,ctx),value=this.expression(n.value,scope,ctx);
-        if(n.target.type==="Variable"){const expected=scope.get(n.target.name);if(expected&&!this.isGeneric(expected,ctx)&&!this.compatible(value,expected))this.error(n,"Cannot assign "+value+" to "+expected);}
+        if(n.target.type==="Variable"){const expected=scope.get(n.target.name);if(scope.readonly?.has(n.target.name))this.error(n,"Cannot reassign constant "+n.target.name);if(expected&&!this.isGeneric(expected,ctx)&&!this.compatible(value,expected))this.error(n,"Cannot assign "+value+" to "+expected);}
         else if(n.target.type==="Index"){if(typeof target==="string"&&target!=="any"&&!target.startsWith("array")&&!target.startsWith("map"))this.error(n,"Indexed assignment requires an array or map");}
         break;
       }
-      case "If":this.expression(n.test,scope,ctx);this.block(n.consequent,new Map(scope),ctx);this.block(n.alternate,new Map(scope),ctx);break;
-      case "While":this.expression(n.test,scope,ctx);this.block(n.body,new Map(scope),{...ctx,loop:ctx.loop+1});break;
+      case "If":this.expression(n.test,scope,ctx);this.block(n.consequent,this.cloneScope(scope),ctx);this.block(n.alternate,this.cloneScope(scope),ctx);break;
+      case "While":this.expression(n.test,scope,ctx);this.block(n.body,this.cloneScope(scope),{...ctx,loop:ctx.loop+1});break;
       case "For":{
         const t=this.expression(n.iterable,scope,ctx);
         const typeName=typeof t==="string"?t:"any";
         const item=typeName==="string"?"string":typeName.startsWith("array<")?typeName.slice(6,-1):typeName.startsWith("map<")?splitTypes(typeName.slice(4,-1))[0]:"any";
         if(!["string","any"].includes(typeName)&&!typeName.startsWith("array")&&!typeName.startsWith("map"))this.error(n,"for requires an array, string, or map");
-        const s=new Map(scope);s.set(n.name,item);this.block(n.body,s,{...ctx,loop:ctx.loop+1});break;
+        const s=this.cloneScope(scope);s.readonly.delete(n.name);s.set(n.name,item);this.block(n.body,s,{...ctx,loop:ctx.loop+1});break;
       }
       case "Function":this.functionNode(n,scope);break;
       case "Class":{
-        const classScope=new Map(scope);classScope.set("self",n.name);
+        const classScope=this.cloneScope(scope);classScope.set("self",n.name);
         if(n.parent)classScope.set("super",n.parent);
         for(const method of n.methods)this.functionNode(method,classScope,n.name,n.parent);
         break;
@@ -85,9 +87,9 @@ export class TypeChecker {
       case "Throw":this.expression(n.value,scope,ctx);break;
       case "Break":case "Continue":if(!ctx.loop)this.error(n,n.type.toLowerCase()+" outside a loop");break;
       case "Try":{
-        this.block(n.body,new Map(scope),ctx);
-        if(n.handler){const s=new Map(scope);s.set(n.handler.name,"string");this.block(n.handler.body,s,ctx);}
-        this.block(n.finalizer,new Map(scope),ctx);break;
+        this.block(n.body,this.cloneScope(scope),ctx);
+        if(n.handler){const s=this.cloneScope(scope);s.set(n.handler.name,"string");this.block(n.handler.body,s,ctx);}
+        this.block(n.finalizer,this.cloneScope(scope),ctx);break;
       }
       case "TypeAlias":if(!BUILTINS.has(n.target)&&!this.classes.has(n.target)&&!this.aliases.has(n.target)&&!n.target.includes("<"))this.error(n,"Unknown type "+n.target);break;
       case "Import":break;
@@ -97,11 +99,16 @@ export class TypeChecker {
   }
   block(nodes,scope,ctx){for(const n of nodes)this.statement(n,scope,ctx);}
   functionNode(n,parent,className=null,parentClass=null){
-    const scope=new Map(parent),generics=new Set(n.typeParams??[]);
-    if(className)scope.set("self",className);
-    if(parentClass)scope.set("super",parentClass);
-    for(const p of n.params)scope.set(p.name,p.annotation??"any");
-    this.block(n.body,scope,{returnType:n.returnType??"any",inFunction:true,generics,loop:0,superType:parentClass});
+    const scope=this.cloneScope(parent),generics=new Set(n.typeParams??[]);
+    if(className){scope.readonly.delete("self");scope.set("self",className);}
+    if(parentClass){scope.readonly.delete("super");scope.set("super",parentClass);}
+    const ctx={returnType:n.returnType??"any",inFunction:true,generics,loop:0,superType:parentClass};
+    for(const p of n.params){
+      const defaultType=p.hasDefault?this.expression(p.defaultValue,scope,ctx):null;
+      if(p.hasDefault&&p.annotation&&!this.isGeneric(p.annotation,ctx)&&!this.compatible(defaultType,p.annotation))this.error(n,"Default value for "+p.name+" has type "+defaultType+", expected "+p.annotation);
+      scope.readonly.delete(p.name);scope.set(p.name,p.annotation??defaultType??"any");
+    }
+    this.block(n.body,scope,ctx);
   }
   classFieldType(className,field){
     let cl=this.classes.get(className),guard=0;
@@ -172,10 +179,11 @@ export class TypeChecker {
         const callee=this.expression(n.callee,scope,ctx),args=n.args.map(a=>this.expression(a,scope,ctx));
         if(callee?.kind==="function"){
           const d=callee.node;
-          if(args.length!==d.params.length)this.error(n,"Function "+d.name+" expects "+d.params.length+" arguments");
+          const required=d.params.filter(p=>!p.hasDefault).length;
+          if(args.length<required||args.length>d.params.length)this.error(n,"Function "+d.name+" expects "+(required===d.params.length?required:required+"-"+d.params.length)+" arguments");
           const inferred=new Map();
           d.params.forEach((p,i)=>{
-            if(!p.annotation)return;
+            if(i>=args.length||!p.annotation)return;
             const generic=d.typeParams?.includes(p.annotation);
             if(generic){const actual=args[i]??"any";if(inferred.has(p.annotation)&&!this.compatible(actual,inferred.get(p.annotation)))this.error(n,"Generic type "+p.annotation+" has conflicting argument types");else inferred.set(p.annotation,actual);}
             else if(!this.compatible(args[i],p.annotation))this.error(n,"Argument "+p.name+" expects "+p.annotation);
