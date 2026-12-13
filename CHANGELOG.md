@@ -23,6 +23,7 @@ ASTRA言語の主な変更点を記録します。
 
 - VM function definitions, calls, recursion, lexical closures and return values.
 - VM classes with constructors, instance fields, methods, single inheritance and `super` dispatch.
+- VM `throw` and `try/catch`, including propagation through function call frames.
 - VM immutable declaration opcode and static control-flow stack validation.
 - Recursive local package installation with SHA-256 lockfile integrity.
 - UTF-8 BOM stripping, file/line/column diagnostics and PowerShell 5.1 launcher.
