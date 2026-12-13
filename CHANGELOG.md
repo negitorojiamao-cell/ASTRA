@@ -1,34 +1,59 @@
-# Changelog
+# Changelog / 変更履歴
 
-All notable ASTRA language changes are documented here.
+All notable ASTRA language changes are documented here.  
+ASTRA言語の主な変更点を記録します。
 
 ## [1.0.0] - 2026-12-13
 
-### Added
-- Single inheritance with parent-method dispatch through `super`.
-- Maps with literals, typed maps, indexing, mutation, and standard members.
-- Generic functions and recursive generic collection annotations.
-- Async functions, task values, `await`, and the `std/async` module.
-- A best-effort static checker exposed by `astra check`.
-- A stack-based bytecode compiler and virtual machine for a documented ASTRA subset.
-- Bytecode validation and saved bytecode execution using `astra vm-file`.
-- Interactive AST-step debugging using `astra debug`.
-- A local package manager using `astra.json`, `astra-package.json`, and `astra.lock.json`.
-- Local package imports by package name.
-- Runtime real-path checks for project and installed-package module boundaries.
-- Expanded tests for async tasks, inheritance, generic types, maps, nested VM loops, bytecode validation, saved bytecode, and local package integration.
-- CI coverage across Node.js 18, 20, and 22 on Linux, plus a Windows/PowerShell smoke job.
+### Added / 追加
 
-### Improved
-- VM lexical scope handling and nested iterator state.
-- VM short-circuit evaluation and indexed assignment.
-- Runtime type alias and generic collection validation.
-- Module path checks, package path validation, and symlink rejection.
-- CLI documentation and the language/standard-library specifications.
+- Single inheritance with parent-method dispatch through `super`.  
+  `super`による親クラスメソッド呼び出しを含む単一継承。
+- Maps with literals, typed maps, indexing, mutation, and standard members.  
+  リテラル・型指定・インデックス・変更・標準メンバーに対応したマップ。
+- Generic functions and recursive generic collection annotations.  
+  ジェネリック関数と再帰的なジェネリックコレクション型注釈。
+- Async functions, task values, `await`, and the `std/async` module.  
+  非同期関数・タスク値・`await`・`std/async`モジュール。
+- A best-effort static checker exposed by `astra check`.  
+  `astra check`で利用できる補助的な静的チェッカー。
+- A stack-based bytecode compiler and virtual machine for a documented ASTRA subset.  
+  ASTRAの一部構文に対応するスタック型バイトコードコンパイラと仮想マシン。
+- Bytecode validation and saved bytecode execution using `astra vm-file`.  
+  `astra vm-file`によるバイトコード検証と保存済みコードの実行。
+- Interactive AST-step debugging using `astra debug`.  
+  `astra debug`によるASTステップデバッグ。
+- A local package manager using `astra.json`, `astra-package.json`, and `astra.lock.json`.  
+  `astra.json`・`astra-package.json`・`astra.lock.json`を使うローカルパッケージ管理。
+- Local package imports by package name.  
+  パッケージ名によるローカルパッケージのimport。
+- Runtime real-path checks for project and installed-package module boundaries.  
+  プロジェクトとインストール済みパッケージのモジュール境界に対する実パス検証。
+- Expanded regression tests and CI for Node.js 18, 20, 22 on Linux, plus Node.js 22 on Windows/PowerShell.  
+  回帰テストを拡充し、LinuxのNode.js 18/20/22とWindows/PowerShellのNode.js 22をCIで検証。
 
-### Known limitations
-- The VM supports a subset of ASTRA and does not compile functions, classes, exceptions, modules, or async code.
-- Static type checking is best-effort, not a formally sound type system.
-- Package installation is local-folder based; there is no public registry, semver solver, transitive dependency resolver, or signature verification.
-- The debugger is an AST stepper, not a full IDE debugger.
-- No native-code compiler, optimizer, language server, or worker-thread concurrency is included.
+### Improved / 改善
+
+- VM lexical scope handling and nested iterator state.  
+  VMのレキシカルスコープ処理とネストしたイテレータ状態管理。
+- VM short-circuit evaluation and indexed assignment.  
+  VMの短絡評価とインデックス代入。
+- Runtime type alias and generic collection validation.  
+  実行時の型エイリアスとジェネリックコレクションの検証。
+- Module path checks, package path validation, and symlink rejection.  
+  モジュールパス・パッケージパスの検証とシンボリックリンク経由の不正参照対策。
+- Bilingual project documentation and development roadmap.  
+  日英併記のプロジェクト説明・言語仕様・標準ライブラリ資料・開発ロードマップ。
+
+### Known limitations / 既知の制限
+
+- The VM supports a subset of ASTRA and does not compile functions, classes, exceptions, modules, or async code.  
+  VMはASTRAの一部構文のみ対応し、関数・クラス・例外・モジュール・非同期コードはコンパイルできません。
+- Static type checking is best-effort, not a formally sound type system.  
+  静的型チェックは補助的なもので、形式的に健全な型システムではありません。
+- Package installation is local-folder based; there is no public registry, semver solver, transitive dependency resolver, or signature verification.  
+  パッケージ導入はローカルフォルダ方式で、公開レジストリ・semver解決・推移的依存解決・署名検証はありません。
+- The debugger is an AST stepper, not a full IDE debugger.  
+  デバッガはASTステッパーであり、完全なIDEデバッガではありません。
+- No native-code compiler, optimizer, language server, or worker-thread concurrency is included.  
+  ネイティブコンパイラ・最適化器・言語サーバー・ワーカースレッド並列処理は未実装です。
