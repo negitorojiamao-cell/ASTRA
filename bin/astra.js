@@ -10,6 +10,8 @@ import { TypeChecker } from "../src/typechecker.js";
 import { BytecodeCompiler, VirtualMachine, validateBytecode } from "../src/bytecode.js";
 import { PackageManager } from "../src/package-manager.js";
 
+let activeFile=null;
+
 const VERSION="1.0.0";
 const HELP=`ASTRA ${VERSION} - interpreted language with a bytecode VM
 
@@ -84,6 +86,7 @@ async function main(){
   if(command==="pkg"){await packageCommand(args);return;}
   const file=args[0];
   if(!["run","check","compile","vm","vm-file","debug"].includes(command)||!file){console.error(HELP);process.exitCode=1;return;}
+  activeFile=resolve(file);
   if(command==="vm-file"){
     const absolute=resolve(file);
     const payload=JSON.parse(await readFile(absolute,"utf8"));
@@ -116,4 +119,4 @@ async function main(){
   if(command==="debug"){await debugProgram(program,{...context,baseDir:dirname(absolute)});return;}
   await new Interpreter(console.log,{...context,baseDir:dirname(absolute)}).run(program);
 }
-main().catch(error=>{console.error("ASTRA error:",error.message);process.exitCode=1;});
+main().catch(error=>{console.error("ASTRA error:",activeFile?`${activeFile}: ${error.message}`:error.message);process.exitCode=1;});
