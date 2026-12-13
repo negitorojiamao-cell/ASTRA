@@ -1031,3 +1031,79 @@ test("type checker infers nested generic arguments and validates methods and con
     "speak box.read()"
   ].join("\n"))),/expects 1 arguments/);
 });
+
+test("formatter is idempotent and preserves advanced ASTRA syntax",()=>{
+  const source=[
+    "class Box",
+    "async fn resolve<T>(self, items: array<T>, fallback: T = items[0]): T",
+    "try",
+    "return await async.resolve(fallback)",
+    "finally",
+    'speak "cleanup"',
+    "end",
+    "end",
+    "end"
+  ].join("\n")+"\n";
+  const once=formatSource(source),twice=formatSource(once);
+  assert.equal(twice,once);
+  assert.doesNotThrow(()=>parse(once));
+  assert.match(once,/async fn resolve<T>/);
+  assert.match(once,/finally/);
+});
+
+test("package manager enforces exact semantic versions, dependency graph and lock consistency",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-consistency-"));
+  try{
+    const project=join(dir,"project"),a=join(dir,"a"),b=join(dir,"b");
+    mkdirSync(project);mkdirSync(a);mkdirSync(b);
+    writeFileSync(join(a,"astra-package.json"),JSON.stringify({name:"a",version:"1.0.0",entry:"main.astra",dependencies:{b:{path:"../b",version:"1.0.0"}}}));
+    writeFileSync(join(a,"main.astra"),"export value a := 1\n");
+    writeFileSync(join(b,"astra-package.json"),JSON.stringify({name:"b",version:"1.0.0",entry:"main.astra",dependencies:{a:{path:"../a",version:"1.0.0"}}}));
+    writeFileSync(join(b,"main.astra"),"export value b := 2\n");
+    const pm=new PackageManager(project);await pm.init("demo");
+    await assert.rejects(pm.add("a",a),/Circular local package dependency/);
+    writeFileSync(join(project,"astra.json"),JSON.stringify({name:"demo",version:"invalid",entry:"main.astra",dependencies:{}}));
+    await assert.rejects(pm.readManifest(),/exact semantic version/);
+    await pm.init("demo");
+    writeFileSync(join(project,"astra.lock.json"),JSON.stringify({lockVersion:2,project:{name:"other",version:"1.0.0"},packages:{}}));
+    await assert.rejects(pm.install(),/Project metadata does not match/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("package manager rejects duplicate package identity with different content",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-conflict-"));
+  try{
+    const project=join(dir,"project"),first=join(dir,"first"),second=join(dir,"second");
+    for(const path of [project,first,second])mkdirSync(path);
+    for(const [path,value] of [[first,1],[second,2]]){
+      writeFileSync(join(path,"astra-package.json"),JSON.stringify({name:"shared",version:"1.0.0",entry:"main.astra"}));
+      writeFileSync(join(path,"main.astra"),"export value answer := "+value+"\n");
+    }
+    const pm=new PackageManager(project);await pm.init("demo");await pm.add("shared",first);
+    await assert.rejects(pm.add("shared",second),/Conflicting package contents/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("package CLI commands validate dependencies and report manifest locations",()=>{
+  const root=mkdtempSync(join(tmpdir(),"astra-pkg-cli-"));
+  try{
+    const project=join(root,"project"),library=join(root,"library");
+    mkdirSync(project);mkdirSync(library);
+    writeFileSync(join(library,"astra-package.json"),JSON.stringify({name:"cli_lib",version:"1.2.3",entry:"main.astra"}));
+    writeFileSync(join(library,"main.astra"),"export value answer := 42\n");
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const run=(...args)=>spawnSync(process.execPath,[cli,"pkg",...args],{cwd:project,encoding:"utf8"});
+    let result=run("init","cli_app");
+    assert.equal(result.status,0,result.stderr);
+    result=run("add","cli_lib",library);
+    assert.equal(result.status,0,result.stderr);
+    result=run("install");
+    assert.equal(result.status,0,result.stderr);
+    assert.match(result.stdout,/Verified 1 local package/);
+    writeFileSync(join(project,"astra.lock.json"),JSON.stringify({lockVersion:2,project:{name:"wrong",version:"1.0.0"},packages:{}}));
+    result=run("install");
+    assert.notEqual(result.status,0);
+    assert.ok(result.stderr.includes(join(project,"astra.json")+":1:1:"));
+    assert.match(result.stderr,/Project metadata does not match/);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
