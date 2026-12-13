@@ -1285,3 +1285,67 @@ test("VM runAsync awaits top-level async work in imported modules",async()=>{
     assert.throws(()=>new VirtualMachine(()=>{},{baseDir:dir,projectDir:dir}).run(new BytecodeCompiler().compile(ast)),/asynchronous bytecode requires runAsync/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test("bytecode retains function and method type annotations",()=>{
+  const code=new BytecodeCompiler().compile(parse([
+    "fn typed(value: number): string",
+    'return "ok"',
+    "end",
+    "class Box",
+    "fn read(self, fallback: string): number",
+    "return 1",
+    "end",
+    "end"
+  ].join("\n")));
+  const fn=code.find(item=>item.op==="MAKE_FUNCTION");
+  const klass=code.find(item=>item.op==="MAKE_CLASS");
+  assert.equal(fn.args[3][0].annotation,"number");
+  assert.equal(fn.args[3].returnType,"string");
+  assert.equal(klass.args[2][0].params[1].annotation,"string");
+  assert.equal(klass.args[2][0].returnType,"number");
+});
+
+test("bytecode validator rejects malformed function type metadata",()=>{
+  const code=new BytecodeCompiler().compile(parse("fn typed(value: number): string\nreturn \"ok\"\nend"));
+  const fn=code.find(item=>item.op==="MAKE_FUNCTION");
+  fn.args[3][0].annotation={invalid:true};
+  assert.throws(()=>validateBytecode(code),/function metadata/);
+});
+
+test("bytecode validator rejects unmatched exception handler terminators",()=>{
+  assert.throws(()=>validateBytecode([{op:"TRY_END",args:[]},{op:"HALT",args:[]}]),/TRY_END without matching TRY_BEGIN/);
+  assert.throws(()=>validateBytecode([{op:"TRY_BEGIN",args:[1]},{op:"HALT",args:[]}]),/unterminated exception handler/);
+});
+
+test("bytecode validator rejects iterator cleanup without initialization",()=>{
+  assert.throws(()=>validateBytecode([{op:"ITER_END",args:[7]},{op:"HALT",args:[] }]),/iterator cleanup without matching ITER_INIT/);
+});
+
+test("VM rejects async imports synchronously before imported side effects",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-vm-sync-async-preflight-"));
+  try{
+    writeFileSync(join(dir,"module.astra"),'import "std/async" as async\nspeak "must-not-run"\nawait async.resolve(1)\nexport value answer := 1');
+    const output=[],source='import "./module.astra" as mod';
+    assert.throws(()=>new VirtualMachine(v=>output.push(v),{baseDir:dir,projectDir:dir}).run(new BytecodeCompiler().compile(parse(source))),/asynchronous bytecode requires runAsync/);
+    assert.deepEqual(output,[]);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("VM async module import failure clears cache after circular dependency",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-vm-async-cycle-"));
+  try{
+    writeFileSync(join(dir,"a.astra"),'import "./b.astra" as b\nexport value a := 1');
+    writeFileSync(join(dir,"b.astra"),'import "./a.astra" as a\nexport value b := 2');
+    const cache=new Map(),loading=new Set(),source='import "./a.astra" as a';
+    await assert.rejects(new VirtualMachine(()=>{},{baseDir:dir,projectDir:dir,moduleCache:cache,loadingModules:loading}).runAsync(new BytecodeCompiler().compile(parse(source))),/circular module import/);
+    assert.equal(cache.size,0);
+    assert.equal(loading.size,0);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("interpreter and VM enforce shared async recursion limits",async()=>{
+  const source='async fn descend(n: number): number\nif n <= 0 then\nreturn 0\nend\nreturn await descend(n - 1)\nend\nspeak await descend(8)';
+  await assert.rejects(new Interpreter(()=>{},{maxCallDepth:3}).run(parse(source)),/call-depth limit exceeded/);
+  await assert.rejects(new VirtualMachine(()=>{},{maxCallDepth:3}).runAsync(new BytecodeCompiler().compile(parse(source))),/call-depth limit exceeded/);
+});
