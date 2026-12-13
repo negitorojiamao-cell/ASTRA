@@ -361,6 +361,30 @@ test("type checker rejects invalid numeric unary operators with locations",()=>{
     return true;
   });
 });
+test("CLI type diagnostics include file path, line and column",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-type-location-"));
+  try{
+    const file=join(dir,"bad-type.astra");
+    writeFileSync(file,'value score: number := "not a number"\n',"utf8");
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"check",file],{encoding:"utf8"});
+    assert.notEqual(result.status,0);
+    assert.ok(result.stderr.includes(file+":1:1:"));
+    assert.match(result.stderr,/Cannot assign string to number/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("VM compile diagnostics include source path, line and column",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-vm-compile-location-"));
+  try{
+    const file=join(dir,"unsupported.astra");
+    writeFileSync(file,"speak 1\nreturn 2\n","utf8");
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"vm",file],{encoding:"utf8"});
+    assert.notEqual(result.status,0);
+    assert.ok(result.stderr.includes(file+":2:1:"));
+    assert.match(result.stderr,/unsupported statement/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
 
 test("package manager resolves local transitive dependencies and verifies integrity",async()=>{
   const dir=mkdtempSync(join(tmpdir(),"astra-pkg-tree-"));

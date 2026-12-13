@@ -185,7 +185,11 @@ export class BytecodeCompiler {
       default:throw this.unsupported("expression",node.type);
     }}finally{this.currentLocation=previous;}
   }
-  unsupported(kind,type){return new Error("ASTRA VM compile error: unsupported "+kind+" '"+type+"' in this VM version");}
+  unsupported(kind,type){
+    const location=this.currentLocation;
+    const prefix=Number.isInteger(location?.line)?"ASTRA "+location.line+":"+(Number.isInteger(location.column)?location.column:1)+": ":"";
+    return new Error(prefix+"ASTRA VM compile error: unsupported "+kind+" '"+type+"' in this VM version");
+  }
 }
 const OPCODES=new Set(["CONST","LOAD","DECLARE","DECLARE_CONST","STORE","PRINT","POP","DUP","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","SET_MEMBER","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","MAKE_FUNCTION","MAKE_CLASS","CALL","RETURN","TRY_BEGIN","TRY_END","THROW","IMPORT","HALT"]);
 const JUMP_ARGUMENTS={JUMP:[0],JUMP_IF_FALSE:[0],ITER_INIT:[2],ITER_NEXT:[2,3],TRY_BEGIN:[0]};

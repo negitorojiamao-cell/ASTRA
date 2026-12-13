@@ -35,9 +35,16 @@ The VM supports values, maps, constants, expressions, branches, loops, function 
 Async/await, finally, default parameters and std/async use the interpreter.
 `;
 function fileDiagnostic(error,file){
-  const match=String(error.message??error).match(/ASTRA (\d+):(\d+):\s*/);
-  if(match)error.message=file+":"+match[1]+":"+match[2]+": "+String(error.message).replace(/^ASTRA \d+:\d+:\s*/,"");
-  else if(!String(error.message??error).includes(file))error.message=file+": "+error.message;
+  const message=String(error.message??error);
+  const match=message.match(/ASTRA (\d+):(\d+):\s*/);
+  if(match){
+    error.message=file+":"+match[1]+":"+match[2]+": "+message.replace(/^ASTRA \d+:\d+:\s*/,"");
+  }else if(message.startsWith("ASTRA type check failed:")){
+    error.message=message.replace(/(^|\n)(\s*)line (\d+)(?:, column (\d+))?: /g,
+      (whole,prefix,indent,line,column)=>prefix+indent+file+":"+line+":"+(column??"1")+": ");
+  }else if(!message.includes(file)){
+    error.message=file+": "+message;
+  }
   return error;
 }
 async function load(file){
