@@ -25,38 +25,30 @@ npm run check:examples
 
 **日本語:** WindowsではPowerShellを開き、上記を順番に実行してください。Node.js 18以降が必要です。Pythonや追加のnpmパッケージは必要ありません。
 
-## Windows install without Git / GitなしでWindowsにインストール
+## Windows 11 ZIP quick start / Windows 11でZIPから起動
 
-Git is not required. Download the repository ZIP using PowerShell, extract it, and install the local Node.js package.
+**No Git, no global npm install, and no Python are needed.** Install Node.js 18 or later once. Download and extract the ZIP, then run ASTRA directly from its folder.
 
-Gitは不要です。PowerShellでGitHubのZIPをダウンロード・展開し、ローカルのNode.jsパッケージとしてインストールします。
+**Git・npmのグローバルインストール・Pythonは不要です。** Node.js 18以降だけ用意し、ZIPを展開したフォルダから直接起動します。
 
 ```powershell
 $zip = Join-Path $env:TEMP "ASTRA-main.zip"
-$extract = Join-Path $env:TEMP ("ASTRA-" + [guid]::NewGuid().ToString("N"))
-Invoke-WebRequest -Uri "https://github.com/negitorojiamao-cell/ASTRA/archive/refs/heads/main.zip" -OutFile $zip
-Expand-Archive -Path $zip -DestinationPath $extract
-npm install --global (Join-Path $extract "ASTRA-main")
-astra --version
+$dest = Join-Path $env:USERPROFILE "ASTRA-ZIP"
+Invoke-WebRequest "https://github.com/negitorojiamao-cell/ASTRA/archive/refs/heads/main.zip" -OutFile $zip
+Expand-Archive $zip -DestinationPath $dest -Force
+Set-Location (Join-Path $dest "ASTRA-main")
+.\astra.cmd run .\hello.astra
 ```
 
-This uses Windows PowerShell, Node.js and npm only; Git and Python are not needed. If PowerShell says `astra` is not recognized after installation, close and reopen the terminal and try again.
-
-この方法はWindows PowerShell・Node.js・npmだけを使用します。GitとPythonは不要です。インストール後に`astra`が認識されない場合は、PowerShellを再起動して再試行してください。
-
-### Install the `astra` command / `astra`コマンドをインストール
+Run the loop and modulo example:
 
 ```powershell
-npm install --global git+https://github.com/negitorojiamao-cell/ASTRA.git
-astra --version
-
-If Git is not installed on Windows, use the [Git-free ZIP installation](docs/INSTALLATION.md#windows-install-without-git--gitなしでwindowsにインストール) instead.
+.\astra.cmd run .\examples\loops.astra
 ```
 
-After installation, you can run `astra run your-file.astra` from any project folder. To update, run the same install command again.
+The astra.cmd launcher locates bin\astra.js relative to itself, so the extracted folder can be placed anywhere, including a path containing spaces. It uses the current folder for your .astra source files. No npm install command is run.
 
-インストール後は、任意のプロジェクトフォルダで `astra run your-file.astra` と実行できます。更新するときは、同じインストールコマンドをもう一度実行してください。
-
+astra.cmdは自身の場所からbin\astra.jsを探すため、展開先のパスに空白があっても動作します。.astraファイルは現在のフォルダを基準に指定します。npm installは実行しません。
 ## A taste of ASTRA / ASTRAのコード例
 
 ```astra
