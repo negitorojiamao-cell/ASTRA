@@ -1,11 +1,17 @@
 export class BytecodeCompiler {
-  constructor(){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;}
-  emit(op,...args){this.instructions.push({op,args});return this.instructions.length-1;}
+  constructor(){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.currentLocation=null;}
+  emit(op,...args){
+    const instruction={op,args};
+    if(this.currentLocation)instruction.source={line:this.currentLocation.line,column:this.currentLocation.column};
+    this.instructions.push(instruction);return this.instructions.length-1;
+  }
   patch(at,argIndex,value){this.instructions[at].args[argIndex]=value;}
   emitScopeUnwind(targetDepth){for(let d=this.scopeDepth;d>targetDepth;d--)this.emit("EXIT_SCOPE");}
-  compile(program){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;for(const node of program.body)this.statement(node);this.emit("HALT");return this.instructions;}
+  compile(program){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.currentLocation=null;for(const node of program.body)this.statement(node);this.emit("HALT");return this.instructions;}
   statement(node){
-    switch(node.type){
+    const previous=this.currentLocation;
+    this.currentLocation={line:node.line??previous?.line??null,column:node.column??previous?.column??null};
+    try{switch(node.type){
       case "Declare":this.expression(node.value);this.emit(node.constant?"DECLARE_CONST":"DECLARE",node.name);return;
       case "Function":{
         if(node.async)throw this.unsupported("function declaration","async function");
@@ -93,10 +99,12 @@ export class BytecodeCompiler {
         loop.continues.push(this.emit("JUMP",null));return;
       }
       default:throw this.unsupported("statement",node.type);
-    }
+    }}finally{this.currentLocation=previous;}
   }
   expression(node){
-    switch(node.type){
+    const previous=this.currentLocation;
+    this.currentLocation={line:node.line??previous?.line??null,column:node.column??previous?.column??null};
+    try{switch(node.type){
       case "Literal":this.emit("CONST",node.value);return;
       case "Variable":this.emit("LOAD",node.name);return;
       case "Unary":this.expression(node.value);this.emit("UNARY",node.op);return;
@@ -119,7 +127,7 @@ export class BytecodeCompiler {
       case "Member":this.expression(node.object);this.emit("GET_MEMBER",node.property);return;
       case "Call":this.expression(node.callee);for(const arg of node.args)this.expression(arg);this.emit("CALL",node.args.length);return;
       default:throw this.unsupported("expression",node.type);
-    }
+    }}finally{this.currentLocation=previous;}
   }
   unsupported(kind,type){return new Error("ASTRA VM compile error: unsupported "+kind+" '"+type+"' in this VM version");}
 }
@@ -133,6 +141,7 @@ export function validateBytecode(code){
     const instruction=code[index];
     if(!instruction||typeof instruction!=="object"||Array.isArray(instruction))throw new Error("ASTRA bytecode: invalid instruction at "+index);
     if(typeof instruction.op!=="string"||!OPCODES.has(instruction.op))throw new Error("ASTRA bytecode: unknown opcode at "+index);
+    if(instruction.source!==undefined&&(!instruction.source||!Number.isInteger(instruction.source.line)||instruction.source.line<1||!Number.isInteger(instruction.source.column)||instruction.source.column<1))throw new Error("ASTRA bytecode: invalid source location at "+index);
     if(!Array.isArray(instruction.args))throw new Error("ASTRA bytecode: args must be an array at "+index);
     const args=instruction.args;
     if(args.length!==ARGUMENT_COUNTS[instruction.op])throw new Error("ASTRA bytecode: incorrect operand count at "+index);
@@ -226,7 +235,7 @@ export class VirtualMachine {
     while(pc<code.length){
       if(++steps>this.maxSteps)throw new Error("ASTRA VM: instruction limit exceeded");
       const instruction=code[pc++],a=instruction.args;
-      switch(instruction.op){
+      try{switch(instruction.op){
         case "CONST":stack.push(a[0]);break;
         case "LOAD":stack.push(get(a[0]));break;
         case "DECLARE":define(a[0],pop());break;
@@ -268,6 +277,13 @@ export class VirtualMachine {
         }
         case "HALT":if(frames.length)throw new Error("ASTRA VM: HALT inside a function");return{stack,environment:rootScope,steps};
         default:throw new Error("ASTRA VM: unknown opcode "+instruction.op);
+      }}catch(error){
+        const source=instruction.source;
+        if(source&&!error.astDiagnostic){
+          error.message="ASTRA "+source.line+":"+source.column+": "+error.message;
+          error.astDiagnostic=true;
+        }
+        throw error;
       }
     }
     return{stack,environment:scopes[0],steps};
