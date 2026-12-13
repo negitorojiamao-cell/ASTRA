@@ -1022,3 +1022,71 @@ test("synchronous VM entry point rejects awaited bytecode with a clear API hint"
   const code=new BytecodeCompiler().compile(parse(source));
   assert.throws(()=>new VirtualMachine(()=>{}).run(code),/asynchronous bytecode requires runAsync/);
 });
+
+test("type checker proves explicit return coverage and detects unreachable statements",()=>{
+  const valid=parse([
+    "fn choose(flag: boolean): number",
+    "if flag then",
+    "return 1",
+    "else",
+    "return 2",
+    "end",
+    "end"
+  ].join("\n"));
+  assert.equal(new TypeChecker().check(valid).ok,true);
+  assert.throws(()=>new TypeChecker().check(parse([
+    "fn incomplete(flag: boolean): number",
+    "if flag then",
+    "return 1",
+    "end",
+    "end"
+  ].join("\n"))),/may complete without returning number/);
+  assert.throws(()=>new TypeChecker().check(parse([
+    "fn unreachable()",
+    "return 1",
+    'speak "never"',
+    "end"
+  ].join("\n"))),/Unreachable code/);
+});
+
+test("type checker infers nested generic arguments and checks methods and constructors",()=>{
+  const valid=parse([
+    "fn first<T>(items: array<T>): T",
+    "return items[0]",
+    "end",
+    "class Box",
+    "fn init(self, value: number)",
+    "self.value = value",
+    "end",
+    "fn add(self, amount: number = 1): number",
+    "return self.value + amount",
+    "end",
+    "end",
+    "value box := Box(4)",
+    "value result: number := box.add()",
+    "value item: number := first([1, 2, 3])"
+  ].join("\n"));
+  assert.equal(new TypeChecker().check(valid).ok,true);
+  assert.throws(()=>new TypeChecker().check(parse([
+    "fn same<T>(left: T, right: T): T",
+    "return left",
+    "end",
+    'speak same(1, "two")'
+  ].join("\n"))),/Generic type T has conflicting argument types/);
+  assert.throws(()=>new TypeChecker().check(parse([
+    "class Box",
+    "fn init(self, value: number)",
+    "self.value = value",
+    "end",
+    "fn read(self, scale: number)",
+    "return self.value * scale",
+    "end",
+    "end",
+    "value box := Box()",
+    "speak box.read()"
+  ].join("\n"))),/expects 1 arguments/);
+});
+
+test("type checker rejects incompatible comparison operand types",()=>{
+  assert.throws(()=>new TypeChecker().check(parse('speak 1 < "one"')),/Cannot compare different types/);
+});
