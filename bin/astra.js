@@ -31,8 +31,8 @@ Usage:
   astra --version              Show version
   astra --help                 Show this help
 
-The VM supports values, maps, constants, expressions, branches, loops, function calls, recursion, closures, classes, file modules and try/catch.
-Async/await, finally, default parameters and standard-library imports use the interpreter.
+The VM supports values, maps, constants, expressions, branches, loops, function calls, recursion, closures, classes, file modules, try/catch and synchronous standard modules.
+Async/await, finally, default parameters and std/async use the interpreter.
 `;
 function fileDiagnostic(error,file){
   const match=String(error.message??error).match(/ASTRA (\d+):(\d+):\s*/);
