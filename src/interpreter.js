@@ -21,7 +21,7 @@ const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));ret
 
 export class Interpreter {
   constructor(output=console.log,options={}){
-    this.output=output;this.env=options.env??new Environment();this.steps=0;this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;
+    this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;
     this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"],["list","array"],["task","task"],["promise","task"]]);
   }
@@ -36,7 +36,7 @@ export class Interpreter {
     }
   }
   async tick(node){
-    if(++this.steps>500000)throw new Error("ASTRA: execution-step limit exceeded");
+    this.budget.steps++;this.steps=this.budget.steps;if(this.budget.steps>this.budget.maxSteps)throw new Error("ASTRA: execution-step limit exceeded");
     if(Number.isInteger(node?.line)&&Number.isInteger(node?.column))this.lastLocation={line:node.line,column:node.column};
     const event={step:this.steps,node:node.type,line:node.line??null,column:node.column??null};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);
   }
@@ -129,7 +129,7 @@ export class Interpreter {
     throw new Error("Value is not callable");
   }
   async invokeAsync(fn,args,receiver=null){
-    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace});
+    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,budget:this.budget});
     isolated.types=new Map(this.types);
     isolated.genericBindings=new Map(this.genericBindings);
     return await isolated.callUser(fn,args,receiver);
@@ -162,6 +162,7 @@ export class Interpreter {
     const previousBindings=this.genericBindings,newBindings=new Map(previousBindings);
     for(let i=offset;i<params.length;i++)if(i-offset<args.length&&params[i].annotation)this.inferGeneric(params[i].annotation,args[i-offset],newBindings);
     const old=this.env,oldLoopDepth=this.loopDepth,oldFunctionDepth=this.functionDepth;
+    if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA: call-depth limit exceeded");}
     this.genericBindings=newBindings;this.env=local;this.loopDepth=0;this.functionDepth++;let result=null;
     try{
       for(let i=offset;i<params.length;i++){
@@ -175,7 +176,7 @@ export class Interpreter {
       else if(e instanceof BreakSignal||e instanceof ContinueSignal)throw new Error("Loop control cannot cross a function boundary");
       else throw e;
     }finally{
-      this.env=old;this.loopDepth=oldLoopDepth;this.functionDepth=oldFunctionDepth;this.genericBindings=previousBindings;
+      this.env=old;this.loopDepth=oldLoopDepth;this.functionDepth=oldFunctionDepth;this.genericBindings=previousBindings;this.budget.callDepth--;
     }
     this.genericBindings=newBindings;
     try{if(d.returnType)this.checkType(result,d.returnType);}finally{this.genericBindings=previousBindings;}
@@ -215,7 +216,7 @@ export class Interpreter {
       this.moduleCache.set(path,mod);this.loadingModules.add(path);
       try{
         const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();
-        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path});
+        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path,budget:this.budget});
         for(const statement of program.body){await child.execute(statement);if(statement.exported){if(["Declare","Function","Class"].includes(statement.type))mod.exports[statement.name]=child.env.get(statement.name);if(["Class","TypeAlias"].includes(statement.type))mod.types[statement.name]=child.types.get(statement.name);}}
       }catch(error){this.moduleCache.delete(path);throw error;}
       finally{this.loadingModules.delete(path);}
