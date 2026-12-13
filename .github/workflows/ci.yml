@@ -60,6 +60,7 @@ jobs:
           npm pack --dry-run
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node ./bin/astra.js run examples/async.astra
+          node ./bin/astra.js run examples/practical.astra
       - name: Compile and run VM bytecode on Windows
         shell: pwsh
         run: |
