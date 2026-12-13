@@ -46,7 +46,7 @@ speak math.PI
 - `range(end)`：0からend未満までの整数を返します。
 - `range(start, end)`：startからend未満までの整数を返します。
 
-境界値は整数である必要があります。生成できる範囲の長さは最大50,000です。
+境界値と省略可能なステップは安全な整数である必要があります。第3引数には負数を指定でき、降順の数列を生成します。ステップ0は指定できません。生成できる範囲の長さは最大50,000です。
 
 ```astra
 import "std/sequence" as sequence
@@ -54,6 +54,11 @@ for i in sequence.range(1, 4) do
   speak i
 end
 ```
+
+## std/json — JSON入出力
+
+- `parse(text)`：JSON文字列を解析します。JSONオブジェクトはASTRAのマップ、配列は配列になります。
+- `stringify(value, space?)`：ASTRAのマップと配列をJSON文字列に変換します。マップのキーは文字列のみ対応し、循環参照やJSONに変換できない値は拒否します。`space` は0～10の整数、または10文字以内の文字列です。
 
 ## std/async — 非同期処理
 
