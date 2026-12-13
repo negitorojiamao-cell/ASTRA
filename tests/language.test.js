@@ -552,9 +552,11 @@ test("VM try/catch handles thrown values and runtime errors",async()=>{
   assert.deepEqual(output,expected);
   assert.deepEqual(output,["caught: failure value","runtime: Division by zero"]);
 });
-test("VM rejects finally until all control-transfer paths are supported",()=>{
+test("VM executes finally on normal completion",()=>{
   const source='try\nspeak "work"\nfinally\nspeak "cleanup"\nend';
-  assert.throws(()=>new BytecodeCompiler().compile(parse(source)),/try\/finally/);
+  const output=[];
+  new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(source)));
+  assert.deepEqual(output,["work","cleanup"]);
 });
 test("bytecode validator rejects invalid exception handler targets",()=>{
   assert.throws(()=>validateBytecode([
