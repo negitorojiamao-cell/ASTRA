@@ -1270,3 +1270,18 @@ test("type checker treats list and promise as collection and task aliases",()=>{
   const source='async fn fetchValue(): string\nreturn "ok"\nend\nvalue values: list<number> := [1, 2]\nvalue pending: promise<string> := fetchValue()';
   assert.equal(new TypeChecker().check(parse(source)).ok,true);
 });
+
+
+test("VM runAsync awaits top-level async work in imported modules",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-vm-async-import-"));
+  try{
+    writeFileSync(join(dir,"async-module.astra"),'import "std/async" as async\nawait async.sleep(1)\nexport value answer := 42\n');
+    const source='import "./async-module.astra" as mod\nspeak mod.answer';
+    const ast=parse(source),expected=[],actual=[];
+    await new Interpreter(v=>expected.push(v),{baseDir:dir,projectDir:dir}).run(ast);
+    await new VirtualMachine(v=>actual.push(v),{baseDir:dir,projectDir:dir}).runAsync(new BytecodeCompiler().compile(ast));
+    assert.deepEqual(actual,expected);
+    assert.deepEqual(actual,[42]);
+    assert.throws(()=>new VirtualMachine(()=>{},{baseDir:dir,projectDir:dir}).run(new BytecodeCompiler().compile(ast)),/asynchronous bytecode requires runAsync/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
