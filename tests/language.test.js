@@ -111,7 +111,7 @@ test("bytecode VM supports indexed array assignment",()=>{
 });
 test("package manager initializes manifests and lockfiles",async()=>{
   const dir=mkdtempSync(join(tmpdir(),"astra-pkg-"));
-  try{const pm=new PackageManager(dir);const manifest=await pm.init("test-app");assert.equal(manifest.name,"test-app");const lock=await pm.install();assert.equal(lock.lockVersion,1);assert.ok(readFileSync(join(dir,"astra.json"),"utf8").includes("test-app"));}finally{rmSync(dir,{recursive:true,force:true});}
+  try{const pm=new PackageManager(dir);const manifest=await pm.init("test-app");assert.equal(manifest.name,"test-app");const lock=await pm.install();assert.equal(lock.lockVersion,2);assert.ok(readFileSync(join(dir,"astra.json"),"utf8").includes("test-app"));}finally{rmSync(dir,{recursive:true,force:true});}
 });
 test("package manager installs local packages and removes them",async()=>{
   const dir=mkdtempSync(join(tmpdir(),"astra-pkg-"));
