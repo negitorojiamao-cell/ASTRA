@@ -23,7 +23,7 @@ npm test
 npm run check:examples
 ```
 
-**日本語:** WindowsではPowerShellを開き、上記を順番に実行してください。Node.js 18以降が必要です。Pythonや追加のnpmパッケージは必要ありません。
+**日本語:** WindowsではPowerShellを開き、上記を順番に実行してください。Node.js 18以降が必要です。Pythonや追加のnpmパッケージは必要ありません。ZIPを展開しただけで起動する場合は、展開先で ` .\\astra.ps1 run examples\\hello.astra` を実行します。PowerShell 5.1に対応しています。
 
 ## Windows install without Git / GitなしでWindowsにインストール
 
@@ -100,6 +100,7 @@ Run commands from the repository or project directory.
 
 | Command | English | 日本語 |
 |---|---|---|
+| `format file.astra` | Format source code in place | ソースコードを整形 |
 | `run file.astra` | Run with the interpreter | インタプリタで実行 |
 | `check file.astra` | Parse and perform best-effort static checks | 構文解析と簡易静的チェック |
 | `compile file.astra` | Compile the VM-supported subset to JSON bytecode | VM対応構文をJSONバイトコードに変換 |
