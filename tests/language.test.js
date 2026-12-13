@@ -1064,7 +1064,7 @@ test("package manager enforces exact semantic versions, dependency graph and loc
     await assert.rejects(pm.add("a",a),/Circular local package dependency/);
     writeFileSync(join(project,"astra.json"),JSON.stringify({name:"demo",version:"invalid",entry:"main.astra",dependencies:{}}));
     await assert.rejects(pm.readManifest(),/exact semantic version/);
-    await pm.init("demo");
+    writeFileSync(join(project,"astra.json"),JSON.stringify({name:"demo",version:"1.0.0",entry:"main.astra",dependencies:{}}));
     writeFileSync(join(project,"astra.lock.json"),JSON.stringify({lockVersion:2,project:{name:"other",version:"1.0.0"},packages:{}}));
     await assert.rejects(pm.install(),/Project metadata does not match/);
   }finally{rmSync(dir,{recursive:true,force:true});}
