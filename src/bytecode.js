@@ -1,3 +1,10 @@
+import { readFileSync, realpathSync } from "node:fs";
+import { dirname, resolve, relative, isAbsolute, sep } from "node:path";
+import { Lexer } from "./lexer.js";
+import { Parser } from "./parser.js";
+
+const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));return rel===""||(!rel.startsWith(".."+sep)&&rel!==".."&&!isAbsolute(rel));};
+
 export class BytecodeCompiler {
   constructor(){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.activeTryDepth=0;this.currentLocation=null;}
   emit(op,...args){
@@ -51,6 +58,8 @@ export class BytecodeCompiler {
         this.expression(node.value);for(let i=0;i<this.activeTryDepth;i++)this.emit("TRY_END");this.emit("RETURN");return;
       case "Throw":
         this.expression(node.value);this.emit("THROW");return;
+      case "Import":
+        this.emit("IMPORT",node.source,node.name);return;
       case "Try":{
         if(node.finalizer.length)throw this.unsupported("try/finally","finally");
         if(!node.handler)throw this.unsupported("try statement","finally-only try");
@@ -178,9 +187,9 @@ export class BytecodeCompiler {
   }
   unsupported(kind,type){return new Error("ASTRA VM compile error: unsupported "+kind+" '"+type+"' in this VM version");}
 }
-const OPCODES=new Set(["CONST","LOAD","DECLARE","DECLARE_CONST","STORE","PRINT","POP","DUP","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","SET_MEMBER","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","MAKE_FUNCTION","MAKE_CLASS","CALL","RETURN","TRY_BEGIN","TRY_END","THROW","HALT"]);
+const OPCODES=new Set(["CONST","LOAD","DECLARE","DECLARE_CONST","STORE","PRINT","POP","DUP","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","SET_MEMBER","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","MAKE_FUNCTION","MAKE_CLASS","CALL","RETURN","TRY_BEGIN","TRY_END","THROW","IMPORT","HALT"]);
 const JUMP_ARGUMENTS={JUMP:[0],JUMP_IF_FALSE:[0],ITER_INIT:[2],ITER_NEXT:[2,3],TRY_BEGIN:[0]};
-const ARGUMENT_COUNTS={CONST:1,LOAD:1,DECLARE:1,DECLARE_CONST:1,STORE:1,PRINT:0,POP:0,DUP:0,TO_BOOL:0,ENTER_SCOPE:0,EXIT_SCOPE:0,UNARY:1,BINARY:1,BUILD_ARRAY:1,BUILD_MAP:1,SET_INDEX:0,SET_MEMBER:1,GET_INDEX:0,GET_MEMBER:1,JUMP:1,JUMP_IF_FALSE:1,ITER_INIT:3,ITER_NEXT:4,ITER_END:1,ITER_DROP:1,MAKE_FUNCTION:4,MAKE_CLASS:3,CALL:1,RETURN:0,TRY_BEGIN:1,TRY_END:0,THROW:0,HALT:0};
+const ARGUMENT_COUNTS={CONST:1,LOAD:1,DECLARE:1,DECLARE_CONST:1,STORE:1,PRINT:0,POP:0,DUP:0,TO_BOOL:0,ENTER_SCOPE:0,EXIT_SCOPE:0,UNARY:1,BINARY:1,BUILD_ARRAY:1,BUILD_MAP:1,SET_INDEX:0,SET_MEMBER:1,GET_INDEX:0,GET_MEMBER:1,JUMP:1,JUMP_IF_FALSE:1,ITER_INIT:3,ITER_NEXT:4,ITER_END:1,ITER_DROP:1,MAKE_FUNCTION:4,MAKE_CLASS:3,CALL:1,RETURN:0,TRY_BEGIN:1,TRY_END:0,THROW:0,IMPORT:2,HALT:0};
 export function validateBytecode(code){
   if(!Array.isArray(code)||code.length===0)throw new Error("ASTRA bytecode: instructions must be a non-empty array");
   let haltCount=0;
@@ -201,6 +210,7 @@ export function validateBytecode(code){
     }
     if(["LOAD","DECLARE","DECLARE_CONST","STORE","GET_MEMBER"].includes(instruction.op)&&typeof args[0]!=="string")throw new Error("ASTRA bytecode: expected a string operand at "+index);
     if(instruction.op==="SET_MEMBER"&&(typeof args[0]!=="string"))throw new Error("ASTRA bytecode: invalid member assignment at "+index);
+    if(instruction.op==="IMPORT"&&(typeof args[0]!=="string"||typeof args[1]!=="string"))throw new Error("ASTRA bytecode: invalid import operands at "+index);
     if(instruction.op==="CALL"&&(!Number.isInteger(args[0])||args[0]<0||args[0]>10000))throw new Error("ASTRA bytecode: invalid call argument count at "+index);
     if(instruction.op==="MAKE_CLASS"){
       const [name,parent,methods]=args;
@@ -288,7 +298,13 @@ export function validateBytecode(code){
 }
 class BytecodeThrown extends Error{constructor(value){super(String(value));this.value=value;}}
 export class VirtualMachine {
-  constructor(output=console.log,options={}){this.output=output;this.maxSteps=options.maxSteps??500000;}
+  constructor(output=console.log,options={}){
+    this.output=output;this.maxSteps=options.maxSteps??500000;
+    this.baseDir=resolve(options.baseDir??process.cwd());
+    this.projectDir=resolve(options.projectDir??this.baseDir);
+    this.dependencies=options.dependencies??{};
+    this.moduleCache=options.moduleCache??new Map();
+  }
   run(code){
     validateBytecode(code);
     const stack=[],rootScope=new Map(),constantBindings=new WeakMap();
@@ -323,7 +339,10 @@ export class VirtualMachine {
         case "GET_INDEX":{const i=pop(),obj=pop();if(obj instanceof Map){if(!obj.has(i))throw new Error("ASTRA VM: missing map key");stack.push(obj.get(i));}else{if(!Array.isArray(obj)&&typeof obj!=="string")throw new Error("ASTRA VM: value is not indexable");if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("ASTRA VM: index out of range");stack.push(obj[i]);}break;}
         case "GET_MEMBER":{
           const obj=pop();
-          if((Array.isArray(obj)||typeof obj==="string")&&a[0]==="length")stack.push(obj.length);
+          if(obj?.kind==="bytecode-module"){
+            if(!obj.exports.has(a[0]))throw new Error("ASTRA VM: module has no export '"+a[0]+"'");
+            stack.push(obj.exports.get(a[0]));
+          }else if((Array.isArray(obj)||typeof obj==="string")&&a[0]==="length")stack.push(obj.length);
           else if(obj instanceof Map&&["size","length"].includes(a[0]))stack.push(obj.size);
           else if(obj?.kind==="bytecode-instance"){
             if(obj.fields.has(a[0]))stack.push(obj.fields.get(a[0]));
@@ -369,6 +388,7 @@ export class VirtualMachine {
           frames.push({returnPc:pc,stackBase,scopes,iterators,constructInstance,handlerDepth:handlers.length});
           scopes=[...fn.closureScopes,scope];iterators=new Map();pc=fn.entry;break;
         }
+        case "IMPORT":define(a[1],this.importModule(a[0]));break;
         case "TRY_BEGIN":handlers.push({catchPc:a[0],stackDepth:stack.length,scopes:scopes.slice(),iterators:new Map(iterators),frameDepth:frames.length});break;
         case "TRY_END":{const active=handlers[handlers.length-1];if(!active||active.frameDepth!==frames.length)throw new Error("ASTRA VM: exception handler stack mismatch");handlers.pop();break;}
         case "THROW":throw new BytecodeThrown(pop());
@@ -405,6 +425,39 @@ export class VirtualMachine {
     return{stack,environment:scopes[0],steps};
   }
   findMethod(klass,name){for(let current=klass;current;current=current.parent){const method=current.methods.get(name);if(method)return method;}return null;}
+  importModule(source){
+    const dependency=this.dependencies[source];
+    let path,packageRoot=null;
+    if(dependency){
+      packageRoot=resolve(this.projectDir,dependency.path);
+      if(!isWithin(resolve(this.projectDir,"packages"),packageRoot))throw new Error("ASTRA VM: package import escapes packages directory: "+source);
+      path=resolve(packageRoot,dependency.entry);
+      if(!isWithin(packageRoot,path))throw new Error("ASTRA VM: package entry escapes package directory: "+source);
+    }else{
+      if(isAbsolute(source)||/^[A-Za-z]:/.test(source))throw new Error("ASTRA VM: absolute module paths are not allowed");
+      path=resolve(this.baseDir,source);
+      if(!isWithin(this.projectDir,path))throw new Error("ASTRA VM: module import escapes project directory: "+source);
+    }
+    const realPath=realpathSync(path),realRoot=realpathSync(packageRoot??this.projectDir);
+    if(!isWithin(realRoot,realPath))throw new Error("ASTRA VM: module resolves outside its permitted directory: "+source);
+    let module=this.moduleCache.get(realPath);
+    if(module)return module;
+    module={kind:"bytecode-module",exports:new Map()};
+    this.moduleCache.set(realPath,module);
+    try{
+      const program=new Parser(new Lexer(readFileSync(realPath,"utf8")).scan()).parse();
+      const code=new BytecodeCompiler().compile(program);
+      const child=new VirtualMachine(this.output,{
+        maxSteps:this.maxSteps,baseDir:dirname(realPath),projectDir:this.projectDir,
+        dependencies:this.dependencies,moduleCache:this.moduleCache
+      });
+      const result=child.run(code);
+      for(const node of program.body){
+        if(node.exported&&["Declare","Function","Class"].includes(node.type))module.exports.set(node.name,result.environment.get(node.name));
+      }
+      return module;
+    }catch(error){this.moduleCache.delete(realPath);throw error;}
+  }
   binary(op,a,b){
     if(op==="and")return Boolean(a)&&Boolean(b);if(op==="or")return Boolean(a)||Boolean(b);
     if(op==="==")return a===b;if(op==="!=")return a!==b;
