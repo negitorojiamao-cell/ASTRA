@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile, writeFile, mkdir, cp, rm, access, readdir, lstat } from "node:fs/promises";
+import { readFile, writeFile, mkdir, cp, rm, access, readdir, lstat, realpath, mkdtemp, rename } from "node:fs/promises";
 import { resolve, join, relative, isAbsolute, sep } from "node:path";
 
 const VALID=/^[a-z][a-z0-9_-]{0,39}$/;
@@ -26,6 +26,16 @@ async function directoryIntegrity(root){
   await visit(root);return "sha256-"+hash.digest("hex");
 }
 const within=(root,path)=>{const rel=relative(resolve(root),resolve(path));return rel===""||(!rel.startsWith(".."+sep)&&rel!==".."&&!isAbsolute(rel));};
+async function atomicWrite(path,content){
+  const temp=path+".astra-tmp-"+process.pid+"-"+Date.now();
+  try{await writeFile(temp,content);await rename(temp,path);}
+  catch(error){await rm(temp,{force:true}).catch(()=>{});throw error;}
+}
+async function realContained(root,path,label){
+  const [realRoot,realPath]=await Promise.all([realpath(root),realpath(path)]);
+  if(!within(realRoot,realPath))throw new Error(label+" resolves outside its allowed directory");
+  return realPath;
+}
 async function rejectSymlinks(root){
   const info=await lstat(root);if(info.isSymbolicLink())throw new Error("Package folders cannot be symlinks");
   if(!info.isDirectory())throw new Error("Package source must be a directory");
@@ -43,6 +53,33 @@ function safeRelative(value,label){
 }
 export class PackageManager {
   constructor(projectDir=process.cwd()){this.projectDir=resolve(projectDir);this.packagesDir=join(this.projectDir,"packages");this.manifestPath=join(this.projectDir,"astra.json");this.lockPath=join(this.projectDir,"astra.lock.json");}
+  async assertProjectLayout(createPackages=false){
+    const projectReal=await realpath(this.projectDir);
+    if(createPackages)await mkdir(this.packagesDir,{recursive:true});
+    let info;try{info=await lstat(this.packagesDir);}catch(error){if(error.code==="ENOENT"&&!createPackages)return null;throw error;}
+    if(info.isSymbolicLink()||!info.isDirectory())throw new Error("The project packages directory must be a real directory, not a symlink");
+    const packagesReal=await realpath(this.packagesDir);
+    if(!within(projectReal,packagesReal)||packagesReal===projectReal)throw new Error("The packages directory resolves outside the project boundary");
+    return packagesReal;
+  }
+  async transaction(operation){
+    const tempRoot=await mkdtemp(join(this.projectDir,".astra-transaction-"));
+    const backupPackages=join(tempRoot,"packages");
+    const manifestExists=await exists(this.manifestPath),lockExists=await exists(this.lockPath);
+    const manifest=manifestExists?await readFile(this.manifestPath):null;
+    const lock=lockExists?await readFile(this.lockPath):null;
+    try{
+      if(await exists(this.packagesDir))await cp(this.packagesDir,backupPackages,{recursive:true});
+      try{return await operation();}
+      catch(error){
+        await rm(this.packagesDir,{recursive:true,force:true});
+        if(await exists(backupPackages))await rename(backupPackages,this.packagesDir);
+        if(manifestExists)await atomicWrite(this.manifestPath,manifest);else await rm(this.manifestPath,{force:true});
+        if(lockExists)await atomicWrite(this.lockPath,lock);else await rm(this.lockPath,{force:true});
+        throw error;
+      }
+    }finally{await rm(tempRoot,{recursive:true,force:true});}
+  }
   async hasManifest(){return exists(this.manifestPath);}
   async readManifest(){
     if(!await exists(this.manifestPath))return{name:"astra-app",version:"1.0.0",entry:"main.astra",dependencies:{}};
@@ -114,9 +151,13 @@ export class PackageManager {
     if(await this.hasManifest())await this.install();
     const manifest=await this.readManifest(),source=resolve(this.projectDir,sourceDir),target=join(this.packagesDir,name);
     if(source===this.projectDir||within(source,target))throw new Error("Package source cannot be the project root or contain the install destination");
-    await this.installTree(name,source,manifest,new Set());
-    await writeFile(this.manifestPath,JSON.stringify(manifest,null,2)+"\n","utf8");await this.writeLock(manifest);
-    return manifest.dependencies[name];
+    await this.assertProjectLayout(true);
+    return this.transaction(async()=>{
+      await this.installTree(name,source,manifest,new Set());
+      await atomicWrite(this.manifestPath,JSON.stringify(manifest,null,2)+"\n");
+      await this.writeLock(manifest);
+      return manifest.dependencies[name];
+    });
   }
   async remove(name){
     if(!VALID.test(name))throw new Error("Invalid package name");
@@ -135,8 +176,12 @@ export class PackageManager {
       if(Object.hasOwn(dependencies,name))dependents.push(installedName);
     }
     if(dependents.length)throw new Error("Cannot remove package "+name+"; required by "+dependents.join(", "));
-    await rm(join(this.packagesDir,name),{recursive:true,force:true});delete manifest.dependencies[name];
-    await writeFile(this.manifestPath,JSON.stringify(manifest,null,2)+"\n","utf8");await this.writeLock(manifest);return manifest;
+    await this.assertProjectLayout();
+    return this.transaction(async()=>{
+      await rm(join(this.packagesDir,name),{recursive:true,force:true});delete manifest.dependencies[name];
+      await atomicWrite(this.manifestPath,JSON.stringify(manifest,null,2)+"\n");
+      await this.writeLock(manifest);return manifest;
+    });
   }
   async writeLock(manifest){
     if(!VALID.test(manifest.name))throw new Error("Invalid project package name");
@@ -147,7 +192,7 @@ export class PackageManager {
       assertVersion(info.version,"Dependency "+name+" version");
       safeRelative(info.path,"Dependency path");safeRelative(info.entry,"Dependency entry");
       const packageRoot=resolve(this.projectDir,info.path),entry=resolve(packageRoot,info.entry);
-      if(!within(this.packagesDir,packageRoot)||!within(packageRoot,entry))throw new Error("Dependency path escapes packages directory: "+name);
+      if(!within(this.packagesDir,packageRoot)||!within(packageRoot,entry))throw new Error("Dependency path escapes packages directory: "+name);\n      await realContained(this.packagesDir,packageRoot,"Dependency "+name);
       if(!await exists(entry)||(await lstat(entry)).isDirectory())throw new Error("Installed package entry is missing: "+name);
       await rejectSymlinks(packageRoot);
       lock.packages[name]={version:info.version,path:info.path,entry:info.entry,integrity:await directoryIntegrity(packageRoot)};
@@ -172,7 +217,7 @@ export class PackageManager {
           if(locked.version!==info.version||locked.path!==info.path||locked.entry!==info.entry)throw new Error("Package metadata does not match lockfile: "+name);
           if(typeof locked.integrity!=="string"||!/^sha256-[a-f0-9]{64}$/.test(locked.integrity))throw new Error("Invalid package integrity in lockfile: "+name);
           const packageRoot=resolve(this.projectDir,info.path);
-          if(!within(this.packagesDir,packageRoot))throw new Error("Dependency path escapes packages directory: "+name);
+          if(!within(this.packagesDir,packageRoot))throw new Error("Dependency path escapes packages directory: "+name);\n          await realContained(this.packagesDir,packageRoot,"Dependency "+name);
           if(!await exists(packageRoot))throw new Error("Missing local package "+name);
           await rejectSymlinks(packageRoot);
           const packageManifestPath=join(packageRoot,"astra-package.json");
