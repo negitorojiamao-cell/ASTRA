@@ -1,0 +1,184 @@
+# ASTRA
+
+![ASTRA アプリケーションアイコン](assets/astra-icon.png)
+
+**ASTRAはNode.jsで実装された、独自構文を持つインタプリタ型プログラミング言語です。**
+
+[English README](README.md) · [言語仕様（日本語）](docs/LANGUAGE_SPEC_JA.md) · [Language specification](docs/LANGUAGE_SPEC.md)
+
+| 項目 | 内容 |
+|---|---|
+| プロジェクトバージョン | 1.0.0 開発マイルストーン（安定版リリースではありません） |
+| ソース拡張子 | `.astra` |
+| 実行環境 | Node.js 18以降 |
+| Windows GUI | Windows 10/11、.NET Framework 4.8、Node.js |
+| 実行時パッケージ | 通常実行にサードパーティnpmパッケージは不要 |
+
+> **開発状況：2026年12月13日をもって開発一時停止。**  
+> このリポジトリは開発スナップショットです。ASTRAは実際のサンプルプログラムを実行できますが、本番運用向けに堅牢化された言語処理系ではありません。開発停止は、予定していた全機能の完成を意味しません。
+
+## Windows ZIP版
+
+[Windows Launcherワークフロー](https://github.com/negitorojiamao-cell/ASTRA/actions/workflows/windows-launcher.yml)から、最新の成功した `ASTRA-Windows-x64` artifactを取得してください。
+
+ワークフローは配布フォルダーの中身を直接アップロードします。GitHubがZIPを1つ作成するため、**ダウンロード後の展開は1回だけ**です。ZIPの中に別のZIPはありません。
+
+### ZIPの内容
+
+| ファイル／フォルダー | 用途 |
+|---|---|
+| `ASTRA Launcher.exe` | Windows GUIエディター |
+| `ASTRA.ico` | Windowsアプリケーションアイコン |
+| `assets/astra-icon.png` | プロジェクト／アプリのアイコン画像 |
+| `ASTRA PowerShell.cmd` | ダブルクリックで標準サンプルを実行、またはCLI引数を指定 |
+| `ASTRA.cmd` | コマンドライン用ラッパー |
+| `astra.ps1` | PowerShell CLIエントリーポイント |
+| `bin/`、`src/` | ASTRAの実行環境と言語実装 |
+| `examples/` | `.astra` のサンプルプログラム |
+| `docs/` | 言語仕様・CLI・VMのドキュメント |
+| `README.md`、`README.ja.md` | 英語・日本語の説明書 |
+
+### 必要環境
+
+- Windows 10 または Windows 11。
+- Node.js 18以降をインストールし、`PATH` から `node.exe` を実行できること。
+- GUIランチャーはインストール済みのNode.jsを利用します。**EXE単体にNode.js実行環境は内蔵されていません。**
+- ZIP版の利用にGit、Python、グローバルnpmインストールは必要ありません。
+
+ランチャーEXEには現在、信頼された認証局によるデジタル署名は付いていません。Windows SmartScreenや発行元不明の警告が表示される場合があります。信頼済みの発行元として署名済みとは扱いません。
+
+### GUIの起動方法
+
+1. ワークフローの最新成功実行から `ASTRA-Windows-x64` をダウンロード。
+2. ZIPを1回だけ展開。
+3. `ASTRA Launcher.exe` をダブルクリック。
+4. **Open**で既存の `.astra` を開くか、**New**で新規作成。
+5. **Run**で実行、**Check**でチェッカーを実行。
+
+### PowerShell版の起動方法
+
+`ASTRA PowerShell.cmd` をダブルクリックすると、`examples/hello.astra` を実行します。
+
+展開したフォルダーでPowerShellを開き、別のサンプルを実行する場合：
+
+```powershell
+.\ASTRA PowerShell.cmd run .\examples\sales-report.astra
+.\ASTRA PowerShell.cmd check .\examples\hello.astra
+```
+
+CMDラッパーは、子プロセスとして起動するPowerShellに限って実行ポリシーのバイパスを指定します。ユーザーの永続的な実行ポリシー設定は変更しません。署名されていない `astra.ps1` を直接実行すると、ローカルのPowerShellポリシーで拒否される場合があります。その場合はCMDラッパーまたはGUIを使用してください。
+
+## IDEの機能
+
+- `.astra` ファイルの新規作成・開く・保存・名前を付けて保存。
+- コメント・文字列・数値・キーワード・組み込み命令・型名の構文色分け。
+- 行番号ガター。
+- Enterで現在の字下げを引き継ぎ、一般的なブロック開始文の後に追加インデント。
+- Run／Checkボタンとキーボードショートカット。
+- 標準出力・エラー・プロセス終了コードを表示する出力パネル。
+- 現在の行・列の表示。
+
+### キーボードショートカット
+
+| キー | 動作 |
+|---|---|
+| `Ctrl + N` | 新規作成 |
+| `Ctrl + O` | ファイルを開く |
+| `Ctrl + S` | 保存 |
+| `F5` | 現在のファイルを実行 |
+| `Ctrl + F5` | 現在のファイルを検査 |
+| `Enter` | インデントを継続／追加 |
+
+## 最初のプログラム
+
+`hello.astra` として保存します。
+
+```astra
+speak "Hello, World!"
+value language := "ASTRA"
+speak language
+```
+
+IDEの **Run** ボタン、または次のコマンドで実行します。
+
+```powershell
+.\ASTRA PowerShell.cmd run .\hello.astra
+```
+
+期待される出力：
+
+```text
+Hello, World!
+ASTRA
+```
+
+## 同梱サンプル
+
+- `examples/hello.astra` — 出力、変数、条件分岐、ループ。
+- `examples/sales-report.astra` — 関数、算術演算、マップ、条件付きレポート。ASTRA IDE上で実行成功を確認した売上計算サンプルです。
+- `examples/async.astra` — 非同期関数、タスク、`await`。
+- `examples/vm.astra` — 公開されているVM対応範囲を対象にしたプログラム。
+
+## 現在の言語機能
+
+インタプリタに実装されている主な機能：
+
+- 数値・文字列・真偽値・null・配列・マップ。
+- 変数・定数・型注釈・型エイリアス。
+- 算術・比較・短絡評価を行う論理演算子。
+- `if / else`、`while`、`for ... in`、`break`、`continue`。
+- 関数・再帰・レキシカルクロージャ・デフォルト引数・ジェネリック関数。
+- クラス・コンストラクタ・メソッド・単一継承・`super`。
+- `throw`、`try`、`catch`、`finally`。
+- 非同期関数・タスク値・`await`。
+- ファイルモジュール・ローカルパッケージ・標準モジュール。
+- 補助的な静的チェッカー・ソースフォーマッター・ASTステップデバッガー。
+
+スタック型バイトコードVMは、独立したコンパイラ・バリデーター・ランタイムを持ちます。対応範囲は言語仕様に記載されたサブセットです。正確な構文とVM対応状況は[言語仕様（日本語）](docs/LANGUAGE_SPEC_JA.md)を参照してください。
+
+## CLIコマンド
+
+展開したASTRAフォルダーから実行します。
+
+```powershell
+node .\bin\astra.js --version
+node .\bin\astra.js run .\examples\hello.astra
+node .\bin\astra.js check .\examples\hello.astra
+node .\bin\astra.js compile .\examples\vm.astra
+node .\bin\astra.js vm .\examples\vm.astra
+node .\bin\astra.js vm-file .\program.ab.json
+node .\bin\astra.js debug .\examples\hello.astra
+node .\bin\astra.js format .\examples\hello.astra --check
+npm test
+npm run check:examples
+npm run check:docs
+```
+
+Windows ZIP版のラッパーを使う場合、先頭の `node .\bin\astra.js` を ` .\ASTRA PowerShell.cmd` に置き換えてください。
+
+## 現在の制限事項
+
+- 静的チェッカーは補助的な検査機能であり、形式的に完全・健全な型システムではありません。
+- インタプリタとVMの意味論が完全に一致する保証はありません。VMは対応範囲外の構文を意図的に拒否します。
+- 例外処理とイテレーターには回帰テストがありますが、あらゆる制御フローパスを証明したものではありません。
+- VMはすべての動的操作に対する完全な実行時型検査を備えていません。
+- 非同期処理はJavaScript Promiseを利用します。ワーカースレッドによる並列実行・キャンセル・構造化並行性は提供しません。
+- パッケージ管理はローカルフォルダー方式です。公開レジストリ・リモート解決・セマンティックバージョン範囲の解決はありません。
+- ネイティブコード生成・バイトコード最適化・Language Server・完全なIDEデバッガーは未実装です。
+- GUIランチャーには別途Node.jsが必要で、デジタル署名も付いていません。
+
+## ビルドと検証
+
+Node.js 18以降の開発環境で実行します。
+
+```powershell
+npm test
+npm run check:examples
+npm run check:docs
+```
+
+GitHub ActionsはLinuxとWindowsでNode.js 18・20・22のマトリクスを検証します。WindowsジョブにはPowerShell 5.1のスモークテストが含まれます。CI成功が保証するのは存在するテスト経路であり、あらゆるプログラムに欠陥がないという証明ではありません。
+
+## 開発状況
+
+2026年12月13日時点で開発は一時停止しています。現在の `main` は実行可能な開発スナップショットとして維持します。IDEの実機動作とCI成功は、それぞれ確認した経路の証拠であり、ASTRA全体の完成や本番利用可能性を意味しません。
