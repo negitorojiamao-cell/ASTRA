@@ -316,7 +316,7 @@ namespace AstraLauncher
         {
             if (e.KeyCode != Keys.Enter || e.Control || e.Alt) return;
             int caret = editor.SelectionStart;
-            int lineStart = editor.Text.LastIndexOf('\n', Math.Max(0, caret - 1));
+            int lineStart = caret <= 0 || editor.Text.Length == 0 ? -1 : editor.Text.LastIndexOf('\n', Math.Min(caret - 1, editor.Text.Length - 1));
             lineStart = lineStart < 0 ? 0 : lineStart + 1;
             string beforeCaret = editor.Text.Substring(lineStart, caret - lineStart);
             string indent = Regex.Match(beforeCaret, @"^[ \t]*").Value;
