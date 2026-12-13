@@ -477,7 +477,43 @@ export class VirtualMachine {
             stack.push(obj.exports.get(a[0]));
           }else if((Array.isArray(obj)||typeof obj==="string")&&a[0]==="length")stack.push(obj.length);
           else if(obj instanceof Map&&["size","length"].includes(a[0]))stack.push(obj.size);
-          else if(obj?.kind==="bytecode-instance"){
+          else if(obj instanceof Map){
+            const methods={
+              get:{min:1,max:1,fn:args=>obj.get(args[0])},
+              set:{min:2,max:2,fn:args=>{obj.set(args[0],args[1]);return obj;}},
+              has:{min:1,max:1,fn:args=>obj.has(args[0])},
+              delete:{min:1,max:1,fn:args=>obj.delete(args[0])},
+              keys:{min:0,max:0,fn:()=>Array.from(obj.keys())},
+              values:{min:0,max:0,fn:()=>Array.from(obj.values())},
+              entries:{min:0,max:0,fn:()=>Array.from(obj.entries())}
+            };
+            const method=methods[a[0]];
+            if(!method)throw new Error("ASTRA VM: unsupported map property '"+a[0]+"'");
+            stack.push({kind:"bytecode-native-function",name:"map."+a[0],...method});
+          }else if(Array.isArray(obj)){
+            const methods={
+              push:{min:1,max:1,fn:args=>{obj.push(args[0]);return obj.length;}},
+              pop:{min:0,max:0,fn:()=>obj.pop()},
+              includes:{min:1,max:1,fn:args=>obj.includes(args[0])},
+              join:{min:0,max:1,fn:args=>obj.join(args[0]??",")},
+              slice:{min:0,max:2,fn:args=>obj.slice(args[0]??0,args[1])}
+            };
+            const method=methods[a[0]];
+            if(!method)throw new Error("ASTRA VM: unsupported array property '"+a[0]+"'");
+            stack.push({kind:"bytecode-native-function",name:"array."+a[0],...method});
+          }else if(typeof obj==="string"){
+            const methods={
+              upper:{min:0,max:0,fn:()=>obj.toUpperCase()},
+              lower:{min:0,max:0,fn:()=>obj.toLowerCase()},
+              trim:{min:0,max:0,fn:()=>obj.trim()},
+              includes:{min:1,max:1,fn:args=>obj.includes(String(args[0]))},
+              split:{min:0,max:1,fn:args=>obj.split(args[0]??"")},
+              replace:{min:2,max:2,fn:args=>obj.replaceAll(String(args[0]),String(args[1]))}
+            };
+            const method=methods[a[0]];
+            if(!method)throw new Error("ASTRA VM: unsupported string property '"+a[0]+"'");
+            stack.push({kind:"bytecode-native-function",name:"string."+a[0],...method});
+          }else if(obj?.kind==="bytecode-instance"){
             if(obj.fields.has(a[0]))stack.push(obj.fields.get(a[0]));
             else{const method=this.findMethod(obj.klass,a[0]);if(!method)throw new Error("ASTRA VM: class '"+obj.klass.name+"' has no member '"+a[0]+"'");stack.push({kind:"bytecode-bound-method",fn:method,receiver:obj});}
           }else if(obj?.kind==="bytecode-super"){
