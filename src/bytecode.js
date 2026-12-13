@@ -650,7 +650,7 @@ export class VirtualMachine {
     }
     if(source==="std/random"){
       add("random",0,0,()=>Math.random());
-      add("integer",2,2,args=>{const min=number(args[0]),max=number(args[1]);if(!Number.isSafeInteger(min)||!Number.isSafeInteger(max)||max<min)throw new Error("ASTRA VM: random.integer expects safe integer min <= max");return Math.floor(Math.random()*(max-min+1))+min;});
+      add("integer",2,2,args=>{const min=number(args[0]),max=number(args[1]);if(!Number.isInteger(min)||!Number.isInteger(max)||max<min)throw new Error("ASTRA VM: random.integer expects integer min <= max");return Math.floor(Math.random()*(max-min+1))+min;});
       return module;
     }
     if(source==="std/sequence"){
