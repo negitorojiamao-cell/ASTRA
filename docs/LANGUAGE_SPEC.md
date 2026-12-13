@@ -285,7 +285,7 @@ The package manager supports local folder copying, recursive local dependencies 
 - `astra pkg init|add|install|remove`: manage local packages.
 - `npm test`: run the automated regression suite.
 
-The static checker is intentionally conservative and incomplete. It can miss errors and can report false positives in unsupported or dynamic code. Runtime checks remain authoritative.
+The static checker infers function and method return types from reachable `return` statements and checks their consistency; explicit return annotations are checked against each return. It remains best-effort and does not implement union types or full control-flow proof. It can miss errors or report false positives in unsupported or dynamic code. Runtime checks remain authoritative.
 
 ## 9. Bytecode VM subset
 
