@@ -139,6 +139,7 @@ The package manager currently uses local folders only. There is no public regist
 
 ## Documentation / ドキュメント
 
+- [Installation guide / インストールガイド](docs/INSTALLATION.md)
 - [Language specification (EN)](docs/LANGUAGE_SPEC.md)
 - [言語仕様書（日本語）](docs/LANGUAGE_SPEC_JA.md)
 - [Standard library (EN)](docs/STANDARD_LIBRARY.md)
