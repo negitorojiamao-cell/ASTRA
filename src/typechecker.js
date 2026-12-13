@@ -1,4 +1,4 @@
-const BUILTINS=new Set(["number","string","boolean","null","array","map","Map","function","any","task"]);
+const BUILTINS=new Set(["number","string","boolean","null","array","list","map","Map","function","any","task","promise"]);
 function splitTypes(source){
   const out=[];let depth=0,start=0;
   for(let i=0;i<source.length;i++){if(source[i]==="<")depth++;else if(source[i]===">")depth--;else if(source[i]===","&&depth===0){out.push(source.slice(start,i).trim());start=i+1;}}
@@ -33,6 +33,8 @@ export class TypeChecker {
   }
   compatible(actual,expected){
     actual=this.canonical(actual);expected=this.canonical(expected);
+    const normalize=type=>typeof type==="string"?type.replace(/^(list|array)(?=<|$)/,"array").replace(/^(promise|task)(?=<|$)/,"task").replace(/^(Map|map)(?=<|$)/,"map"):type;
+    actual=normalize(actual);expected=normalize(expected);
     if(!actual||!expected||actual==="any"||expected==="any"||actual===expected)return true;
     const ag=actual.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/),eg=expected.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
     if(ag&&eg&&ag[1].toLowerCase()===eg[1].toLowerCase()){
