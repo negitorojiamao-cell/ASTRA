@@ -322,7 +322,7 @@ export class VirtualMachine {
             const method={kind:"bytecode-function",name:name+"."+descriptor.name,entry:descriptor.entry,end:descriptor.end,params:descriptor.params,closureScopes:scopes.slice(),ownerClass:klass};
             klass.methods.set(descriptor.name,method);
           }
-          define(name,klass);break;
+          stack.push(klass);break;
         }
         case "CALL":{
           const count=a[0],args=stack.splice(stack.length-count,count),callee=pop();
