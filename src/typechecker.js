@@ -5,10 +5,10 @@ function splitTypes(source){
   out.push(source.slice(start).trim());return out;
 }
 export class TypeChecker {
-  constructor(){this.errors=[];this.global=new Map();this.aliases=new Map();this.classes=new Map();}
+  constructor(){this.errors=[];this.global=new Map();this.aliases=new Map();this.classes=new Map();this.functionReturns=new Map();}
   cloneScope(scope){const copy=new Map(scope);copy.readonly=new Set(scope.readonly??[]);return copy;}
   check(program){
-    this.errors=[];this.global=new Map();this.aliases=new Map();this.classes=new Map();
+    this.errors=[];this.global=new Map();this.aliases=new Map();this.classes=new Map();this.functionReturns=new Map();
     for(const node of program.body){
       if(node.type==="Function")this.global.set(node.name,{kind:"function",node});
       if(node.type==="Class"){this.classes.set(node.name,node);this.global.set(node.name,{kind:"class",node});}
@@ -101,6 +101,19 @@ export class TypeChecker {
     }
   }
   block(nodes,scope,ctx){for(const n of nodes)this.statement(n,scope,ctx);}
+  collectReturns(nodes,out=[]){
+    for(const node of nodes){
+      if(node.type==="Return")out.push(node);
+      else if(node.type==="If"){this.collectReturns(node.consequent,out);this.collectReturns(node.alternate,out);}
+      else if(node.type==="While"||node.type==="For")this.collectReturns(node.body,out);
+      else if(node.type==="Try"){
+        this.collectReturns(node.body,out);
+        if(node.handler)this.collectReturns(node.handler.body,out);
+        this.collectReturns(node.finalizer,out);
+      }
+    }
+    return out;
+  }
   functionNode(n,parent,className=null,parentClass=null){
     const scope=this.cloneScope(parent),generics=new Set(n.typeParams??[]);
     if(className){scope.readonly.delete("self");scope.set("self",className);}
@@ -111,6 +124,21 @@ export class TypeChecker {
       if(p.hasDefault&&p.annotation&&!this.isGeneric(p.annotation,ctx)&&!this.compatible(defaultType,p.annotation))this.error(n,"Default value for "+p.name+" has type "+defaultType+", expected "+p.annotation);
       scope.readonly.delete(p.name);scope.set(p.name,p.annotation??defaultType??"any");
     }
+    const returns=this.collectReturns(n.body);
+    let inferredReturn=returns.length?null:"null";
+    for(const returned of returns){
+      const actual=this.expression(returned.value,scope,ctx);
+      if(inferredReturn===null)inferredReturn=actual;
+      else if(!this.compatible(actual,inferredReturn)&&!this.compatible(inferredReturn,actual)){
+        this.error(returned,"Function "+n.name+" has inconsistent return types "+inferredReturn+" and "+actual);
+        inferredReturn="any";
+      }else if(this.compatible(inferredReturn,actual)&&!this.compatible(actual,inferredReturn)){
+        inferredReturn=actual;
+      }
+    }
+    const resolvedReturn=n.returnType??inferredReturn??"null";
+    this.functionReturns.set(n,resolvedReturn);
+    ctx.returnType=resolvedReturn;
     this.block(n.body,scope,ctx);
   }
   classFieldType(className,field){
@@ -196,10 +224,10 @@ export class TypeChecker {
             if(generic){const actual=args[i]??"any";if(inferred.has(p.annotation)&&!this.compatible(actual,inferred.get(p.annotation)))this.error(n,"Generic type "+p.annotation+" has conflicting argument types");else inferred.set(p.annotation,actual);}
             else if(!this.compatible(args[i],p.annotation))this.error(n,"Argument "+p.name+" expects "+p.annotation);
           });
-          let ret=d.returnType??"any";if(inferred.has(ret))ret=inferred.get(ret);
+          let ret=d.returnType??this.functionReturns.get(d)??"any";if(inferred.has(ret))ret=inferred.get(ret);
           return d.async?"task<"+ret+">":ret;
         }
-        if(callee?.kind==="method")return callee.node.returnType??"any";
+        if(callee?.kind==="method")return callee.node.returnType??this.functionReturns.get(callee.node)??"any";
         if(callee?.kind==="class")return callee.node.name;
         return"any";
       }
