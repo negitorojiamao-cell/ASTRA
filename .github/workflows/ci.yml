@@ -55,10 +55,10 @@ jobs:
       - name: Test PowerShell 5.1 launcher and UTF-8 BOM input
         shell: powershell
         run: |
-          .\\astra.ps1 --version
+          .\astra.ps1 --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $temp = Join-Path $env:TEMP ("astra-bom-" + [guid]::NewGuid().ToString("N") + ".astra")
-          $utf8 = New-Object System.Text.UTF8Encoding($false)
+          $utf8 = [System.Text.UTF8Encoding]::new($false)
           [System.IO.File]::WriteAllText($temp, [string][char]0xFEFF + 'speak "BOM OK"', $utf8)
           node ./bin/astra.js run $temp
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
