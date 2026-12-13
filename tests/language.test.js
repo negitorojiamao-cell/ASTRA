@@ -1264,3 +1264,9 @@ test("VM and interpreter agree on random.integer safe-integer boundary",async()=
   assert.deepEqual(vmOutput,interpreterOutput);
   assert.deepEqual(vmOutput,[9007199254740992]);
 });
+
+
+test("type checker treats list and promise as collection and task aliases",()=>{
+  const source='async fn fetchValue(): string\nreturn "ok"\nend\nvalue values: list<number> := [1, 2]\nvalue pending: promise<string> := fetchValue()';
+  assert.equal(new TypeChecker().check(parse(source)).ok,true);
+});
