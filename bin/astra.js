@@ -106,7 +106,8 @@ async function main(){
       const payload=JSON.parse((await readFile(absolute,"utf8")).replace(/^\uFEFF/,""));
       if(payload?.format!=="ASTRA-BYTECODE"||payload?.version!==1)throw new Error("Unsupported ASTRA bytecode file format");
       validateBytecode(payload.instructions);
-      const result=new VirtualMachine(console.log).run(payload.instructions);
+      const context=await projectContext(dirname(absolute));
+      const result=new VirtualMachine(console.log,{...context,baseDir:dirname(absolute)}).run(payload.instructions);
       console.log("VM finished in",result.steps,"steps");
     }catch(error){throw fileDiagnostic(error,absolute);}
     return;
@@ -128,9 +129,10 @@ async function main(){
     return;
   }
   if(command==="vm"){
+    const context=await projectContext(dirname(absolute));
     try{
       const code=new BytecodeCompiler().compile(program);
-      const result=new VirtualMachine(console.log).run(code);
+      const result=new VirtualMachine(console.log,{...context,baseDir:dirname(absolute)}).run(code);
       console.log("VM finished in",result.steps,"steps");
     }catch(error){throw fileDiagnostic(error,absolute);}
     return;
