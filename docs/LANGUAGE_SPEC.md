@@ -88,7 +88,7 @@ score += 5
 score = score * 2
 ```
 
-Compound assignment operators: `+=`, `-=`, `*=`, `/=`. Values are declared with `value name := expression`; optional annotations use `value name: type := expression`.
+Compound assignment operators: `+=`, `-=`, `*=`, `/=`. Values are declared with `value name := expression`; optional annotations use `value name: type := expression`. `const name := expression` declares an immutable binding. Reassignment is rejected, while a referenced array or map may still be mutated.
 
 ### Conditions
 
@@ -130,7 +130,7 @@ end
 speak add(2, 3)
 ```
 
-Functions support lexical closures, recursion, parameters, generic type parameters, optional parameter annotations, optional return annotations, and `return`. A function with no explicit return produces null. Function parameters are local to the call.
+Functions support lexical closures, recursion, parameters, default parameter values, generic type parameters, optional parameter annotations, optional return annotations, and `return`. Parameters with defaults must appear after required parameters. Defaults are evaluated at call time from left to right and may use earlier parameters. A function with no explicit return produces null. Function parameters are local to the call.
 
 ### Classes and inheritance
 
@@ -261,7 +261,7 @@ speak helpers.double(21)
 
 File module paths are resolved relative to the importing file and must remain inside the project directory after resolving symlinks. Only exported values, functions, and classes are exposed on the module object.
 
-Built-in modules are imported with names such as `std/math`.
+Built-in modules are imported with names such as `std/math` and `std/json`. The JSON module maps JSON objects to ASTRA maps and JSON arrays to arrays.
 
 ### Local packages
 
