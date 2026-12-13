@@ -31,8 +31,12 @@ The VM currently supports values, maps, expressions, branches and loops.
 Classes, functions, exceptions, modules and async use the interpreter.
 `;
 async function load(file){
-  const absolute=resolve(file),source=await readFile(absolute,"utf8");
-  return{absolute,program:new Parser(new Lexer(source).scan()).parse()};
+  const absolute=resolve(file);
+  let source;
+  try{source=await readFile(absolute,"utf8");}
+  catch(error){throw new Error(`Cannot read source file "${absolute}": ${error.message}`);}
+  try{return{absolute,program:new Parser(new Lexer(source).scan()).parse()};}
+  catch(error){throw new Error(`${absolute}: ${error.message}`);}
 }
 async function projectContext(sourceDir){
   let cursor=resolve(sourceDir);
