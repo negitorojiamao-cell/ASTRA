@@ -5,7 +5,7 @@ import { Lexer } from "../src/lexer.js";
 import { Parser } from "../src/parser.js";
 
 const root=resolve(fileURLToPath(new URL("..",import.meta.url)));
-const documents=["README.md",...(await readdir(join(root,"docs"))).filter(name=>name.endsWith(".md")).map(name=>"docs/"+name)];
+const documents=["README.md","README.ja.md",...(await readdir(join(root,"docs"))).filter(name=>name.endsWith(".md")).map(name=>"docs/"+name)];
 let checked=0;
 for(const document of documents){
   const path=join(root,document);
