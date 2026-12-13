@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "launcher/**"
+      - "README.md"
+      - "CHANGELOG.md"
       - ".github/workflows/windows-launcher.yml"
       - "ASTRA.cmd"
       - "ASTRA PowerShell.cmd"
