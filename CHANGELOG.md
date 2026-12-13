@@ -28,7 +28,7 @@ ASTRA言語の主な変更点を記録します。
 - VM classes with constructors, instance fields, methods, single inheritance and `super` dispatch.
 - VM `throw` and `try/catch`, including propagation through function call frames.
 - VM project-local file modules, cross-module exported function and class calls, circular-import rejection, and exception propagation back into caller handlers.
-- VM immutable declaration opcode and static control-flow stack validation.
+- VM immutable declaration opcode, static control-flow stack validation, and synchronous standard-library module imports (`std/math`, `std/text`, `std/array`, `std/random`, `std/sequence`, `std/json`).
 - Recursive local package installation with SHA-256 lockfile integrity.
 - UTF-8 BOM stripping, file/line/column diagnostics and PowerShell 5.1 launcher.
 - Debugger source positions and visible-local inspection.
