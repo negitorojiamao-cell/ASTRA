@@ -1299,8 +1299,12 @@ test("bytecode retains function and method type annotations",()=>{
     "end"
   ].join("\n")));
   const fn=code.find(item=>item.op==="MAKE_FUNCTION");
+  const serialized=JSON.parse(JSON.stringify(code));
+  const restored=serialized.find(item=>item.op==="MAKE_FUNCTION");
+  assert.equal(restored.args[3].params[0].annotation,"number");
+  assert.equal(restored.args[3].returnType,"string");
   const klass=code.find(item=>item.op==="MAKE_CLASS");
-  assert.equal(fn.args[3][0].annotation,"number");
+  assert.equal(fn.args[3].params[0].annotation,"number");
   assert.equal(fn.args[3].returnType,"string");
   assert.equal(klass.args[2][0].params[1].annotation,"string");
   assert.equal(klass.args[2][0].returnType,"number");
@@ -1309,7 +1313,7 @@ test("bytecode retains function and method type annotations",()=>{
 test("bytecode validator rejects malformed function type metadata",()=>{
   const code=new BytecodeCompiler().compile(parse("fn typed(amount: number): string\nreturn \"ok\"\nend"));
   const fn=code.find(item=>item.op==="MAKE_FUNCTION");
-  fn.args[3][0].annotation={invalid:true};
+  fn.args[3].params[0].annotation={invalid:true};
   assert.throws(()=>validateBytecode(code),/function metadata/);
 });
 
