@@ -1075,8 +1075,8 @@ test("type checker infers nested generic arguments and checks methods and constr
   ].join("\n"))),/Generic type T has conflicting argument types/);
   assert.throws(()=>new TypeChecker().check(parse([
     "class Box",
-    "fn init(self, value: number)",
-    "self.value = value",
+    "fn init(self, initial: number)",
+    "self.value = initial",
     "end",
     "fn read(self, scale: number)",
     "return self.value * scale",
