@@ -820,3 +820,131 @@ test("VM class methods and constructors support default parameters",async()=>{
   assert.deepEqual(output,expected);
   assert.deepEqual(output,[12,9]);
 });
+
+function executeVM(source,options={}){
+  const output=[];
+  const vm=new VirtualMachine(value=>output.push(value),options);
+  const code=new BytecodeCompiler().compile(parse(source));
+  vm.run(code);
+  return output;
+}
+
+test("VM and interpreter match finally on normal completion and caught throws",async()=>{
+  const normal=[
+    'try',
+    'speak "body"',
+    'finally',
+    'speak "cleanup"',
+    'end',
+    'speak "after"'
+  ].join("\n");
+  const thrown=[
+    "try",
+    'throw "failure"',
+    "catch problem",
+    'speak "caught: " + problem',
+    "finally",
+    'speak "cleanup"',
+    "end"
+  ].join("\n");
+  assert.deepEqual(executeVM(normal),await execute(normal));
+  assert.deepEqual(executeVM(thrown),await execute(thrown));
+  assert.deepEqual(executeVM(normal),["body","cleanup","after"]);
+  assert.deepEqual(executeVM(thrown),["caught: failure","cleanup"]);
+});
+
+test("VM and interpreter run finally before return, break and continue",async()=>{
+  const returning=[
+    "fn getValue()",
+    "try",
+    "return 7",
+    "finally",
+    'speak "return cleanup"',
+    "end",
+    "end",
+    "speak getValue()"
+  ].join("\n");
+  const looping=[
+    "value n := 0",
+    "while n < 3 do",
+    "try",
+    "n += 1",
+    "if n == 2 then",
+    "continue",
+    "end",
+    "if n == 3 then",
+    "break",
+    "end",
+    "finally",
+    "speak n",
+    "end",
+    "end"
+  ].join("\n");
+  assert.deepEqual(executeVM(returning),await execute(returning));
+  assert.deepEqual(executeVM(looping),await execute(looping));
+  assert.deepEqual(executeVM(returning),["return cleanup",7]);
+  assert.deepEqual(executeVM(looping),[1,2,3]);
+});
+
+test("VM and interpreter preserve exceptions through finally and allow finally to replace them",async()=>{
+  const propagated=[
+    "try",
+    "try",
+    'throw "original"',
+    "finally",
+    'speak "cleanup"',
+    "end",
+    "catch problem",
+    "speak problem",
+    "end"
+  ].join("\n");
+  const replaced=[
+    "try",
+    "try",
+    'throw "original"',
+    "finally",
+    'throw "replacement"',
+    "end",
+    "catch problem",
+    "speak problem",
+    "end"
+  ].join("\n");
+  assert.deepEqual(executeVM(propagated),await execute(propagated));
+  assert.deepEqual(executeVM(replaced),await execute(replaced));
+  assert.deepEqual(executeVM(propagated),["cleanup","original"]);
+  assert.deepEqual(executeVM(replaced),["replacement"]);
+});
+
+test("VM and interpreter support ordered default parameters and defaults using earlier parameters",async()=>{
+  const source=[
+    'fn greet(name: string, prefix: string = "Hello "): string',
+    "return prefix + name",
+    "end",
+    "fn scale(base: number, factor: number = base): number",
+    "return base * factor",
+    "end",
+    'speak greet("ASTRA")',
+    'speak greet("Ada", "Welcome ")',
+    "speak scale(4)",
+    "speak scale(4, 3)"
+  ].join("\n");
+  assert.deepEqual(executeVM(source),await execute(source));
+  assert.deepEqual(executeVM(source),["Hello ASTRA","Welcome Ada",16,12]);
+});
+
+test("VM and interpreter match nested finally execution order",async()=>{
+  const source=[
+    "try",
+    "try",
+    'speak "inner body"',
+    "finally",
+    'speak "inner cleanup"',
+    "end",
+    'speak "outer body"',
+    "finally",
+    'speak "outer cleanup"',
+    "end"
+  ].join("\n");
+  assert.deepEqual(executeVM(source),await execute(source));
+  assert.deepEqual(executeVM(source),["inner body","inner cleanup","outer body","outer cleanup"]);
+});
