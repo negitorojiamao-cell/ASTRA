@@ -572,3 +572,36 @@ test("VM rejects file module path traversal",()=>{
     assert.throws(()=>new VirtualMachine(()=>{},{baseDir:dir,projectDir:dir}).run(code),/escapes project directory/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("VM imported functions propagate exceptions into caller try/catch",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-vm-module-throw-"));
+  try{
+    writeFileSync(join(dir,"fail.astra"),[
+      "export fn fail()",
+      'throw "module failure"',
+      "end"
+    ].join("\n"),"utf8");
+    const source=[
+      'import "fail.astra" as failModule',
+      "try",
+      "failModule.fail()",
+      "catch problem",
+      'speak "caught: " + problem',
+      "end"
+    ].join("\n");
+    const output=[];
+    const code=new BytecodeCompiler().compile(parse(source));
+    new VirtualMachine(value=>output.push(value),{baseDir:dir,projectDir:dir}).run(code);
+    assert.deepEqual(output,["caught: module failure"]);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("VM rejects circular file module imports with a clear diagnostic",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-vm-module-cycle-"));
+  try{
+    writeFileSync(join(dir,"a.astra"),'import "b.astra" as b\nexport value a := 1\n',"utf8");
+    writeFileSync(join(dir,"b.astra"),'import "a.astra" as a\nexport value b := 2\n',"utf8");
+    const source='import "a.astra" as a';
+    const code=new BytecodeCompiler().compile(parse(source));
+    assert.throws(()=>new VirtualMachine(()=>{},{baseDir:dir,projectDir:dir}).run(code),/circular module import detected/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
