@@ -1,5 +1,5 @@
 export class Lexer {
-  constructor(source){this.source=source;this.index=0;this.line=1;this.column=1;this.tokens=[];}
+  constructor(source){this.source=String(source).replace(/^\uFEFF/,"");this.index=0;this.line=1;this.column=1;this.tokens=[];}
   scan(){
     while(!this.done()){
       const c=this.peek();
