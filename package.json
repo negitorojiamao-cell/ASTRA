@@ -27,6 +27,7 @@
   "files": [
     "bin/",
     "src/",
+    "web/",
     "docs/",
     "examples/",
     "README.md",
