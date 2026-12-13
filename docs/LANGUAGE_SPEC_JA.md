@@ -1,0 +1,290 @@
+# ASTRA 言語仕様書（1.0.0 開発マイルストーン）
+
+[English version](LANGUAGE_SPEC.md)
+
+この文書はASTRA 1.0.0で実装されている構文と実行時の動作を説明します。ここに記載した構文はインタプリタでの動作を想定しています。バイトコードVMは末尾に記載した一部の構文のみ対応します。
+
+## 1. プログラムの基本
+
+- ソースファイルはUTF-8、拡張子は `.astra` です。
+- 基準となる実行環境はNode.jsで動くツリーウォーキング型インタプリタです。
+- 文は改行またはセミコロンで区切ります。
+- `#` から行末まではコメントです。
+- 識別子は英字またはアンダースコアで始まり、その後に英字・数字・アンダースコアを使用できます。
+- 文字列はダブルクォートで囲みます。エスケープは `\n`、`\t`、`\"`、`\\` に対応します。
+- 数値リテラルは有限の10進整数または小数です。
+
+## 2. 値と型
+
+実行時の値には、数値・文字列・真偽値・null・配列・マップ・関数・クラス・インスタンス・モジュール・タスクがあります。
+
+```astra
+value title := "ASTRA"
+value count: number := 3
+value enabled: boolean := true
+value nothing: null := null
+value scores: array<number> := [10, 20, 30]
+value settings: map<string, boolean> := {"debug": true}
+```
+
+| 型 | 意味 |
+|---|---|
+| `number` | 有限の数値 |
+| `string` | 文字列 |
+| `boolean` | `true` または `false` |
+| `null` | null値 |
+| `array` / `array<T>` | 配列。要素型を指定可能 |
+| `map<K, V>` | キーと値の型を指定できるマップ |
+| `function` | 呼び出し可能な値 |
+| `task<T>` | Tを返す非同期タスク |
+| `any` | 動的な値。厳密な型比較を省略 |
+
+`list<T>` は `array<T>` の別名です。`Map` と `map` はマップ型を表します。
+
+### 型エイリアス
+
+```astra
+type Score = number
+type ScoreList = array<Score>
+type NameToScore = map<string, Score>
+
+value best: Score := 100
+value scores: ScoreList := [80, 90, 100]
+```
+
+型エイリアスは組み込み型・クラス型・ジェネリックなコレクション型を参照できます。参照先の型は先に宣言されている必要があります。
+
+### ジェネリック関数
+
+```astra
+fn identity<T>(item: T): T
+  return item
+end
+
+speak identity(42)
+speak identity("ASTRA")
+```
+
+ジェネリック型パラメータは実行時に引数から推論されます。型指定された値や引数では、コレクションの要素型を再帰的に検証します。
+
+## 3. 演算子
+
+- 算術演算子：`+`、`-`、`*`、`/`、`%`、`^`
+- 比較演算子：`==`、`!=`、`<`、`<=`、`>`、`>=`
+- 論理演算子：`and`、`or`、`not`
+
+単項プラス・マイナスに対応します。`and` と `or` は短絡評価です。加算はどちらかの値が文字列なら文字列連結、それ以外は有限数値同士の演算です。ゼロ除算とゼロによる剰余は実行時エラーになります。
+
+## 4. 文と制御構文
+
+### 出力・宣言・代入
+
+```astra
+speak "Hello"
+value score := 10
+score += 5
+score = score * 2
+```
+
+値は `value name := expression` で宣言します。型注釈は `value name: type := expression` の形式です。複合代入は `+=`、`-=`、`*=`、`/=` に対応します。
+
+### 条件分岐
+
+```astra
+if score >= 10 then
+  speak "Pass"
+else
+  speak "Try again"
+end
+```
+
+各分岐ブロックは独立したスコープを持ちます。
+
+### ループ
+
+```astra
+while score > 0 do
+  score -= 1
+end
+
+for item in [1, 2, 3] do
+  speak item
+end
+```
+
+- `while` は条件がtruthyである間、繰り返します。
+- `for ... in` は配列・文字列・マップのキーを反復します。
+- `break` は最も内側のループを終了します。
+- `continue` は次の反復へ進みます。
+- ループ制御で関数境界を越えることはできません。
+
+### 関数
+
+```astra
+fn add(a: number, b: number): number
+  return a + b
+end
+
+speak add(2, 3)
+```
+
+関数はレキシカルクロージャ・再帰・引数・ジェネリック型パラメータ・任意の引数型注釈・任意の戻り値型注釈・`return` に対応します。明示的なreturnがない関数はnullを返します。
+
+### クラスと継承
+
+```astra
+class Animal
+  fn init(self, name: string)
+    self.name = name
+  end
+
+  fn speak(self): string
+    return self.name
+  end
+end
+
+class Dog extends Animal
+  fn speak(self): string
+    return super.speak() + " says woof"
+  end
+end
+
+value pet: Animal := Dog("Mochi")
+speak pet.speak()
+```
+
+- クラスはメソッドを持ちます。
+- `init` は任意のコンストラクタです。派生クラスは親のコンストラクタを継承できます。
+- インスタンスメソッドは最初の引数に `self` を宣言します。
+- `self.field` への代入でインスタンスフィールドを作成します。
+- `class Child extends Parent` で単一継承します。
+- `super.method(...)` は親クラスの実装を呼び出します。
+- クラス型には、そのクラスおよび派生クラスのインスタンスを代入できます。
+
+多重継承・staticメソッド・アクセス修飾子・インターフェース・トレイトは未実装です。
+
+### 例外処理
+
+```astra
+try
+  throw "something went wrong"
+catch problem
+  speak problem
+finally
+  speak "always runs"
+end
+```
+
+`throw` はASTRAの値を送出します。`catch` は送出された値、または実行時エラーのメッセージを文字列として受け取ります。`finally` はreturn・break・continueを含め、tryブロックから制御が離れるときに実行されます。finally内の失敗は保留中の制御移動やエラーを置き換えます。
+
+## 5. 配列・マップ・文字列
+
+### 配列
+
+配列リテラルは角括弧で記述し、インデックスは0から始まります。
+
+```astra
+value numbers := [10, 20, 30]
+numbers[1] = 99
+numbers.push(40)
+speak numbers.length
+```
+
+利用できるメンバー：`.length`、`.push(value)`、`.pop()`、`.includes(value)`、`.join(separator)`、`.slice(start, end)`。
+
+### マップ
+
+マップリテラルは波括弧内にキーと値を記述します。
+
+```astra
+value user := {"name": "Ada", "age": 17}
+speak user["name"]
+user["age"] = 18
+speak user.get("age")
+```
+
+利用できるメンバー：`.size` / `.length`、`.get(key)`、`.set(key, value)`、`.has(key)`、`.delete(key)`、`.keys()`、`.values()`、`.entries()`。
+
+マップを `for ... in` で反復するとキーが得られます。存在しないキーへのインデックスアクセスはエラーになり、`.get(key)` は存在しない場合にnullを返します。
+
+### 文字列
+
+利用できるメンバー：`.length`、`.upper()`、`.lower()`、`.trim()`、`.includes(value)`、`.split(separator)`、`.replace(old, new)`。
+
+## 6. 非同期関数
+
+```astra
+import "std/async" as async
+
+async fn getScore(): number
+  await async.sleep(10)
+  return 42
+end
+
+value task := getScore()
+speak await task
+```
+
+非同期関数を呼び出すとタスクが返ります。`await` はタスクの完了を待ち、その結果を返します。`std/async` は現在 `sleep(milliseconds)` と `resolve(value)` を提供します。sleep時間は0～30,000ミリ秒に制限されます。
+
+非同期処理はJavaScriptのPromiseを利用し、独立したインタプリタ呼び出しコンテキストで動作します。ワーカースレッドではないためCPU処理の並列実行・キャンセル・構造化並行性は保証しません。
+
+## 7. モジュールとパッケージ
+
+### ファイルモジュール
+
+```astra
+# helpers.astra
+export value answer := 42
+
+export fn double(n: number): number
+  return n * 2
+end
+```
+
+```astra
+import "helpers.astra" as helpers
+speak helpers.answer
+speak helpers.double(21)
+```
+
+ファイルモジュールは読み込み元ファイルを基準に解決されます。シンボリックリンク解決後もプロジェクトディレクトリ内に存在する必要があります。モジュールオブジェクトに公開されるのはexportされた値・関数・クラスのみです。
+
+`std/math` のような組み込みモジュールもimportできます。
+
+### ローカルパッケージ
+
+プロジェクトには `astra.json` を置き、インストールしたパッケージは `packages/<name>` に格納します。パッケージのソースフォルダには `name`・`version`・`entry` を持つ `astra-package.json` が必要です。
+
+パッケージ管理はローカルフォルダのコピー・検証・`astra.lock.json` の記録に対応します。公開レジストリからのダウンロード、バージョン範囲の解決、署名検証、推移的依存関係のインストールには未対応です。
+
+## 8. CLIと開発ツール
+
+- `astra run file.astra`：インタプリタで実行
+- `astra check file.astra`：構文解析と簡易静的チェック
+- `astra compile file.astra [output.ab.json]`：VM対応構文をJSONバイトコードへ変換
+- `astra vm file.astra`：VMでコンパイルして実行
+- `astra vm-file output.ab.json`：保存済みバイトコードを検証して実行
+- `astra debug file.astra`：ASTをステップ実行
+- `astra pkg init|add|install|remove`：ローカルパッケージを管理
+- `npm test`：自動回帰テストを実行
+
+静的チェッカーは保守的かつ不完全です。エラーを見逃す場合や、動的コード・未対応構文で誤検出する場合があります。最終的な型検査は実行時チェックが担います。
+
+## 9. バイトコードVMの対応範囲
+
+スタックVMは独立したコンパイラ・命令検証器・実行環境を持ちます。現在の対応範囲は次のとおりです。
+
+- 宣言・変数参照・代入
+- 出力・リテラル・算術・比較・単項演算・短絡論理演算
+- 配列・マップ・インデックス・インデックス代入・length/sizeプロパティ
+- `if / else`、`while`、`for ... in`、`break`、`continue`
+- ネストしたループを含むレキシカルブロックスコープ
+
+関数・クラス・ファイルモジュール・例外・非同期処理はインタプリタ専用です。未対応構文をコンパイルすると明示的なエラーになります。保存済みバイトコードは実行前に命令名・引数数・ジャンプ先・末尾HALT命令を検証します。
+
+## 10. 実行時制限と未実装機能
+
+インタプリタには総実行ステップ数とループ反復回数の上限があり、VMにも命令実行上限があります。無限ループなどの偶発的な暴走を抑えるためのもので、悪意あるコードに対するセキュリティサンドボックスではありません。
+
+未実装機能：ネイティブコードコンパイル・バイトコード最適化・単一継承を超える継承・staticメソッド・アクセス修飾子・インターフェース/トレイト・公開パッケージレジストリ・semver依存解決・モジュールのホットリロード・非同期キャンセル・ワーカースレッド並列処理・完全なIDEデバッガ・言語サーバー・形式的に健全な静的型システム。
