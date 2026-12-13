@@ -22,8 +22,10 @@
 Download the latest **ASTRA-Windows-x64** artifact from the [Windows Launcher workflow](https://github.com/negitorojiamao-cell/ASTRA/actions/workflows/windows-launcher.yml).
 
 GitHub creates one ZIP directly from the package folder. **Extract it once.** The resulting folder contains the files directly; there is no nested ZIP.
+The Windows package is rebuilt whenever the launcher, runtime, examples or this README changes.
 
 Windows Launcherワークフローから最新の **ASTRA-Windows-x64** をダウンロードしてください。ZIPは1つだけです。展開も1回で完了し、展開先に実行ファイルやフォルダが直接表示されます。
+ランチャー・実行環境・サンプル・READMEを更新すると、配布ZIPも自動的に再ビルドされます。
 
 ### Package contents / ZIPの中身
 
