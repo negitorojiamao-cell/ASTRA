@@ -62,7 +62,6 @@ export class BytecodeCompiler {
     try{switch(node.type){
       case "Declare":this.expression(node.value);this.emit(node.constant?"DECLARE_CONST":"DECLARE",node.name);return;
       case "Function":{
-        if(node.async)throw this.unsupported("function declaration","async function");
         const skip=this.emit("JUMP",null),entry=this.instructions.length;
         const previousLoops=this.loops,previousDepth=this.scopeDepth,previousFunctionDepth=this.functionDepth,previousTryDepth=this.activeTryDepth,previousTryStack=this.tryStack;
         this.loops=[];this.scopeDepth=0;this.functionDepth++;this.activeTryDepth=0;this.tryStack=[];
@@ -72,11 +71,10 @@ export class BytecodeCompiler {
         const end=this.instructions.length;
         this.loops=previousLoops;this.scopeDepth=previousDepth;this.functionDepth=previousFunctionDepth;this.activeTryDepth=previousTryDepth;this.tryStack=previousTryStack;
         this.patch(skip,0,end);
-        this.emit("MAKE_FUNCTION",node.name,entry,end,node.params.map(p=>({name:p.name,hasDefault:Boolean(p.hasDefault)})));
+        this.emit(node.async?"MAKE_ASYNC_FUNCTION":"MAKE_FUNCTION",node.name,entry,end,node.params.map(p=>({name:p.name,hasDefault:Boolean(p.hasDefault)})));
         this.emit("DECLARE",node.name);return;
       }
       case "Class":{
-        if(node.methods.some(method=>method.async))throw this.unsupported("class method","async method");
         const skip=this.emit("JUMP",null),methods=[];
         const saved={loops:this.loops,scopeDepth:this.scopeDepth,functionDepth:this.functionDepth,tryDepth:this.activeTryDepth,tryStack:this.tryStack};
         this.loops=[];this.scopeDepth=0;this.activeTryDepth=0;this.tryStack=[];
@@ -88,7 +86,7 @@ export class BytecodeCompiler {
           this.emit("CONST",null);this.emit("RETURN");
           this.functionDepth--;
           const end=this.instructions.length;
-          methods.push({name:method.name,entry,end,params:method.params.map(p=>({name:p.name,hasDefault:Boolean(p.hasDefault)}))});
+          methods.push({name:method.name,entry,end,async:Boolean(method.async),params:method.params.map(p=>({name:p.name,hasDefault:Boolean(p.hasDefault)}))});
         }
         this.loops=saved.loops;this.scopeDepth=saved.scopeDepth;this.functionDepth=saved.functionDepth;this.activeTryDepth=saved.tryDepth;this.tryStack=saved.tryStack;
         this.patch(skip,0,this.instructions.length);
@@ -225,6 +223,7 @@ export class BytecodeCompiler {
     this.currentLocation={line:node.line??previous?.line??null,column:node.column??previous?.column??null};
     try{switch(node.type){
       case "Literal":this.emit("CONST",node.value);return;
+      case "Await":this.expression(node.value);this.emit("AWAIT");return;
       case "Variable":this.emit("LOAD",node.name);return;
       case "Super":this.emit("LOAD","super");return;
       case "Unary":this.expression(node.value);this.emit("UNARY",node.op);return;
@@ -256,9 +255,9 @@ export class BytecodeCompiler {
   }
 }
 const VM_MISSING_ARGUMENT=Symbol("ASTRA_VM_MISSING_ARGUMENT");
-const OPCODES=new Set(["CONST","LOAD","DECLARE","DECLARE_CONST","STORE","PRINT","POP","DUP","IS_MISSING","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","SET_MEMBER","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","MAKE_FUNCTION","MAKE_CLASS","CALL","RETURN","TRY_BEGIN","TRY_END","THROW","IMPORT","HALT"]);
+const OPCODES=new Set(["CONST","LOAD","DECLARE","DECLARE_CONST","STORE","PRINT","POP","DUP","IS_MISSING","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","SET_MEMBER","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","MAKE_FUNCTION","MAKE_ASYNC_FUNCTION","MAKE_CLASS","CALL","AWAIT","RETURN","TRY_BEGIN","TRY_END","THROW","IMPORT","HALT"]);
 const JUMP_ARGUMENTS={JUMP:[0],JUMP_IF_FALSE:[0],ITER_INIT:[2],ITER_NEXT:[2,3],TRY_BEGIN:[0]};
-const ARGUMENT_COUNTS={CONST:1,LOAD:1,DECLARE:1,DECLARE_CONST:1,STORE:1,PRINT:0,POP:0,DUP:0,IS_MISSING:0,TO_BOOL:0,ENTER_SCOPE:0,EXIT_SCOPE:0,UNARY:1,BINARY:1,BUILD_ARRAY:1,BUILD_MAP:1,SET_INDEX:0,SET_MEMBER:1,GET_INDEX:0,GET_MEMBER:1,JUMP:1,JUMP_IF_FALSE:1,ITER_INIT:3,ITER_NEXT:4,ITER_END:1,ITER_DROP:1,MAKE_FUNCTION:4,MAKE_CLASS:3,CALL:1,RETURN:0,TRY_BEGIN:1,TRY_END:0,THROW:0,IMPORT:2,HALT:0};
+const ARGUMENT_COUNTS={CONST:1,LOAD:1,DECLARE:1,DECLARE_CONST:1,STORE:1,PRINT:0,POP:0,DUP:0,IS_MISSING:0,TO_BOOL:0,ENTER_SCOPE:0,EXIT_SCOPE:0,UNARY:1,BINARY:1,BUILD_ARRAY:1,BUILD_MAP:1,SET_INDEX:0,SET_MEMBER:1,GET_INDEX:0,GET_MEMBER:1,JUMP:1,JUMP_IF_FALSE:1,ITER_INIT:3,ITER_NEXT:4,ITER_END:1,ITER_DROP:1,MAKE_FUNCTION:4,MAKE_ASYNC_FUNCTION:4,MAKE_CLASS:3,CALL:1,AWAIT:0,RETURN:0,TRY_BEGIN:1,TRY_END:0,THROW:0,IMPORT:2,HALT:0};
 export function validateBytecode(code){
   if(!Array.isArray(code)||code.length===0)throw new Error("ASTRA bytecode: instructions must be a non-empty array");
   if(code.length>200000)throw new Error("ASTRA bytecode: instruction limit exceeded");
@@ -297,7 +296,7 @@ export function validateBytecode(code){
         names.add(method.name);
       }
     }
-    if(instruction.op==="MAKE_FUNCTION"){
+    if(instruction.op==="MAKE_FUNCTION"||instruction.op==="MAKE_ASYNC_FUNCTION"){
       const [name,entry,end,params]=args;
       if(typeof name!=="string"||!name||!Number.isInteger(entry)||!Number.isInteger(end)||entry<0||entry>=end||end>=code.length||!Array.isArray(params)||params.length>10000||params.some(p=>typeof p==="string"?!p:!p||typeof p.name!=="string"||!p.name||typeof p.hasDefault!=="boolean")||new Set(params.map(p=>typeof p==="string"?p:p.name)).size!==params.length)throw new Error("ASTRA bytecode: invalid function metadata at "+index);
       if(code[end-1]?.op!=="RETURN")throw new Error("ASTRA bytecode: function body must end with RETURN at "+index);
@@ -309,7 +308,7 @@ export function validateBytecode(code){
   }
   if(code[code.length-1].op!=="HALT"||haltCount!==1)throw new Error("ASTRA bytecode: exactly one final HALT instruction is required");
   const functions=code.flatMap((instruction,index)=>{
-    if(instruction.op==="MAKE_FUNCTION")return[{index,name:instruction.args[0],entry:instruction.args[1],end:instruction.args[2],params:instruction.args[3]}];
+    if(instruction.op==="MAKE_FUNCTION"||instruction.op==="MAKE_ASYNC_FUNCTION")return[{index,name:instruction.args[0],entry:instruction.args[1],end:instruction.args[2],params:instruction.args[3]}];
     if(instruction.op==="MAKE_CLASS")return instruction.args[2].map(method=>({index,name:instruction.args[0]+"."+method.name,entry:method.entry,end:method.end,params:method.params}));
     return[];
   });
@@ -340,10 +339,11 @@ export function validateBytecode(code){
     const {pc,height,sourceOwner}=queue[queueIndex++],instruction=code[pc],a=instruction.args;
     let required=0,delta=0;
     switch(instruction.op){
-      case "CONST":case "LOAD":case "MAKE_FUNCTION":case "MAKE_CLASS":delta=1;break;
+      case "CONST":case "LOAD":case "MAKE_FUNCTION":case "MAKE_ASYNC_FUNCTION":case "MAKE_CLASS":delta=1;break;
       case "DECLARE":case "DECLARE_CONST":case "STORE":case "PRINT":case "POP":case "JUMP_IF_FALSE":required=1;delta=-1;break;
       case "TO_BOOL":case "UNARY":case "DUP":case "IS_MISSING":required=1;if(instruction.op==="DUP")delta=1;break;
       case "BINARY":required=2;delta=-1;break;
+      case "AWAIT":required=1;break;
       case "BUILD_ARRAY":required=a[0];delta=1-a[0];break;
       case "BUILD_MAP":required=a[0]*2;delta=1-a[0]*2;break;
       case "SET_INDEX":required=3;delta=-3;break;
@@ -380,6 +380,7 @@ export function validateBytecode(code){
   return{ok:true,instructions:code.length,functions:functions.length};
 }
 class BytecodeThrown extends Error{constructor(value){super(String(value));this.value=value;}}
+const VM_CONSTANTS=Symbol("ASTRA VM constant bindings");
 export class VirtualMachine {
   constructor(output=console.log,options={}){
     this.output=output;this.maxSteps=options.maxSteps??500000;
@@ -392,9 +393,49 @@ export class VirtualMachine {
   }
   run(code){
     validateBytecode(code);
-    const stack=[],rootScope=new Map(),constantBindings=new WeakMap();
-    constantBindings.set(rootScope,new Set());
-    let scopes=[rootScope],iterators=new Map(),pc=0,steps=0,activeCode=code;
+    const iterator=this.execute(code),step=iterator.next();
+    if(!step.done)throw new Error("ASTRA VM: asynchronous bytecode requires runAsync()");
+    return step.value;
+  }
+  async runAsync(code){
+    validateBytecode(code);
+    return this.consumeAsync(this.execute(code));
+  }
+  async consumeAsync(iterator){
+    let step=iterator.next();
+    while(!step.done){
+      try{step=iterator.next(await step.value);}
+      catch(error){step=iterator.throw(error);}
+    }
+    return step.value;
+  }
+  async runAsyncFunction(fn,args,receiver=null){
+    const required=fn.params.filter(p=>typeof p==="string"||p.hasDefault!==true).length;
+    if(args.length<required||args.length>fn.params.length){
+      const expected=required===fn.params.length?String(required):required+"-"+fn.params.length;
+      throw new Error("ASTRA VM: function '"+fn.name+"' expects "+expected+" argument(s), got "+args.length);
+    }
+    const scope=new Map();
+    Object.defineProperty(scope,VM_CONSTANTS,{value:new Set()});
+    const names=fn.params.map(p=>typeof p==="string"?p:p.name);
+    for(let i=0;i<names.length;i++)scope.set(names[i],i<args.length?args[i]:VM_MISSING_ARGUMENT);
+    if(receiver&&fn.ownerClass?.parent)scope.set("super",{kind:"bytecode-super",receiver,klass:fn.ownerClass.parent});
+    const runner=new VirtualMachine(this.output,{
+      maxSteps:this.maxSteps,baseDir:this.baseDir,projectDir:this.projectDir,
+      dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace
+    });
+    return runner.consumeAsync(runner.execute(fn.code,{entry:fn.entry,scopes:[...fn.closureScopes,scope],functionRoot:true}));
+  }
+  *execute(code,options={}){
+    const stack=options.stack??[],rootScope=options.rootScope??options.scopes?.[0]??new Map(),constantBindings=new WeakMap();
+    const ensureConstants=scope=>{
+      let values=scope[VM_CONSTANTS];
+      if(!values){values=new Set();Object.defineProperty(scope,VM_CONSTANTS,{value:values});}
+      constantBindings.set(scope,values);return values;
+    };
+    let scopes=options.scopes??[rootScope];for(const scope of scopes)ensureConstants(scope);
+    let iterators=new Map(),pc=options.entry??0,steps=0,activeCode=code;
+    const functionRoot=Boolean(options.functionRoot);
     const frames=[],handlers=[];
     const pop=()=>{
       if(!stack.length){
@@ -404,7 +445,7 @@ export class VirtualMachine {
       return stack.pop();
     };
     const get=name=>{for(let i=scopes.length-1;i>=0;i--)if(scopes[i].has(name))return scopes[i].get(name);throw new Error("ASTRA VM: unknown variable '"+name+"'");};
-    const define=(name,value,constant=false)=>{const scope=scopes[scopes.length-1];if(scope.has(name))throw new Error("ASTRA VM: variable '"+name+"' already declared in this scope");scope.set(name,value);if(constantBindings.get(scope)?.has(name))throw new Error("ASTRA VM: duplicate constant");if(constant&&!constantBindings.has(scope))constantBindings.set(scope,new Set());if(constant)constantBindings.get(scope).add(name);};
+    const define=(name,value,constant=false)=>{const scope=scopes[scopes.length-1];if(scope.has(name))throw new Error("ASTRA VM: variable '"+name+"' already declared in this scope");scope.set(name,value);if(constant&&constantBindings.get(scope)?.has(name))throw new Error("ASTRA VM: duplicate constant");if(constant)constantBindings.get(scope).add(name);};
     const assign=(name,value)=>{for(let i=scopes.length-1;i>=0;i--)if(scopes[i].has(name)){if(constantBindings.get(scopes[i])?.has(name))throw new Error("ASTRA VM: cannot reassign constant '"+name+"'");scopes[i].set(name,value);return;}throw new Error("ASTRA VM: unknown variable '"+name+"'");};
     while(pc<activeCode.length){
       if(++steps>this.maxSteps)throw new Error("ASTRA VM: instruction limit exceeded");
@@ -420,7 +461,7 @@ export class VirtualMachine {
         case "DUP":stack.push(stack[stack.length-1]);break;
         case "IS_MISSING":stack.push(pop()===VM_MISSING_ARGUMENT);break;
         case "TO_BOOL":stack.push(Boolean(pop()));break;
-        case "ENTER_SCOPE":{const scope=new Map();constantBindings.set(scope,new Set());scopes.push(scope);break;}
+        case "ENTER_SCOPE":{const scope=new Map();ensureConstants(scope);scopes.push(scope);break;}
         case "EXIT_SCOPE":if(scopes.length<=1)throw new Error("ASTRA VM: scope underflow");scopes.pop();break;
         case "UNARY":{const v=pop();if(a[0]==="not")stack.push(!v);else if(typeof v==="number")stack.push(a[0]==="-"?-v:v);else throw new Error("ASTRA VM: unary operator requires a number");break;}
         case "BINARY":{const b=pop(),v=pop();stack.push(this.binary(a[0],v,b));break;}
@@ -450,13 +491,13 @@ export class VirtualMachine {
         case "ITER_NEXT":{const state=iterators.get(a[1]);if(!state)throw new Error("ASTRA VM: invalid iterator state");state.index++;if(state.index>=state.values.length){pc=a[3];}else{assign(a[0],state.values[state.index]);pc=a[2];}break;}
         case "ITER_END":iterators.delete(a[0]);break;
         case "ITER_DROP":iterators.delete(a[0]);break;
-        case "MAKE_FUNCTION":stack.push({kind:"bytecode-function",name:a[0],entry:a[1],end:a[2],params:a[3],closureScopes:scopes.slice(),code:activeCode});break;
+        case "MAKE_FUNCTION":case "MAKE_ASYNC_FUNCTION":stack.push({kind:"bytecode-function",name:a[0],entry:a[1],end:a[2],params:a[3],async:instruction.op==="MAKE_ASYNC_FUNCTION",closureScopes:scopes.slice(),code:activeCode});break;
         case "MAKE_CLASS":{
           const [name,parentName,descriptors]=a,parent=parentName?get(parentName):null;
           if(parent&&parent.kind!=="bytecode-class")throw new Error("ASTRA VM: parent '"+parentName+"' is not a class");
           const klass={kind:"bytecode-class",name,parent,methods:new Map()};
           for(const descriptor of descriptors){
-            const method={kind:"bytecode-function",name:name+"."+descriptor.name,entry:descriptor.entry,end:descriptor.end,params:descriptor.params,closureScopes:scopes.slice(),ownerClass:klass,code:activeCode};
+            const method={kind:"bytecode-function",name:name+"."+descriptor.name,entry:descriptor.entry,end:descriptor.end,params:descriptor.params,async:Boolean(descriptor.async),closureScopes:scopes.slice(),ownerClass:klass,code:activeCode};
             klass.methods.set(descriptor.name,method);
           }
           stack.push(klass);break;
@@ -471,11 +512,19 @@ export class VirtualMachine {
             if(!initializer){if(args.length)throw new Error("ASTRA VM: class '"+callee.name+"' takes no arguments");stack.push(constructInstance);break;}
             fn=initializer;receiver=constructInstance;callArgs=[receiver,...args];
           }
+          if(fn?.kind==="bytecode-async-native-function"){
+            if(callArgs.length<fn.min||callArgs.length>fn.max)throw new Error("ASTRA VM: "+fn.name+" expects "+(fn.min===fn.max?fn.min:fn.min+"-"+fn.max)+" argument(s)");
+            stack.push({kind:"bytecode-task",promise:Promise.resolve().then(()=>fn.fn(callArgs))});break;
+          }
           if(fn?.kind==="bytecode-native-function"){
             if(callArgs.length<fn.min||callArgs.length>fn.max)throw new Error("ASTRA VM: "+fn.name+" expects "+(fn.min===fn.max?fn.min:fn.min+"-"+fn.max)+" argument(s)");
             stack.push(fn.fn(callArgs));break;
           }
           if(fn?.kind!=="bytecode-function")throw new Error("ASTRA VM: value is not callable");
+          if(fn.async){
+            stack.push({kind:"bytecode-task",promise:this.runAsyncFunction(fn,callArgs,receiver)});
+            break;
+          }
           const parameterNames=fn.params.map(p=>typeof p==="string"?p:p.name);
           const required=fn.params.filter(p=>typeof p==="string"||p.hasDefault!==true).length;
           if(callArgs.length<required||callArgs.length>fn.params.length)throw new Error("ASTRA VM: function '"+fn.name+"' expects "+(required===fn.params.length?required:required+"-"+fn.params.length)+" argument(s), got "+callArgs.length);
@@ -489,10 +538,18 @@ export class VirtualMachine {
         case "IMPORT":define(a[1],this.importModule(a[0]));break;
         case "TRY_BEGIN":handlers.push({catchPc:a[0],stackDepth:stack.length,scopes:scopes.slice(),iterators:new Map(iterators),frameDepth:frames.length,code:activeCode});break;
         case "TRY_END":{const active=handlers[handlers.length-1];if(!active||active.frameDepth!==frames.length)throw new Error("ASTRA VM: exception handler stack mismatch");handlers.pop();break;}
+        case "AWAIT":{
+          const pending=pop();
+          if(pending?.kind==="bytecode-task"||pending?.kind==="task")stack.push(yield Promise.resolve(pending.promise));
+          else if(pending?.kind==="resolved")stack.push(pending.value);
+          else stack.push(pending);
+          break;
+        }
         case "THROW":throw new BytecodeThrown(pop());
         case "RETURN":{
-          if(!frames.length)throw new Error("ASTRA VM: RETURN outside a function");
-          const value=pop(),frame=frames.pop();
+          const value=pop();
+          if(!frames.length){if(functionRoot)return value;throw new Error("ASTRA VM: RETURN outside a function");}
+          const frame=frames.pop();
           stack.length=frame.stackBase;scopes=frame.scopes;iterators=frame.iterators;handlers.length=frame.handlerDepth;activeCode=frame.code;pc=frame.returnPc;stack.push(frame.constructInstance??value);break;
         }
         case "HALT":if(frames.length)throw new Error("ASTRA VM: HALT inside a function");return{stack,environment:rootScope,steps};
@@ -522,6 +579,8 @@ export class VirtualMachine {
       if(this.trace)this.trace({pc:pc-1,op:instruction.op,codeSize:activeCode.length,stackDepth:stack.length,stackKinds:stack.map(value=>value?.kind??typeof value),scopes:scopes.map(scope=>Array.from(scope.keys()))});
     }
     return{stack,environment:scopes[0],steps};
+  }
+
   }
   findMethod(klass,name){for(let current=klass;current;current=current.parent){const method=current.methods.get(name);if(method)return method;}return null;}
   standardModule(source){
@@ -593,7 +652,12 @@ export class VirtualMachine {
       });
       return module;
     }
-    if(source==="std/async")throw new Error("ASTRA VM: std/async requires asynchronous VM execution and is not available in this runtime");
+    if(source==="std/async"){
+      const asyncAdd=(name,min,max,fn)=>module.exports.set(name,{kind:"bytecode-async-native-function",name:"async."+name,min,max,fn});
+      asyncAdd("sleep",1,1,args=>new Promise(resolvePromise=>setTimeout(resolvePromise,Math.max(0,Math.min(30000,number(args[0]))))));
+      asyncAdd("resolve",1,1,args=>Promise.resolve(args[0]));
+      return module;
+    }
     return null;
   }
   importModule(source){
