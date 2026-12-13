@@ -7,6 +7,8 @@ on:
       - "launcher/**"
       - ".github/workflows/windows-launcher.yml"
       - "ASTRA.cmd"
+      - "ASTRA PowerShell.cmd"
+      - "astra.ps1"
       - "bin/**"
       - "src/**"
       - "examples/**"
@@ -30,6 +32,8 @@ jobs:
           & $csc /nologo /target:winexe /platform:anycpu /out:".\dist\ASTRA\ASTRA Launcher.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll ".\launcher\Program.cs"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item ".\ASTRA.cmd" ".\dist\ASTRA\ASTRA.cmd"
+          Copy-Item ".\ASTRA PowerShell.cmd" ".\dist\ASTRA\ASTRA PowerShell.cmd"
+          Copy-Item ".\astra.ps1" ".\dist\ASTRA\astra.ps1"
           Copy-Item ".\bin" ".\dist\ASTRA\bin" -Recurse
           Copy-Item ".\src" ".\dist\ASTRA\src" -Recurse
           Copy-Item ".\examples" ".\dist\ASTRA\examples" -Recurse
@@ -38,14 +42,15 @@ jobs:
           Copy-Item ".\README.md" ".\dist\ASTRA\README.md"
           Copy-Item ".\CHANGELOG.md" ".\dist\ASTRA\CHANGELOG.md"
           if (-not (Test-Path ".\dist\ASTRA\ASTRA Launcher.exe")) { throw "Launcher EXE missing from package" }
-          if (-not (Test-Path ".\dist\ASTRA\ASTRA.cmd")) { throw "ASTRA.cmd missing from package" }
+          if (-not (Test-Path ".\dist\ASTRA\ASTRA PowerShell.cmd")) { throw "PowerShell launcher missing from package" }
+          if (-not (Test-Path ".\dist\ASTRA\astra.ps1")) { throw "PowerShell script missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\bin\astra.js")) { throw "ASTRA runtime missing from package" }
-      - name: Upload flat Windows package
+          if (-not (Test-Path ".\dist\ASTRA\examples\hello.astra")) { throw "Runnable example missing from package" }
+      - name: Upload one flat Windows package
         uses: actions/upload-artifact@v4
         with:
           name: ASTRA-Windows-x64
-          # Upload the folder directly. GitHub creates the single downloadable ZIP.
-          # Do not upload a ZIP inside the artifact; that caused the ZIP-in-ZIP layout.
+          # Upload files directly; GitHub creates one ZIP. Never put a ZIP inside it.
           path: dist/ASTRA/
           if-no-files-found: error
           retention-days: 14
