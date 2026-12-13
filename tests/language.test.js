@@ -1289,7 +1289,7 @@ test("VM runAsync awaits top-level async work in imported modules",async()=>{
 
 test("bytecode retains function and method type annotations",()=>{
   const code=new BytecodeCompiler().compile(parse([
-    "fn typed(value: number): string",
+    "fn typed(amount: number): string",
     'return "ok"',
     "end",
     "class Box",
@@ -1307,7 +1307,7 @@ test("bytecode retains function and method type annotations",()=>{
 });
 
 test("bytecode validator rejects malformed function type metadata",()=>{
-  const code=new BytecodeCompiler().compile(parse("fn typed(value: number): string\nreturn \"ok\"\nend"));
+  const code=new BytecodeCompiler().compile(parse("fn typed(amount: number): string\nreturn \"ok\"\nend"));
   const fn=code.find(item=>item.op==="MAKE_FUNCTION");
   fn.args[3][0].annotation={invalid:true};
   assert.throws(()=>validateBytecode(code),/function metadata/);
