@@ -184,6 +184,7 @@ export class PackageManager {
     });
   }
   async writeLock(manifest){
+    await this.assertProjectLayout();
     if(!VALID.test(manifest.name))throw new Error("Invalid project package name");
     assertVersion(manifest.version,"Project version");
     const lock={lockVersion:2,project:{name:manifest.name,version:manifest.version},packages:{}};
@@ -192,7 +193,8 @@ export class PackageManager {
       assertVersion(info.version,"Dependency "+name+" version");
       safeRelative(info.path,"Dependency path");safeRelative(info.entry,"Dependency entry");
       const packageRoot=resolve(this.projectDir,info.path),entry=resolve(packageRoot,info.entry);
-      if(!within(this.packagesDir,packageRoot)||!within(packageRoot,entry))throw new Error("Dependency path escapes packages directory: "+name);\n      await realContained(this.packagesDir,packageRoot,"Dependency "+name);
+      if(!within(this.packagesDir,packageRoot)||!within(packageRoot,entry))throw new Error("Dependency path escapes packages directory: "+name);
+      await realContained(this.packagesDir,packageRoot,"Dependency "+name);
       if(!await exists(entry)||(await lstat(entry)).isDirectory())throw new Error("Installed package entry is missing: "+name);
       await rejectSymlinks(packageRoot);
       lock.packages[name]={version:info.version,path:info.path,entry:info.entry,integrity:await directoryIntegrity(packageRoot)};
@@ -200,6 +202,7 @@ export class PackageManager {
     await writeFile(this.lockPath,JSON.stringify(lock,null,2)+"\n","utf8");return lock;
   }
   async install(){
+    await this.assertProjectLayout();
     const manifest=await this.readManifest();
     if(await exists(this.lockPath)){
       let lock;
