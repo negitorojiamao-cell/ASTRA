@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Text;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace AstraLauncher
@@ -18,17 +20,104 @@ namespace AstraLauncher
         }
     }
 
+
+    internal sealed class CodeEditor : RichTextBox
+    {
+        public event EventHandler ViewChanged;
+
+        protected override void WndProc(ref Message message)
+        {
+            base.WndProc(ref message);
+            if (message.Msg == 0x0115 || message.Msg == 0x020A ||
+                message.Msg == 0x0101 || message.Msg == 0x0005)
+            {
+                EventHandler handler = ViewChanged;
+                if (handler != null) handler(this, EventArgs.Empty);
+            }
+        }
+    }
+
+    internal sealed class LineNumberGutter : Control
+    {
+        private readonly CodeEditor editor;
+        private readonly Brush numberBrush;
+        private readonly Pen dividerPen;
+
+        public LineNumberGutter(CodeEditor source)
+        {
+            editor = source;
+            Width = 48;
+            Dock = DockStyle.Left;
+            BackColor = Color.FromArgb(248, 250, 253);
+            ForeColor = Color.FromArgb(143, 153, 167);
+            Font = new Font("Consolas", 9.5F);
+            numberBrush = new SolidBrush(ForeColor);
+            dividerPen = new Pen(Color.FromArgb(232, 236, 242));
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (editor.IsDisposed || editor.Lines.Length == 0) return;
+            int firstChar = editor.GetCharIndexFromPosition(new Point(1, 1));
+            int firstLine = Math.Max(0, editor.GetLineFromCharIndex(firstChar));
+            int lastChar = editor.GetCharIndexFromPosition(new Point(1, Math.Max(1, editor.ClientSize.Height - 1)));
+            int lastLine = Math.Min(editor.Lines.Length - 1, editor.GetLineFromCharIndex(lastChar) + 1);
+            using (var format = new StringFormat())
+            {
+                format.Alignment = StringAlignment.Far;
+                format.LineAlignment = StringAlignment.Near;
+                for (int line = firstLine; line <= lastLine; line++)
+                {
+                    int charIndex = editor.GetFirstCharIndexFromLine(line);
+                    if (charIndex < 0) continue;
+                    Point position = editor.GetPositionFromCharIndex(charIndex);
+                    e.Graphics.DrawString((line + 1).ToString(), Font, numberBrush,
+                        new RectangleF(0, position.Y, Width - 10, editor.Font.Height + 5), format);
+                }
+            }
+            e.Graphics.DrawLine(dividerPen, Width - 1, 0, Width - 1, Height);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                numberBrush.Dispose();
+                dividerPen.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
     internal sealed class LauncherForm : Form
     {
-        private readonly RichTextBox editor;
+        private readonly CodeEditor editor;
+        private readonly LineNumberGutter gutter;
         private readonly RichTextBox output;
         private readonly Label status;
+        private readonly Label cursorStatus;
+        private readonly Label fileLabel;
         private readonly Button saveButton;
         private readonly Button runButton;
         private readonly Button checkButton;
         private string currentFile;
         private bool dirty;
         private Process activeProcess;
+        private bool loading;
+        private readonly Timer highlightTimer;
+        private const int WM_SETREDRAW = 0x000B;
+        private const int EM_GETFIRSTVISIBLELINE = 0x00CE;
+        private const int EM_LINESCROLL = 0x00B6;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr handle, int message, IntPtr wParam, IntPtr lParam);
+
+        private static readonly Regex SyntaxTokens = new Regex(
+            @"(?<comment>\#[^\r\n]*)|(?<string>""(?:\\.|[^""\\])*"")|(?<number>\b\d+(?:\.\d+)?\b)|(?<keyword>\b(?:value|fn|return|if|then|else|end|while|for|in|do|break|continue|class|extends|try|catch|finally|throw|import|as|async|await|true|false|null)\b)|(?<builtin>\bspeak\b)|(?<type>\b(?:number|string|boolean|bool|array|map|any|void|task)\b)",
+            RegexOptions.Compiled);
 
         private const string StarterCode =
             "# My first ASTRA program\r\n" +
@@ -44,142 +133,250 @@ namespace AstraLauncher
             "  speak \"TRY AGAIN\"\r\n" +
             "end\r\n";
 
+
         public LauncherForm()
         {
             Text = "ASTRA IDE";
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(820, 600);
-            Size = new Size(1040, 760);
+            Size = new Size(1080, 760);
             Font = new Font("Segoe UI", 9F);
-            BackColor = Color.FromArgb(245, 247, 250);
+            BackColor = Color.FromArgb(242, 245, 249);
             KeyPreview = true;
 
-            var header = new Panel {
-                Dock = DockStyle.Top,
-                Height = 76,
-                BackColor = Color.White
+            var root = new TableLayoutPanel {
+                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4,
+                BackColor = BackColor, Margin = new Padding(0), Padding = new Padding(0)
             };
-            Controls.Add(header);
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46F));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+            Controls.Add(root);
 
-            var title = new Label {
-                Text = "ASTRA",
-                Font = new Font("Segoe UI Semibold", 23F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 43, 62),
-                AutoSize = true,
-                Location = new Point(20, 8)
+            var header = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Margin = new Padding(0) };
+            header.Controls.Add(new Panel { Dock = DockStyle.Left, Width = 5, BackColor = Color.FromArgb(45, 105, 185) });
+            header.Controls.Add(new Label {
+                Text = "ASTRA", Font = new Font("Segoe UI Semibold", 20F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 46, 68), AutoSize = true, Location = new Point(21, 5)
+            });
+            header.Controls.Add(new Label {
+                Text = "A lightweight programming workspace",
+                ForeColor = Color.FromArgb(112, 124, 141), Font = new Font("Segoe UI", 8.5F),
+                AutoSize = true, Location = new Point(23, 34)
+            });
+            var brandMeta = new Label {
+                Text = "EDITOR  /  .ASTRA", ForeColor = Color.FromArgb(116, 129, 147),
+                Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold), AutoSize = true,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(870, 22)
             };
-            header.Controls.Add(title);
-
-            var subtitle = new Label {
-                Text = "Code • Check • Run",
-                ForeColor = Color.FromArgb(100, 112, 128),
-                AutoSize = true,
-                Location = new Point(24, 48)
-            };
-            header.Controls.Add(subtitle);
+            header.Controls.Add(brandMeta);
+            header.Resize += delegate { brandMeta.Left = Math.Max(250, header.ClientSize.Width - brandMeta.Width - 22); };
+            root.Controls.Add(header, 0, 0);
 
             var toolbar = new FlowLayoutPanel {
-                Dock = DockStyle.Top,
-                Height = 48,
-                Padding = new Padding(12, 7, 8, 5),
-                BackColor = Color.FromArgb(237, 241, 246),
-                WrapContents = false
+                Dock = DockStyle.Fill, Padding = new Padding(12, 7, 8, 5),
+                BackColor = Color.FromArgb(237, 241, 246), WrapContents = false, Margin = new Padding(0)
             };
-            Controls.Add(toolbar);
-
-            AddButton(toolbar, "New", NewFile);
-            AddButton(toolbar, "Open", OpenFile);
-            saveButton = AddButton(toolbar, "Save", delegate { SaveFile(this, EventArgs.Empty); });
-            AddButton(toolbar, "Save As", delegate { SaveFileAs(this, EventArgs.Empty); });
-            runButton = AddButton(toolbar, "▶ Run", delegate { StartAstraCommand("run"); });
-            runButton.BackColor = Color.FromArgb(38, 92, 160);
+            AddButton(toolbar, "New", 74, NewFile);
+            AddButton(toolbar, "Open", 74, OpenFile);
+            saveButton = AddButton(toolbar, "Save", 74, delegate { SaveFile(this, EventArgs.Empty); });
+            AddButton(toolbar, "Save As", 86, delegate { SaveFileAs(this, EventArgs.Empty); });
+            runButton = AddButton(toolbar, "▶  Run", 84, delegate { StartAstraCommand("run"); });
+            runButton.BackColor = Color.FromArgb(43, 103, 177);
             runButton.ForeColor = Color.White;
-            checkButton = AddButton(toolbar, "✓ Check", delegate { StartAstraCommand("check"); });
+            runButton.FlatAppearance.BorderColor = Color.FromArgb(43, 103, 177);
+            checkButton = AddButton(toolbar, "✓  Check", 88, delegate { StartAstraCommand("check"); });
+            root.Controls.Add(toolbar, 0, 1);
 
             var split = new SplitContainer {
-                Dock = DockStyle.Fill,
-                Orientation = Orientation.Horizontal,
-                SplitterDistance = 420,
-                SplitterWidth = 7,
-                BackColor = Color.FromArgb(220, 226, 234),
-                Panel1MinSize = 180,
-                Panel2MinSize = 100
+                Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 430,
+                SplitterWidth = 6, BackColor = Color.FromArgb(222, 228, 236),
+                Panel1MinSize = 180, Panel2MinSize = 110, Margin = new Padding(0)
             };
-            Controls.Add(split);
 
-            var editorHeader = new Panel { Dock = DockStyle.Top, Height = 30, BackColor = Color.FromArgb(250, 251, 253) };
-            editorHeader.Controls.Add(new Label {
-                Text = "  SOURCE  |  .astra",
-                AutoSize = true,
-                Location = new Point(8, 7),
-                ForeColor = Color.FromArgb(80, 91, 106)
-            });
-            editor = new RichTextBox {
-                Dock = DockStyle.Fill,
-                BorderStyle = BorderStyle.None,
-                AcceptsTab = true,
-                WordWrap = false,
-                Font = new Font("Consolas", 11F),
-                BackColor = Color.FromArgb(255, 255, 255),
-                ForeColor = Color.FromArgb(35, 45, 58),
-                DetectUrls = false,
-                HideSelection = false
+            var editorLayout = new TableLayoutPanel {
+                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
+                BackColor = Color.White, Margin = new Padding(0)
             };
-            split.Panel1.Controls.Add(editor);
-            split.Panel1.Controls.Add(editorHeader);
-
-            var outputHeader = new Panel { Dock = DockStyle.Top, Height = 30, BackColor = Color.FromArgb(250, 251, 253) };
-            outputHeader.Controls.Add(new Label {
-                Text = "  OUTPUT",
-                AutoSize = true,
-                Location = new Point(8, 7),
-                ForeColor = Color.FromArgb(80, 91, 106)
+            editorLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31F));
+            editorLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            var sourceBar = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(249, 250, 252), Margin = new Padding(0) };
+            sourceBar.Controls.Add(new Label {
+                Text = "SOURCE", Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(92, 107, 126), AutoSize = true, Location = new Point(14, 8)
             });
+            fileLabel = new Label {
+                Text = "Untitled.astra", Font = new Font("Segoe UI", 8F),
+                ForeColor = Color.FromArgb(130, 141, 157), AutoSize = true,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(800, 8)
+            };
+            sourceBar.Controls.Add(fileLabel);
+            sourceBar.Resize += delegate { fileLabel.Left = Math.Max(100, sourceBar.ClientSize.Width - fileLabel.Width - 14); };
+            editorLayout.Controls.Add(sourceBar, 0, 0);
+
+            var editorSurface = new Panel {
+                Dock = DockStyle.Fill, BackColor = Color.White,
+                Padding = new Padding(5, 7, 7, 7), Margin = new Padding(0)
+            };
+            editor = new CodeEditor {
+                Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, AcceptsTab = true,
+                WordWrap = false, Font = new Font("Consolas", 10.5F),
+                BackColor = Color.White, ForeColor = Color.FromArgb(38, 48, 63),
+                DetectUrls = false, HideSelection = false,
+                ScrollBars = RichTextBoxScrollBars.Both, TabStop = true, Margin = new Padding(0)
+            };
+            gutter = new LineNumberGutter(editor);
+            editorSurface.Controls.Add(editor);
+            editorSurface.Controls.Add(gutter);
+            editorLayout.Controls.Add(editorSurface, 0, 1);
+            split.Panel1.Controls.Add(editorLayout);
+
+            var outputLayout = new TableLayoutPanel {
+                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
+                BackColor = Color.FromArgb(22, 27, 36), Margin = new Padding(0)
+            };
+            outputLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31F));
+            outputLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            var outputBar = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(249, 250, 252), Margin = new Padding(0) };
+            outputBar.Controls.Add(new Label {
+                Text = "OUTPUT", Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(92, 107, 126), AutoSize = true, Location = new Point(14, 8)
+            });
+            outputLayout.Controls.Add(outputBar, 0, 0);
             output = new RichTextBox {
-                Dock = DockStyle.Fill,
-                ReadOnly = true,
-                BorderStyle = BorderStyle.None,
-                BackColor = Color.FromArgb(22, 27, 36),
-                ForeColor = Color.FromArgb(226, 232, 240),
-                Font = new Font("Consolas", 10F),
-                DetectUrls = false
+                Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None,
+                BackColor = Color.FromArgb(22, 27, 36), ForeColor = Color.FromArgb(226, 232, 240),
+                Font = new Font("Consolas", 9.5F), DetectUrls = false, WordWrap = false,
+                ScrollBars = RichTextBoxScrollBars.Both, Margin = new Padding(0)
             };
-            split.Panel2.Controls.Add(output);
-            split.Panel2.Controls.Add(outputHeader);
+            outputLayout.Controls.Add(output, 0, 1);
+            split.Panel2.Controls.Add(outputLayout);
+            root.Controls.Add(split, 0, 2);
 
+            var statusBar = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Margin = new Padding(0) };
             status = new Label {
-                Dock = DockStyle.Bottom,
-                Height = 26,
-                TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(10, 0, 0, 0),
-                BackColor = Color.White,
-                ForeColor = Color.FromArgb(80, 91, 106),
-                Text = "Ready"
+                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(12, 0, 0, 0), ForeColor = Color.FromArgb(83, 99, 119), Text = "Ready"
             };
-            Controls.Add(status);
-            status.BringToFront();
+            cursorStatus = new Label {
+                Dock = DockStyle.Right, Width = 130, TextAlign = ContentAlignment.MiddleRight,
+                Padding = new Padding(0, 0, 13, 0), ForeColor = Color.FromArgb(112, 124, 141), Text = "Ln 1, Col 1"
+            };
+            statusBar.Controls.Add(status);
+            statusBar.Controls.Add(cursorStatus);
+            root.Controls.Add(statusBar, 0, 3);
+
+            highlightTimer = new Timer { Interval = 140 };
+            highlightTimer.Tick += delegate { highlightTimer.Stop(); HighlightSyntax(); };
 
             editor.Text = StarterCode;
             dirty = true;
             currentFile = null;
             UpdateTitle();
+            UpdateCaretPosition();
 
             editor.TextChanged += delegate {
-                if (!loading) {
-                    dirty = true;
-                    UpdateTitle();
-                }
+                if (!loading) { dirty = true; UpdateTitle(); }
+                highlightTimer.Stop();
+                highlightTimer.Start();
+                gutter.Invalidate();
             };
+            editor.SelectionChanged += delegate { UpdateCaretPosition(); };
+            editor.ViewChanged += delegate { gutter.Invalidate(); };
+            editor.KeyDown += OnEditorKeyDown;
+
             Shown += delegate {
+                HighlightSyntax();
                 AppendOutput("ASTRA IDE ready.");
-                AppendOutput("Create or open a .astra file, then click Run.");
+                AppendOutput("Open or write a .astra program, then press F5 to run.");
                 CheckRuntime();
             };
             FormClosing += OnFormClosing;
             KeyDown += OnShortcut;
         }
 
-        private bool loading;
+        private Button AddButton(FlowLayoutPanel panel, string caption, int width, EventHandler handler)
+        {
+            var button = new Button {
+                Text = caption, Width = width, Height = 31,
+                Margin = new Padding(3, 0, 4, 0), FlatStyle = FlatStyle.Flat,
+                BackColor = Color.White, ForeColor = Color.FromArgb(45, 57, 72),
+                Font = new Font("Segoe UI", 8.5F)
+            };
+            button.FlatAppearance.BorderColor = Color.FromArgb(211, 219, 229);
+            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(247, 249, 252);
+            button.Click += handler;
+            panel.Controls.Add(button);
+            return button;
+        }
+
+        private void OnEditorKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode != Keys.Enter || e.Control || e.Alt) return;
+            int caret = editor.SelectionStart;
+            int lineStart = editor.Text.LastIndexOf('\n', Math.Max(0, caret - 1));
+            lineStart = lineStart < 0 ? 0 : lineStart + 1;
+            string beforeCaret = editor.Text.Substring(lineStart, caret - lineStart);
+            string indent = Regex.Match(beforeCaret, @"^[ \t]*").Value;
+            string trimmed = beforeCaret.TrimEnd();
+            bool opensBlock = Regex.IsMatch(trimmed, @"\b(then|do)$") ||
+                Regex.IsMatch(trimmed, @"^(fn|class)\b") || trimmed == "try" ||
+                trimmed == "else" || trimmed.StartsWith("catch ", StringComparison.Ordinal) ||
+                trimmed == "finally";
+            if (opensBlock) indent += "  ";
+            editor.SelectedText = Environment.NewLine + indent;
+            e.SuppressKeyPress = true;
+            e.Handled = true;
+        }
+
+        private void HighlightSyntax()
+        {
+            if (editor.IsDisposed || !editor.IsHandleCreated) return;
+            int selectionStart = editor.SelectionStart;
+            int selectionLength = editor.SelectionLength;
+            int firstVisibleLine = (int)SendMessage(editor.Handle, EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
+            string source = editor.Text;
+            SendMessage(editor.Handle, WM_SETREDRAW, new IntPtr(0), IntPtr.Zero);
+            try
+            {
+                editor.Select(0, editor.TextLength);
+                editor.SelectionColor = Color.FromArgb(38, 48, 63);
+                foreach (Match match in SyntaxTokens.Matches(source))
+                {
+                    Color tokenColor = Color.FromArgb(38, 48, 63);
+                    if (match.Groups["comment"].Success) tokenColor = Color.FromArgb(135, 146, 160);
+                    else if (match.Groups["string"].Success) tokenColor = Color.FromArgb(35, 137, 94);
+                    else if (match.Groups["number"].Success) tokenColor = Color.FromArgb(181, 105, 35);
+                    else if (match.Groups["keyword"].Success) tokenColor = Color.FromArgb(126, 83, 174);
+                    else if (match.Groups["builtin"].Success) tokenColor = Color.FromArgb(39, 112, 190);
+                    else if (match.Groups["type"].Success) tokenColor = Color.FromArgb(0, 133, 145);
+                    editor.Select(match.Index, match.Length);
+                    editor.SelectionColor = tokenColor;
+                }
+                editor.Select(Math.Min(selectionStart, editor.TextLength),
+                    Math.Min(selectionLength, Math.Max(0, editor.TextLength - selectionStart)));
+            }
+            finally
+            {
+                SendMessage(editor.Handle, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
+                int nowVisibleLine = (int)SendMessage(editor.Handle, EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
+                int scrollDelta = firstVisibleLine - nowVisibleLine;
+                if (scrollDelta != 0) SendMessage(editor.Handle, EM_LINESCROLL, IntPtr.Zero, new IntPtr(scrollDelta));
+                editor.Invalidate();
+                gutter.Invalidate();
+            }
+        }
+
+        private void UpdateCaretPosition()
+        {
+            if (editor == null || cursorStatus == null) return;
+            int line = editor.GetLineFromCharIndex(editor.SelectionStart);
+            int lineStart = editor.GetFirstCharIndexFromLine(line);
+            int column = lineStart < 0 ? 1 : editor.SelectionStart - lineStart + 1;
+            cursorStatus.Text = "Ln " + (line + 1) + ", Col " + column;
+        }
 
         private Button AddButton(FlowLayoutPanel panel, string caption, EventHandler handler)
         {
@@ -211,6 +408,7 @@ namespace AstraLauncher
         {
             string name = currentFile == null ? "Untitled.astra" : Path.GetFileName(currentFile);
             Text = (dirty ? "* " : "") + name + " - ASTRA IDE";
+            fileLabel.Text = name;
             saveButton.Enabled = dirty;
         }
 
