@@ -334,3 +334,29 @@ test("VM constants cannot be reassigned",()=>{
   const source="const limit := 10\nlimit = 11";
   assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/cannot reassign constant/);
 });
+
+test("strips a leading UTF-8 BOM and preserves source positions",()=>{
+  const ast=parse("\uFEFFspeak 1 + 2");
+  assert.equal(ast.body[0].line,1);
+  assert.equal(ast.body[0].column,1);
+  assert.equal(ast.body[0].value.line,1);
+});
+test("CLI diagnostics include source path, line and column",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-diagnostic-"));
+  try{
+    const file=join(dir,"bad.astra");
+    writeFileSync(file,'speak "unterminated\n',"utf8");
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"run",file],{encoding:"utf8"});
+    assert.notEqual(result.status,0);
+    assert.ok(result.stderr.includes(file));
+    assert.match(result.stderr,/:1:\d+:/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("type checker rejects invalid numeric unary operators with locations",()=>{
+  assert.throws(()=>new TypeChecker().check(parse('speak -"text"')),error=>{
+    assert.match(error.message,/Unary operator - expects number/);
+    assert.match(error.message,/line 1, column/);
+    return true;
+  });
+});
