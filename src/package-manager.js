@@ -207,7 +207,7 @@ export class PackageManager {
       await rejectSymlinks(packageRoot);
       lock.packages[name]={version:info.version,path:info.path,entry:info.entry,integrity:await directoryIntegrity(packageRoot)};
     }
-    await writeFile(this.lockPath,JSON.stringify(lock,null,2)+"\n","utf8");return lock;
+    await atomicWrite(this.lockPath,JSON.stringify(lock,null,2)+"\n");return lock;
   }
   async install(){
     await this.assertProjectLayout();
