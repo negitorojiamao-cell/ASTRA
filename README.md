@@ -81,7 +81,7 @@ speak factorial(5)
 |---|---|
 | Numbers, strings, booleans, null, arrays and maps | 数値・文字列・真偽値・null・配列・マップ |
 | Immutable constants, typed values and default function parameters | 定数・型注釈付き変数・関数のデフォルト引数 |
-| Runtime type annotations and generic collection types | 実行時の型注釈とジェネリックなコレクション型 |
+| Runtime type annotations, generic collections and inferred function returns | 実行時型注釈・ジェネリックコレクション・関数戻り値推論 |
 | Generic functions and type aliases | ジェネリック関数と型エイリアス |
 | Arithmetic, comparisons and short-circuit boolean operators | 算術・比較・短絡評価付き論理演算 |
 | Conditions, while/for loops, break and continue | 条件分岐・while/forループ・break・continue |
