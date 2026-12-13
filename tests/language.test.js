@@ -820,3 +820,150 @@ test("VM class methods and constructors support default parameters",async()=>{
   assert.deepEqual(output,expected);
   assert.deepEqual(output,[12,9]);
 });
+
+async function executeVM(source,options={}){
+  const output=[];
+  const machine=new VirtualMachine(value=>output.push(value),options);
+  const code=new BytecodeCompiler().compile(parse(source));
+  await machine.runAsync(code);
+  return output;
+}
+
+test("VM and interpreter have identical finally behavior on normal and throw paths",async()=>{
+  const normal=[
+    'try',
+    'speak "body"',
+    'finally',
+    'speak "cleanup"',
+    'end',
+    'speak "after"'
+  ].join("\n");
+  const thrown=[
+    'try',
+    'throw "failure"',
+    'catch problem',
+    'speak "caught: " + problem',
+    'finally',
+    'speak "cleanup"',
+    'end'
+  ].join("\n");
+  assert.deepEqual(await executeVM(normal),await execute(normal));
+  assert.deepEqual(await executeVM(thrown),await execute(thrown));
+  assert.deepEqual(await executeVM(normal),["body","cleanup","after"]);
+  assert.deepEqual(await executeVM(thrown),["caught: failure","cleanup"]);
+});
+
+test("VM and interpreter execute finally on return, break and continue",async()=>{
+  const returning=[
+    "fn getValue()",
+    "try",
+    "return 7",
+    "finally",
+    'speak "return cleanup"',
+    "end",
+    "end",
+    "speak getValue()"
+  ].join("\n");
+  const looping=[
+    "value n := 0",
+    "while n < 3 do",
+    "try",
+    "n += 1",
+    "if n == 2 then",
+    "continue",
+    "end",
+    "if n == 3 then",
+    "break",
+    "end",
+    "finally",
+    "speak n",
+    "end",
+    "end"
+  ].join("\n");
+  assert.deepEqual(await executeVM(returning),await execute(returning));
+  assert.deepEqual(await executeVM(looping),await execute(looping));
+  assert.deepEqual(await executeVM(returning),["return cleanup",7]);
+  assert.deepEqual(await executeVM(looping),[1,2,3]);
+});
+
+test("VM and interpreter preserve a pending error unless finally replaces it",async()=>{
+  const caught=[
+    "try",
+    "try",
+    'throw "original"',
+    "finally",
+    'speak "cleanup"',
+    "end",
+    "catch problem",
+    "speak problem",
+    "end"
+  ].join("\n");
+  const replaced=[
+    "try",
+    "try",
+    'throw "original"',
+    "finally",
+    'throw "replacement"',
+    "end",
+    "catch problem",
+    "speak problem",
+    "end"
+  ].join("\n");
+  assert.deepEqual(await executeVM(caught),await execute(caught));
+  assert.deepEqual(await executeVM(replaced),await execute(replaced));
+  assert.deepEqual(await executeVM(caught),["cleanup","original"]);
+  assert.deepEqual(await executeVM(replaced),["replacement"]);
+});
+
+test("VM async functions, await and std/async match interpreter results",async()=>{
+  const source=[
+    'import "std/async" as async',
+    "async fn later(n: number = 21): number",
+    "await async.sleep(1)",
+    "return n * 2",
+    "end",
+    "value first := later()",
+    "value second := later(10)",
+    'value ready := async.resolve("ready")',
+    "speak await first",
+    "speak await second",
+    "speak await ready"
+  ].join("\n");
+  assert.deepEqual(await executeVM(source),await execute(source));
+  assert.deepEqual(await executeVM(source),[42,20,"ready"]);
+});
+
+test("VM async methods and async exceptions match interpreter behavior",async()=>{
+  const source=[
+    'import "std/async" as async',
+    "class Worker",
+    'async fn work(self, value: number = 6): number',
+    "await async.sleep(1)",
+    "return value * 7",
+    "end",
+    "end",
+    "value worker := Worker()",
+    "speak await worker.work()",
+    "async fn fail()",
+    'throw "async failure"',
+    "end",
+    "try",
+    "await fail()",
+    "catch problem",
+    "speak problem",
+    "finally",
+    'speak "async cleanup"',
+    "end"
+  ].join("\n");
+  assert.deepEqual(await executeVM(source),await execute(source));
+  assert.deepEqual(await executeVM(source),[42,"async failure","async cleanup"]);
+});
+
+test("sync VM API remains synchronous",()=>{
+  const source="speak 6 * 7";
+  const code=new BytecodeCompiler().compile(parse(source));
+  const output=[];
+  const result=new VirtualMachine(value=>output.push(value)).run(code);
+  assert.deepEqual(output,[42]);
+  assert.ok(result.steps>0);
+});
