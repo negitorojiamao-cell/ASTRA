@@ -85,7 +85,11 @@ export class TypeChecker {
       }
       case "Return":
         if(!ctx.inFunction)this.error(n,"return outside a function");
-        else{const t=this.expression(n.value,scope,ctx);if(!this.compatible(t,ctx.returnType))this.error(n,"Return type "+t+" does not match "+ctx.returnType);}
+        else{
+          const t=this.expression(n.value,scope,ctx);
+          if(ctx.returnTypes)ctx.returnTypes.push({node:n,type:t});
+          else if(!this.compatible(t,ctx.returnType))this.error(n,"Return type "+t+" does not match "+ctx.returnType);
+        }
         break;
       case "Throw":this.expression(n.value,scope,ctx);break;
       case "Break":case "Continue":if(!ctx.loop)this.error(n,n.type.toLowerCase()+" outside a loop");break;
@@ -101,45 +105,31 @@ export class TypeChecker {
     }
   }
   block(nodes,scope,ctx){for(const n of nodes)this.statement(n,scope,ctx);}
-  collectReturns(nodes,out=[]){
-    for(const node of nodes){
-      if(node.type==="Return")out.push(node);
-      else if(node.type==="If"){this.collectReturns(node.consequent,out);this.collectReturns(node.alternate,out);}
-      else if(node.type==="While"||node.type==="For")this.collectReturns(node.body,out);
-      else if(node.type==="Try"){
-        this.collectReturns(node.body,out);
-        if(node.handler)this.collectReturns(node.handler.body,out);
-        this.collectReturns(node.finalizer,out);
-      }
-    }
-    return out;
-  }
   functionNode(n,parent,className=null,parentClass=null){
-    const scope=this.cloneScope(parent),generics=new Set(n.typeParams??[]);
+    const scope=this.cloneScope(parent),generics=new Set(n.typeParams??[]),returns=[];
     if(className){scope.readonly.delete("self");scope.set("self",className);}
     if(parentClass){scope.readonly.delete("super");scope.set("super",parentClass);}
-    const ctx={returnType:n.returnType??"any",inFunction:true,generics,loop:0,superType:parentClass};
+    const ctx={returnType:"any",returnTypes:returns,inFunction:true,generics,loop:0,superType:parentClass};
     for(const p of n.params){
       const defaultType=p.hasDefault?this.expression(p.defaultValue,scope,ctx):null;
       if(p.hasDefault&&p.annotation&&!this.isGeneric(p.annotation,ctx)&&!this.compatible(defaultType,p.annotation))this.error(n,"Default value for "+p.name+" has type "+defaultType+", expected "+p.annotation);
       scope.readonly.delete(p.name);scope.set(p.name,p.annotation??defaultType??"any");
     }
-    const returns=this.collectReturns(n.body);
+    this.block(n.body,scope,ctx);
     let inferredReturn=returns.length?null:"null";
     for(const returned of returns){
-      const actual=this.expression(returned.value,scope,ctx);
+      const actual=returned.type;
       if(inferredReturn===null)inferredReturn=actual;
       else if(!this.compatible(actual,inferredReturn)&&!this.compatible(inferredReturn,actual)){
-        this.error(returned,"Function "+n.name+" has inconsistent return types "+inferredReturn+" and "+actual);
+        this.error(returned.node,"Function "+n.name+" has inconsistent return types "+inferredReturn+" and "+actual);
         inferredReturn="any";
       }else if(this.compatible(inferredReturn,actual)&&!this.compatible(actual,inferredReturn)){
         inferredReturn=actual;
       }
+      if(n.returnType&&!this.compatible(actual,n.returnType))this.error(returned.node,"Return type "+actual+" does not match "+n.returnType);
     }
     const resolvedReturn=n.returnType??inferredReturn??"null";
     this.functionReturns.set(n,resolvedReturn);
-    ctx.returnType=resolvedReturn;
-    this.block(n.body,scope,ctx);
   }
   classFieldType(className,field){
     let cl=this.classes.get(className),guard=0;
