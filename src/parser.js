@@ -13,7 +13,11 @@ export class Parser {
     if(this.matchKeyword("type")){const name=this.consume("IDENT","Expected type name").value;this.consumeOp("=");const target=this.parseType();return{type:"TypeAlias",name,target};}
     if(this.matchKeyword("class")){
       const name=this.consume("IDENT","Expected class name").value;let parent=null;if(this.matchKeyword("extends"))parent=this.consume("IDENT","Expected parent class name").value;this.skipLines();const methods=[];
-      while(!this.check("EOF")&&!this.checkKeyword("end")){if(!this.checkKeyword("fn"))throw this.error("Class bodies can contain function methods");methods.push(this.statement());this.skipLines();}
+      while(!this.check("EOF")&&!this.checkKeyword("end")){
+        const asyncMethod=this.checkKeyword("async")&&this.peek(1).type==="KEYWORD"&&this.peek(1).value==="fn";
+        if(!this.checkKeyword("fn")&&!asyncMethod)throw this.error("Class bodies can contain function methods");
+        methods.push(this.statement());this.skipLines();
+      }
       this.consumeKeyword("end");return{type:"Class",name,parent,methods};
     }
     if(this.matchKeyword("speak"))return{type:"Speak",value:this.expression()};
