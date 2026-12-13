@@ -19,18 +19,20 @@ This roadmap separates verified current capabilities from proposed next work. A 
 
 ## Completed in current implementation / 現在実装・検証した範囲
 
-- VM functions, calls, recursion, closures, default parameters, returns, classes, constructors, instance fields, single inheritance, `super`, project-local file modules, cross-module calls, synchronous standard modules, `throw`, `try/catch`, immutable declarations and reachable stack/control-flow validation.
-- Source path/line/column diagnostics for CLI parse, static-check and interpreter errors; BOM handling for source and bytecode files.
-- Local transitive package installation and SHA-256 package content integrity in lockfile version 2.
+- VM functions, calls, recursion, closures, default parameters, returns, classes, constructors, instance fields, single inheritance, `super`, project-local file modules, cross-module calls, synchronous standard modules, `std/async`, `async fn`, `await`, `throw`, `try/catch/finally`, immutable declarations and reachable stack/control-flow validation.
+- CLI parse/type/runtime/VM/package errors use a file:line:column diagnostic prefix where a source position is available; unknown-location CLI errors use line 1, column 1. BOM handling is supported for source and bytecode files.
+- Local transitive package installation with exact semantic-version pins, cycle/conflict checks, lockfile dependency-set verification and SHA-256 package content integrity in lockfile version 2.
 - Windows PowerShell 5.1 ZIP launcher and debugger variable inspection.
 - A syntax-validating formatter for two-space block indentation; expression spacing and line wrapping are intentionally unchanged.
 - Package mutation checks verify lockfile integrity before add/remove and prevent removal of a package required by another installed package.
 
 ## Remaining reliability work / 残る信頼性課題
 
-- Property-based/fuzz testing, richer error codes, stronger module-cycle/cache invalidation policies, VM async/await and finally support, and additional hostile-bytecode limits.
-- The formatter is indentation-only; canonical expression formatting and editor integration remain open.
-- Exact/pinned local dependency resolution is implemented; semantic-version ranges and remote registry resolution are not.
+- Property-based/fuzz testing, stable machine-readable error codes and broader hostile-bytecode validation remain open.
+- The formatter validates syntax and normalizes block indentation only; full expression formatting and editor integration remain open.
+- The static checker remains best-effort and is not a formally sound type system; union types, flow-sensitive narrowing and complete definite-assignment analysis are not implemented.
+- Package resolution is local-folder based and requires exact version pins. Semantic-version ranges, remote registry access, package signing and reproducible remote fetches are not implemented.
+- Native compilation, optimization, worker-thread parallelism, cancellation, a language server and a full IDE debugger remain outside this milestone.
 
 ## Phase 1 — Reliability / 信頼性の強化
 
