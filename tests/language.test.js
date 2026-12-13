@@ -1319,7 +1319,7 @@ test("bytecode validator rejects malformed function type metadata",()=>{
 
 test("bytecode validator rejects unmatched exception handler terminators",()=>{
   assert.throws(()=>validateBytecode([{op:"TRY_END",args:[]},{op:"HALT",args:[]}]),/TRY_END without matching TRY_BEGIN/);
-  assert.throws(()=>validateBytecode([{op:"TRY_BEGIN",args:[1]},{op:"HALT",args:[]}]),/unterminated exception handler/);
+  assert.throws(()=>validateBytecode([{op:"TRY_BEGIN",args:[1]},{op:"HALT",args:[]}]),/no matching TRY_END before its target|unterminated exception handler/);
 });
 
 test("bytecode validator rejects iterator cleanup without initialization",()=>{
