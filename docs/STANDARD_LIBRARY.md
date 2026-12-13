@@ -47,7 +47,7 @@ The random module is not intended for cryptographic use.
 - `range(end)` returns integers from zero up to, but not including, end.
 - `range(start, end)` returns integers from start up to, but not including, end.
 
-Bounds must be integers. The range length is limited to 50,000 values.
+Bounds and an optional step must be safe integers. The optional third argument may be negative for descending ranges, must not be zero, and the range length is limited to 50,000 values.
 
 ```astra
 import "std/sequence" as sequence
@@ -55,6 +55,11 @@ for i in sequence.range(1, 4) do
   speak i
 end
 ```
+
+## std/json
+
+- `parse(text)` parses JSON text. JSON objects become ASTRA maps and JSON arrays remain arrays.
+- `stringify(value, space?)` serializes ASTRA maps and arrays. Map keys must be strings; circular and non-JSON values are rejected. `space` accepts an integer from 0 to 10 or a string up to 10 characters.
 
 ## std/async
 
