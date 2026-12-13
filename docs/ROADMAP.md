@@ -17,6 +17,18 @@ This roadmap separates verified current capabilities from proposed next work. A 
 - CI: Node.js 18/20/22 on Linux and Node.js 22 on Windows.  
   CI：LinuxのNode.js 18/20/22、およびWindowsのNode.js 22。
 
+## Completed in current implementation / 現在実装・検証した範囲
+
+- VM functions, calls, recursion, closures, returns, immutable declarations and reachable stack/control-flow validation.
+- Source path/line/column diagnostics for CLI parse, static-check and interpreter errors; BOM handling for source and bytecode files.
+- Local transitive package installation and SHA-256 package content integrity in lockfile version 2.
+- Windows PowerShell 5.1 ZIP launcher and debugger variable inspection.
+
+## Remaining reliability work / 残る信頼性課題
+
+- Property-based/fuzz testing, richer error codes, stronger module-cycle detection and full bytecode hostile-input limits.
+- Exact/pinned local dependency resolution is implemented; semantic-version ranges and remote registry resolution are not.
+
 ## Phase 1 — Reliability / 信頼性の強化
 
 **Goal:** Make behavior predictable before adding more syntax.  
