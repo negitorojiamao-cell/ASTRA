@@ -421,7 +421,7 @@ class BytecodeThrown extends Error{constructor(value){super(String(value));this.
 const VM_CONSTANTS=Symbol("ASTRA VM constant bindings");
 export class VirtualMachine {
   constructor(output=console.log,options={}){
-    this.output=output;this.maxSteps=options.maxSteps??500000;this.budget=options.budget??{steps:0,maxSteps:this.maxSteps,callDepth:0,maxCallDepth:1000};
+    this.output=output;this.maxSteps=options.maxSteps??500000;this.budget=options.budget??{steps:0,maxSteps:this.maxSteps,callDepth:0,maxCallDepth:options.maxCallDepth??1000};
     this.baseDir=resolve(options.baseDir??process.cwd());
     this.projectDir=resolve(options.projectDir??this.baseDir);
     this.dependencies=options.dependencies??{};
@@ -437,7 +437,7 @@ export class VirtualMachine {
   }
   async runAsync(code){
     validateBytecode(code);
-    return this.consumeAsync(this.execute(code));
+    return this.consumeAsync(this.execute(code,{asyncMode:true}));
   }
   async consumeAsync(iterator){
     let step=iterator.next();
@@ -463,7 +463,7 @@ export class VirtualMachine {
       dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace
     });
     if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA VM: call-depth limit exceeded");}
-    try{return await runner.consumeAsync(runner.execute(fn.code,{entry:fn.entry,scopes:[...fn.closureScopes,scope],functionRoot:true}));}
+    try{return await runner.consumeAsync(runner.execute(fn.code,{entry:fn.entry,scopes:[...fn.closureScopes,scope],functionRoot:true,asyncMode:true}));}
     finally{this.budget.callDepth--;}
   }
   *execute(code,options={}){
@@ -475,7 +475,7 @@ export class VirtualMachine {
     };
     let scopes=options.scopes??[rootScope];for(const scope of scopes)ensureConstants(scope);
     let iterators=new Map(),pc=options.entry??0,steps=0,activeCode=code;
-    const functionRoot=Boolean(options.functionRoot);
+    const functionRoot=Boolean(options.functionRoot),asyncMode=Boolean(options.asyncMode);
     const frames=[],handlers=[];
     const pop=()=>{
       if(!stack.length){
@@ -615,7 +615,7 @@ export class VirtualMachine {
           frames.push({returnPc:pc,stackBase,scopes,iterators,constructInstance,handlerDepth:handlers.length,code:activeCode});
           scopes=[...fn.closureScopes,scope];iterators=new Map();activeCode=fn.code??activeCode;pc=fn.entry;break;
         }
-        case "IMPORT":{let imported;try{imported=this.importModule(a[0]);}catch(error){if(!/asynchronous bytecode requires runAsync/.test(String(error?.message)))throw error;imported=yield this.importModuleAsync(a[0]);}define(a[1],imported);break;}
+        case "IMPORT":{const imported=asyncMode?yield this.importModuleAsync(a[0]):this.importModule(a[0]);define(a[1],imported);break;}
         case "TRY_BEGIN":handlers.push({catchPc:a[0],stackDepth:stack.length,scopes:scopes.slice(),iterators:new Map(iterators),frameDepth:frames.length,code:activeCode});break;
         case "TRY_END":{const active=handlers[handlers.length-1];if(!active||active.frameDepth!==frames.length)throw new Error("ASTRA VM: exception handler stack mismatch");handlers.pop();break;}
         case "AWAIT":{
@@ -771,6 +771,9 @@ export class VirtualMachine {
     try{
       const program=new Parser(new Lexer(readFileSync(realPath,"utf8")).scan()).parse();
       const code=new BytecodeCompiler().compile(program);
+      const functionRanges=code.flatMap((item,index)=>item.op==="MAKE_FUNCTION"||item.op==="MAKE_ASYNC_FUNCTION"?[{start:item.args[1],end:item.args[2]}]:item.op==="MAKE_CLASS"?item.args[2].map(method=>({start:method.entry,end:method.end})):[]);
+      const hasTopLevelAwait=code.some((item,index)=>item.op==="AWAIT"&&!functionRanges.some(range=>range.start<=index&&index<range.end));
+      if(hasTopLevelAwait)throw new Error("ASTRA VM: asynchronous bytecode requires runAsync()");
       const child=new VirtualMachine(this.output,{
         maxSteps:this.maxSteps,budget:this.budget,baseDir:dirname(realPath),projectDir:this.projectDir,
         dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace
