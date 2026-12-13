@@ -136,7 +136,7 @@ async function main(){
     return;
   }
   const context=await projectContext(dirname(absolute));
-  if(command==="debug"){await debugProgram(program,{...context,baseDir:dirname(absolute)});return;}
+  if(command==="debug"){await debugProgram(program,{...context,baseDir:dirname(absolute),sourceFile:absolute});return;}
   await new Interpreter(console.log,{...context,baseDir:dirname(absolute),sourceFile:absolute}).run(program);
 }
 main().catch(error=>{console.error("ASTRA error:",error.message);process.exitCode=1;});
