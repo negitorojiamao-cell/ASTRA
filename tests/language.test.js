@@ -948,3 +948,73 @@ test("VM and interpreter match nested finally execution order",async()=>{
   assert.deepEqual(executeVM(source),await execute(source));
   assert.deepEqual(executeVM(source),["inner body","inner cleanup","outer body","outer cleanup"]);
 });
+
+async function executeVMAsync(source,options={}){
+  const output=[];
+  const vm=new VirtualMachine(value=>output.push(value),options);
+  await vm.runAsync(new BytecodeCompiler().compile(parse(source)));
+  return output;
+}
+
+test("VM async functions, await and std/async match interpreter values",async()=>{
+  const source=[
+    'import "std/async" as async',
+    "async fn later(n: number = 21): number",
+    "await async.sleep(1)",
+    "return n * 2",
+    "end",
+    "value first := later()",
+    "value second := later(10)",
+    'value ready := async.resolve("ready")',
+    "speak await first",
+    "speak await second",
+    "speak await ready"
+  ].join("\n");
+  assert.deepEqual(await executeVMAsync(source),await execute(source));
+  assert.deepEqual(await executeVMAsync(source),[42,20,"ready"]);
+});
+
+test("VM async methods and constructors match interpreter behavior",async()=>{
+  const source=[
+    'import "std/async" as async',
+    "class Worker",
+    "async fn init(self)",
+    'self.ready = await async.resolve(true)',
+    "end",
+    "async fn work(self, value: number = 6): number",
+    "return await async.resolve(value * 7)",
+    "end",
+    "end",
+    "value worker := Worker()",
+    "speak worker.ready",
+    "speak await worker.work()"
+  ].join("\n");
+  assert.deepEqual(await executeVMAsync(source),await execute(source));
+  assert.deepEqual(await executeVMAsync(source),[true,42]);
+});
+
+test("VM async failures flow through catch and finally exactly like the interpreter",async()=>{
+  const source=[
+    "async fn fail()",
+    'throw "async failure"',
+    "end",
+    "try",
+    "await fail()",
+    "catch problem",
+    "speak problem",
+    "finally",
+    'speak "async cleanup"',
+    "end"
+  ].join("\n");
+  assert.deepEqual(await executeVMAsync(source),await execute(source));
+  assert.deepEqual(await executeVMAsync(source),["async failure","async cleanup"]);
+});
+
+test("synchronous VM entry point rejects awaited bytecode with a clear API hint",()=>{
+  const source=[
+    'import "std/async" as async',
+    'speak await async.resolve("ready")'
+  ].join("\n");
+  const code=new BytecodeCompiler().compile(parse(source));
+  assert.throws(()=>new VirtualMachine(()=>{}).run(code),/asynchronous bytecode requires runAsync/);
+});
