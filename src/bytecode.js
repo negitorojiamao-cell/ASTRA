@@ -14,13 +14,20 @@ export class BytecodeCompiler {
   }
   patch(at,argIndex,value){this.instructions[at].args[argIndex]=value;}
   emitScopeUnwind(targetDepth){for(let d=this.scopeDepth;d>targetDepth;d--)this.emit("EXIT_SCOPE");}
-  beginTry(target,finalizer=null){const at=this.emit("TRY_BEGIN",target);this.tryStack.push(finalizer?{finalizer}:null);this.activeTryDepth++;return at;}
+  beginTry(target,finalizer=null){const at=this.emit("TRY_BEGIN",target);this.tryStack.push(finalizer?{finalizer,scopeDepth:this.scopeDepth}:null);this.activeTryDepth++;return at;}
   endTry(){if(this.activeTryDepth<=0||!this.tryStack.length)throw new Error("ASTRA VM compile error: exception handler stack underflow");this.emit("TRY_END");this.activeTryDepth--;this.tryStack.pop();}
   emitControlTransfer(targetDepth=0){
     const savedStack=this.tryStack,savedDepth=this.activeTryDepth;
     for(let i=savedStack.length-1;i>=targetDepth;i--){
       this.emit("TRY_END");this.activeTryDepth--;
-      if(savedStack[i]?.finalizer){this.tryStack=savedStack.slice(0,i);for(const child of savedStack[i].finalizer)this.statement(child);}
+      if(savedStack[i]?.finalizer){
+        const currentScopeDepth=this.scopeDepth;
+        this.emitScopeUnwind(savedStack[i].scopeDepth);
+        this.scopeDepth=savedStack[i].scopeDepth;
+        this.tryStack=savedStack.slice(0,i);
+        for(const child of savedStack[i].finalizer)this.statement(child);
+        this.scopeDepth=currentScopeDepth;
+      }
     }
     this.tryStack=savedStack;this.activeTryDepth=savedDepth;
   }
@@ -75,7 +82,7 @@ export class BytecodeCompiler {
       }
       case "Return":
         if(this.functionDepth===0)throw this.unsupported("statement","return outside a function");
-        this.expression(node.value);{const temporary="\\0astra_return_"+(++this.tempCounter);this.emit("DECLARE",temporary);this.emitControlTransfer(0);this.emit("LOAD",temporary);this.emit("RETURN");}return;
+        this.expression(node.value);this.emitControlTransfer(0);this.emit("RETURN");return;
       case "Throw":
         this.expression(node.value);this.emit("THROW");return;
       case "Import":
