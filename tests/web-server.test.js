@@ -17,7 +17,7 @@ test("serves the local editor and runs ASTRA source over HTTP",async()=>{
     assert.equal(response.status,200);
     const result=await response.json();
     assert.equal(result.ok,true);
-    assert.deepEqual(result.output,["'web works'","5"]);
+    assert.deepEqual(result.output,["web works","5"]);
   }finally{await app.close();}
 });
 
