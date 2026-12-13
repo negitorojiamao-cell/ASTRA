@@ -1405,3 +1405,22 @@ test("bytecode validator rejects exception handlers without a matching close bef
     {op:"HALT",args:[]}
   ]),/no matching TRY_END before its target/);
 });
+
+
+test("interpreter and VM enforce the same call-depth limit for synchronous recursion",async()=>{
+  const source='fn descend(n: number): number\\nif n <= 0 then\\nreturn 0\\nend\\nreturn descend(n - 1)\\nend\\nspeak descend(8)';
+  const interpreter=new Interpreter(()=>{},{maxCallDepth:3});
+  const vm=new VirtualMachine(()=>{},{maxCallDepth:3});
+  await assert.rejects(interpreter.run(parse(source)),/call-depth limit exceeded/);
+  assert.equal(interpreter.budget.callDepth,0);
+  assert.throws(()=>vm.run(new BytecodeCompiler().compile(parse(source))),/call-depth limit exceeded/);
+  assert.equal(vm.budget.callDepth,0);
+});
+
+test("VM releases synchronous call-depth budget when an exception is caught",()=>{
+  const source='fn fail()\\nthrow "failure"\\nend\\ntry\\nfail()\\ncatch error\\nspeak error\\nend';
+  const output=[],vm=new VirtualMachine(v=>output.push(v),{maxCallDepth:2});
+  vm.run(new BytecodeCompiler().compile(parse(source)));
+  assert.deepEqual(output,["failure"]);
+  assert.equal(vm.budget.callDepth,0);
+});
