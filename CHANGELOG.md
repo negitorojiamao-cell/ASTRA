@@ -17,6 +17,21 @@ ASTRA言語の主な変更点を記録します。
 - Static checking now rejects reassignment to constants and validates default parameter values and call arity.
 - Windows CI now covers Node.js 18, 20 and 22.
 
+## [Unreleased] — VM, diagnostics and package hardening / VM・診断・パッケージの強化
+
+### Added / 追加
+
+- VM function definitions, calls, recursion, lexical closures and return values.
+- VM immutable declaration opcode and static control-flow stack validation.
+- Recursive local package installation with SHA-256 lockfile integrity.
+- UTF-8 BOM stripping, file/line/column diagnostics and PowerShell 5.1 launcher.
+- Debugger source positions and visible-local inspection.
+
+### Improved / 改善
+
+- Static type checking rejects invalid numeric unary operators.
+- Windows CI exercises Node.js 18, 20 and 22 plus PowerShell 5.1 launcher input.
+
 ## [1.0.0] - 2026-12-13
 
 ### Added / 追加
