@@ -14,8 +14,8 @@ This roadmap separates verified current capabilities from proposed next work. A 
   ローカルファイルモジュールとローカルフォルダ方式のパッケージ管理。
 - Best-effort static checker, AST step debugger and subset bytecode VM.  
   補助的な静的チェッカー、ASTステップデバッガ、一部構文対応のバイトコードVM。
-- CI: Node.js 18/20/22 on Linux and Node.js 22 on Windows.  
-  CI：LinuxのNode.js 18/20/22、およびWindowsのNode.js 22。
+- CI: Node.js 18/20/22 on both Linux and Windows.  
+  CI：LinuxとWindows双方のNode.js 18/20/22。
 
 ## Completed in current implementation / 現在実装・検証した範囲
 
