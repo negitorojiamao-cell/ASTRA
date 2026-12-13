@@ -100,7 +100,6 @@ Run commands from the repository or project directory.
 
 | Command | English | 日本語 |
 |---|---|---|
-| `format file.astra` | Format source code in place | ソースコードを整形 |
 | `run file.astra` | Run with the interpreter | インタプリタで実行 |
 | `check file.astra` | Parse and perform best-effort static checks | 構文解析と簡易静的チェック |
 | `compile file.astra` | Compile the VM-supported subset to JSON bytecode | VM対応構文をJSONバイトコードに変換 |
@@ -130,9 +129,9 @@ npm test
 
 ## VM compatibility / VMの対応範囲
 
-The bytecode compiler intentionally rejects unsupported syntax. The VM supports variables, expressions, arrays, maps, branches, loops and loop control. Functions, classes, modules, exceptions and async code currently run through the interpreter only.
+The bytecode compiler intentionally rejects unsupported syntax. The VM supports variables, immutable bindings, expressions, arrays, maps, branches, loops, function declarations, calls, recursion, closures and returns. Classes, exceptions, file modules, default parameters and async code remain interpreter-only. The validator checks instruction operands, jump bounds, function regions, control-flow boundaries and statically reachable stack heights.
 
-バイトコードコンパイラは未対応の構文を明示的に拒否します。VMは変数・式・配列・マップ・条件分岐・ループ・ループ制御に対応しています。関数・クラス・モジュール・例外・非同期処理は現時点ではインタプリタ専用です。
+バイトコードコンパイラは未対応構文を明示的に拒否します。VMは変数・定数・式・配列・マップ・条件分岐・ループ・関数定義・呼び出し・再帰・クロージャ・returnに対応しています。クラス・例外・ファイルモジュール・デフォルト引数・非同期処理はインタプリタ専用です。検証器は命令引数・ジャンプ先・関数領域・制御フロー境界・到達可能な命令のスタック高さを検査します。
 
 ## Local packages / ローカルパッケージ
 
