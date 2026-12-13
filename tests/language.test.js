@@ -440,3 +440,17 @@ test("type checker rejects unannotated functions with incompatible return types"
   ].join("\n");
   assert.throws(()=>new TypeChecker().check(parse(source)),/inconsistent return types/);
 });
+
+test("VM CLI errors include source path, line and column",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-vm-location-"));
+  try{
+    const file=join(dir,"bad.astra");
+    writeFileSync(file,"speak 10 / 0\n","utf8");
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"vm",file],{encoding:"utf8"});
+    assert.notEqual(result.status,0);
+    assert.ok(result.stderr.includes(file));
+    assert.match(result.stderr,/:1:\d+:/);
+    assert.match(result.stderr,/Division by zero/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
