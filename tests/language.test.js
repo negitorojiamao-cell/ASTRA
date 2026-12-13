@@ -1176,3 +1176,22 @@ test("CLI package errors include a manifest path, line and column",()=>{
     assert.match(result.stderr,/exact semantic version/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("formatter preserves async, finally, default parameters, classes and generics idempotently",()=>{
+  const source=[
+    "class Box",
+    "async fn resolve<T>(self, items: array<T>, fallback: T = items[0]): T",
+    "try",
+    "return await async.resolve(fallback)",
+    "finally",
+    'speak "cleanup"',
+    "end",
+    "end",
+    "end"
+  ].join("\n")+"\n";
+  const formatted=formatSource(source);
+  assert.equal(formatSource(formatted),formatted);
+  assert.doesNotThrow(()=>parse(formatted));
+  assert.match(formatted,/async fn resolve<T>/);
+  assert.match(formatted,/finally/);
+});
