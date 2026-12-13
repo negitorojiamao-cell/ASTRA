@@ -1,0 +1,48 @@
+# ASTRA Sales Report
+# A runnable sample using arrays, maps, loops, conditions and functions.
+
+fn lineTotal(item: map<string, any>): number
+  return item["price"] * item["sold"]
+end
+
+value products := [
+  {"name": "Keyboard", "price": 8500, "sold": 8},
+  {"name": "Mouse", "price": 3200, "sold": 15},
+  {"name": "Monitor", "price": 29800, "sold": 4}
+]
+
+value totalRevenue := 0
+value totalUnits := 0
+value bestName := ""
+value bestRevenue := 0
+
+speak "=== ASTRA SALES REPORT ==="
+
+for item in products do
+  value revenue := lineTotal(item)
+  totalRevenue += revenue
+  totalUnits += item["sold"]
+
+  speak item["name"] + ": " + item["sold"] + " units / " + revenue + " yen"
+
+  if revenue > bestRevenue then
+    bestRevenue = revenue
+    bestName = item["name"]
+  end
+end
+
+value tax := totalRevenue * 0.10
+value totalWithTax := totalRevenue + tax
+
+speak "--------------------------"
+speak "Products sold: " + totalUnits
+speak "Revenue: " + totalRevenue + " yen"
+speak "Estimated tax (10%): " + tax + " yen"
+speak "Total with tax: " + totalWithTax + " yen"
+speak "Top revenue item: " + bestName
+
+if totalRevenue >= 100000 then
+  speak "Status: TARGET ACHIEVED"
+else
+  speak "Status: KEEP GROWING"
+end
