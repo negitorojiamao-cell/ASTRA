@@ -387,6 +387,7 @@ test("package manager rejects corrupted lockfiles and missing package sources",a
     const pm=new PackageManager(dir);await pm.init("test-app");
     writeFileSync(join(dir,"astra.lock.json"),"{broken","utf8");
     await assert.rejects(pm.install(),/Cannot read astra.lock.json/);
+    writeFileSync(join(dir,"astra.lock.json"),JSON.stringify({lockVersion:2,project:{name:"test-app",version:"1.0.0"},packages:{}}),"utf8");
     await assert.rejects(pm.add("missing",join(dir,"not-found")),/ENOENT|no such file|Local package/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
@@ -707,11 +708,11 @@ test("bytecode validator rejects jumps that cross function boundaries",()=>{
 test("package manager protects required dependencies and verifies before adding",async()=>{
   const dir=mkdtempSync(join(tmpdir(),"astra-pkg-protect-"));
   try{
-    const project=join(dir,"project"),core=join(dir,"core"),root=join(dir,"root");
-    mkdirSync(project);mkdirSync(core);mkdirSync(root);
+    const project=join(dir,"project"),root=join(dir,"root"),core=join(root,"vendor","core");
+    mkdirSync(project);mkdirSync(root);mkdirSync(core,{recursive:true});
     writeFileSync(join(core,"astra-package.json"),JSON.stringify({name:"core",version:"1.0.0",entry:"main.astra"}));
     writeFileSync(join(core,"main.astra"),"export value answer := 42\n","utf8");
-    writeFileSync(join(root,"astra-package.json"),JSON.stringify({name:"root",version:"1.0.0",entry:"main.astra",dependencies:{core:{path:"../core",version:"1.0.0"}}}));
+    writeFileSync(join(root,"astra-package.json"),JSON.stringify({name:"root",version:"1.0.0",entry:"main.astra",dependencies:{core:{path:"vendor/core",version:"1.0.0"}}}));
     writeFileSync(join(root,"main.astra"),'import "core" as core\nexport value answer := core.answer\n',"utf8");
     const pm=new PackageManager(project);
     await pm.init("test-app");
