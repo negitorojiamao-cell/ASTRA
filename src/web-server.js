@@ -103,5 +103,5 @@ export async function startWebServer(port=4317,options={}){
   console.log("ASTRA Web UI is ready / ASTRA Web UIを起動しました");
   console.log("Open / ブラウザで開く: "+url);
   if(options.openBrowser!==false)openBrowser(url);
-  return{server,url,close:()=>new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))};
+  return{server,url,close:()=>new Promise((resolve,reject)=>{server.close(error=>error?reject(error):resolve());server.closeAllConnections?.();})};
 }
