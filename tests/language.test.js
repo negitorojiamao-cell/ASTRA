@@ -259,19 +259,29 @@ test("supports default function parameters and ordered defaults",async()=>{
     'fn greet(name: string, prefix: string = "Hello "): string\nreturn prefix + name\nend\nspeak greet("ASTRA")\nspeak greet("Ada", "Welcome ")'
   ),["Hello ASTRA","Welcome Ada"]);
   assert.deepEqual(await execute(
-    "fn scale(value: number, factor: number = value): number\nreturn value * factor\nend\nspeak scale(4)\nspeak scale(4, 3)"
+    "fn scale(base: number, factor: number = base): number\nreturn base * factor\nend\nspeak scale(4)\nspeak scale(4, 3)"
   ),[16,12]);
   await assert.rejects(execute("fn add(a, b = 1)\nreturn a + b\nend\nspeak add()"),/expects 1-2 argument/);
   assert.throws(()=>parse("fn invalid(a = 1, b)\nreturn a + b\nend"),/Required parameters cannot follow default parameters/);
   assert.equal(new TypeChecker().check(parse('fn greet(name: string, prefix: string = "Hello "): string\nreturn prefix + name\nend\nspeak greet("ASTRA")')).ok,true);
 });
 test("provides JSON parsing and serialization through std/json",async()=>{
-  assert.deepEqual(await execute(
-    'import "std/json" as json\nvalue data := json.parse("{\\\\"name\\\\":\\\\"Ada\\\\",\\\\"scores\\\\":[3,5]}")\nspeak data["name"]\nspeak data["scores"][1]\nspeak json.stringify(data)'
-  ),["Ada",5,'{"name":"Ada","scores":[3,5]}']);
-  assert.deepEqual(await execute(
-    'import "std/json" as json\nvalue data := json.parse("{\\\\"ok\\\\":true}")\nspeak json.stringify(data, 2)'
-  ),['{\n  "ok": true\n}']);
+  const jsonText=JSON.stringify('{"name":"Ada","scores":[3,5]}');
+  const prettyText=JSON.stringify('{"ok":true}');
+  const source=[
+    'import "std/json" as json',
+    'value data := json.parse('+jsonText+')',
+    'speak data["name"]',
+    'speak data["scores"][1]',
+    'speak json.stringify(data)'
+  ].join("\n");
+  assert.deepEqual(await execute(source),["Ada",5,'{"name":"Ada","scores":[3,5]}']);
+  const prettySource=[
+    'import "std/json" as json',
+    'value data := json.parse('+prettyText+')',
+    'speak json.stringify(data, 2)'
+  ].join("\n");
+  assert.deepEqual(await execute(prettySource),['{\n  "ok": true\n}']);
   await assert.rejects(execute('import "std/json" as json\nspeak json.parse("{bad}")'),/JSON|position|property/i);
   await assert.rejects(execute('import "std/json" as json\nvalue data := {1: "not a JSON key"}\nspeak json.stringify(data)'),/string map keys/);
 });
