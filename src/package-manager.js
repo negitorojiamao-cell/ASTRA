@@ -177,7 +177,7 @@ export class PackageManager {
           const packageManifestPath=join(packageRoot,"astra-package.json");
           if(!await exists(packageManifestPath))throw new Error("Installed package metadata is missing: "+name);
           let metadata;
-          try{metadata=JSON.parse((await readFile(packageManifestPath,"utf8")).replace(/^\\uFEFF/,""));}
+          try{metadata=JSON.parse((await readFile(packageManifestPath,"utf8")).replace(/^\uFEFF/,""));}
           catch(error){throw new Error("Cannot read installed package metadata for "+name+": "+error.message);}
           if(metadata.name!==name||metadata.version!==info.version||metadata.entry!==info.entry)throw new Error("Installed package metadata does not match manifest: "+name);
           for(const [dependencyName,dependency] of Object.entries(metadata.dependencies??{})){
