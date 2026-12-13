@@ -153,6 +153,7 @@ async function main(){
   }
   if(command==="compile"){
     try{
+      new TypeChecker().check(program);
       const bytecode=new BytecodeCompiler().compile(program);
       const destination=resolve(args[1]??file.replace(/\.astra$/i,".ab.json"));
       await writeFile(destination,JSON.stringify({format:"ASTRA-BYTECODE",version:1,source:file,instructions:bytecode},null,2)+"\n","utf8");
@@ -163,6 +164,7 @@ async function main(){
   if(command==="vm"){
     const context=await projectContext(dirname(absolute));
     try{
+      new TypeChecker().check(program);
       const code=new BytecodeCompiler().compile(program);
       const result=await new VirtualMachine(console.log,{...context,baseDir:dirname(absolute)}).runAsync(code);
       console.log("VM finished in",result.steps,"steps");
