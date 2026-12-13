@@ -6,6 +6,18 @@
 - npm (included with Node.js) / Node.jsに付属するnpm
 - No Python or third-party runtime packages are required. / Pythonや実行時の外部パッケージは不要です。
 
+## Windows install without Git and without global installation
+
+Extract the `main` ZIP, open Windows PowerShell 5.1 in the extracted folder, then run:
+
+```powershell
+.\\astra.ps1 --version
+.\\astra.ps1 run examples\\hello.astra
+.\\astra.ps1 check examples\\hello.astra
+```
+
+The launcher calls the repository's `bin/astra.js` directly. It does not require Git, Python, or a global npm installation. Node.js 18 or newer is required.
+
 ## Windows install without Git / GitなしでWindowsにインストール
 
 Git is not required. Download the repository ZIP using PowerShell, extract it, and install the local Node.js package.
