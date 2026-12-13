@@ -403,3 +403,40 @@ test("debugger events expose source positions and visible local values",async()=
   assert.ok(events.some(event=>event.node==="Speak"&&event.line===2&&event.column===1&&event.score===42));
   assert.deepEqual(output,[42]);
 });
+
+test("type checker infers unannotated function and method return types",()=>{
+  const valid=parse([
+    "fn increment(n: number)",
+    "return n + 1",
+    "end",
+    "value answer: number := increment(41)",
+    "class Counter",
+    "fn read(self)",
+    "return 42",
+    "end",
+    "end",
+    "value counter := Counter()",
+    "value result: number := counter.read()"
+  ].join("\n"));
+  assert.equal(new TypeChecker().check(valid).ok,true);
+  const invalid=parse([
+    "fn label()",
+    'return "not a number"',
+    "end",
+    "value score: number := label()"
+  ].join("\n"));
+  assert.throws(()=>new TypeChecker().check(invalid),/Cannot assign string to number/);
+});
+test("type checker rejects unannotated functions with incompatible return types",()=>{
+  const source=[
+    "fn choose(flag: boolean)",
+    "if flag then",
+    "return 1",
+    "else",
+    'return "one"',
+    "end",
+    "end",
+    "speak choose(true)"
+  ].join("\n");
+  assert.throws(()=>new TypeChecker().check(parse(source)),/inconsistent return types/);
+});
