@@ -321,7 +321,9 @@ export function validateBytecode(code){
     const ins=code[index],args=ins.args,key=ownerKey(index);
     if(ins.op==="TRY_BEGIN"){
       tryBegins.set(key,(tryBegins.get(key)??0)+1);
+      if(args[0]<=index)throw new Error("ASTRA bytecode: exception handler target must follow TRY_BEGIN at "+index);
       if(ownerKey(args[0])!==key)throw new Error("ASTRA bytecode: exception handler crosses function boundary at "+index);
+      if(!code.slice(index+1,args[0]).some(item=>item.op==="TRY_END"))throw new Error("ASTRA bytecode: exception handler has no matching TRY_END before its target at "+index);
     }else if(ins.op==="TRY_END"){
       if(!tryBegins.get(key))throw new Error("ASTRA bytecode: TRY_END without matching TRY_BEGIN at "+index);
       tryEnds.set(key,(tryEnds.get(key)??0)+1);
