@@ -32,7 +32,7 @@ Usage:
   astra --help                 Show this help
 
 The VM supports values, maps, constants, expressions, branches, loops, function calls, recursion, closures, classes, file modules, try/catch and synchronous standard modules.
-Async/await, finally, default parameters and std/async use the interpreter.
+Async/await, finally and std/async use the interpreter. Function and class-method default parameters are supported in the VM.
 `;
 function fileDiagnostic(error,file){
   const message=String(error.message??error);
