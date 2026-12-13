@@ -311,7 +311,13 @@ export class VirtualMachine {
     constantBindings.set(rootScope,new Set());
     let scopes=[rootScope],iterators=new Map(),pc=0,steps=0;
     const frames=[],handlers=[];
-    const pop=()=>{if(!stack.length)throw new Error("ASTRA VM: stack underflow");return stack.pop();};
+    const pop=()=>{
+      if(!stack.length){
+        const pcNow=pc-1,history=code.slice(Math.max(0,pcNow-5),pcNow+1).map(item=>item.op).join(" -> ");
+        throw new Error("ASTRA VM: stack underflow at instruction "+pcNow+" ("+(code[pcNow]?.op??"unknown")+"); recent opcodes: "+history);
+      }
+      return stack.pop();
+    };
     const get=name=>{for(let i=scopes.length-1;i>=0;i--)if(scopes[i].has(name))return scopes[i].get(name);throw new Error("ASTRA VM: unknown variable '"+name+"'");};
     const define=(name,value,constant=false)=>{const scope=scopes[scopes.length-1];if(scope.has(name))throw new Error("ASTRA VM: variable '"+name+"' already declared in this scope");scope.set(name,value);if(constantBindings.get(scope)?.has(name))throw new Error("ASTRA VM: duplicate constant");if(constant&&!constantBindings.has(scope))constantBindings.set(scope,new Set());if(constant)constantBindings.get(scope).add(name);};
     const assign=(name,value)=>{for(let i=scopes.length-1;i>=0;i--)if(scopes[i].has(name)){if(constantBindings.get(scopes[i])?.has(name))throw new Error("ASTRA VM: cannot reassign constant '"+name+"'");scopes[i].set(name,value);return;}throw new Error("ASTRA VM: unknown variable '"+name+"'");};
