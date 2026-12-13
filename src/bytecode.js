@@ -428,7 +428,7 @@ export class VirtualMachine {
           throw error;
         }
       }
-      if(this.trace)this.trace({pc:pc-1,op:instruction.op,stackDepth:stack.length,top:stack[stack.length-1]});
+      if(this.trace)this.trace({pc:pc-1,op:instruction.op,stackDepth:stack.length,stackKinds:stack.map(value=>value?.kind??typeof value),scopes:scopes.map(scope=>Array.from(scope.keys()))});
     }
     return{stack,environment:scopes[0],steps};
   }
