@@ -1244,3 +1244,13 @@ test("CLI compile and VM commands run static type checks before compilation",()=
     }
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test("VM matches interpreter collection and string member methods",async()=>{
+  const source='value values := [1, 2]\nvalues.push(3)\nspeak values.includes(2)\nspeak values.join("-")\nspeak values.slice(1, 3).join(",")\nspeak values.pop()\nvalue word := " Astra "\nspeak word.trim().upper()\nspeak word.lower().includes("astra")\nspeak word.replace("A", "X")\nvalue data := {"a": 1}\ndata.set("b", 2)\nspeak data.get("b")\nspeak data.has("a")\nspeak data.keys().join(",")\nspeak data.values().join(",")\nspeak data.entries().length\nspeak data.delete("a")\nspeak data.size';
+  const ast=parse(source),interpreterOutput=[],vmOutput=[];
+  await new Interpreter(v=>interpreterOutput.push(v)).run(ast);
+  new VirtualMachine(v=>vmOutput.push(v)).run(new BytecodeCompiler().compile(ast));
+  assert.deepEqual(vmOutput,interpreterOutput);
+  assert.deepEqual(vmOutput,[3,true,"1-2-3","2,3",3,"ASTRA",true," Xstra ",2,true,"a,b","1,2",2,true,1]);
+});
