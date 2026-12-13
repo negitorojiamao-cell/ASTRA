@@ -310,21 +310,21 @@ export class VirtualMachine {
     validateBytecode(code);
     const stack=[],rootScope=new Map(),constantBindings=new WeakMap();
     constantBindings.set(rootScope,new Set());
-    let scopes=[rootScope],iterators=new Map(),pc=0,steps=0;
+    let scopes=[rootScope],iterators=new Map(),pc=0,steps=0,activeCode=code;
     const frames=[],handlers=[];
     const pop=()=>{
       if(!stack.length){
-        const pcNow=pc-1,history=code.slice(Math.max(0,pcNow-5),pcNow+1).map(item=>item.op).join(" -> ");
-        throw new Error("ASTRA VM: stack underflow at instruction "+pcNow+" ("+(code[pcNow]?.op??"unknown")+"); recent opcodes: "+history);
+        const pcNow=pc-1,history=activeCode.slice(Math.max(0,pcNow-5),pcNow+1).map(item=>item.op).join(" -> ");
+        throw new Error("ASTRA VM: stack underflow at instruction "+pcNow+" ("+(activeCode[pcNow]?.op??"unknown")+"); recent opcodes: "+history);
       }
       return stack.pop();
     };
     const get=name=>{for(let i=scopes.length-1;i>=0;i--)if(scopes[i].has(name))return scopes[i].get(name);throw new Error("ASTRA VM: unknown variable '"+name+"'");};
     const define=(name,value,constant=false)=>{const scope=scopes[scopes.length-1];if(scope.has(name))throw new Error("ASTRA VM: variable '"+name+"' already declared in this scope");scope.set(name,value);if(constantBindings.get(scope)?.has(name))throw new Error("ASTRA VM: duplicate constant");if(constant&&!constantBindings.has(scope))constantBindings.set(scope,new Set());if(constant)constantBindings.get(scope).add(name);};
     const assign=(name,value)=>{for(let i=scopes.length-1;i>=0;i--)if(scopes[i].has(name)){if(constantBindings.get(scopes[i])?.has(name))throw new Error("ASTRA VM: cannot reassign constant '"+name+"'");scopes[i].set(name,value);return;}throw new Error("ASTRA VM: unknown variable '"+name+"'");};
-    while(pc<code.length){
+    while(pc<activeCode.length){
       if(++steps>this.maxSteps)throw new Error("ASTRA VM: instruction limit exceeded");
-      const instruction=code[pc++],a=instruction.args;
+      const instruction=activeCode[pc++],a=instruction.args;
       try{switch(instruction.op){
         case "CONST":stack.push(a[0]);break;
         case "LOAD":stack.push(get(a[0]));break;
@@ -365,13 +365,13 @@ export class VirtualMachine {
         case "ITER_NEXT":{const state=iterators.get(a[1]);if(!state)throw new Error("ASTRA VM: invalid iterator state");state.index++;if(state.index>=state.values.length){pc=a[3];}else{assign(a[0],state.values[state.index]);pc=a[2];}break;}
         case "ITER_END":iterators.delete(a[0]);break;
         case "ITER_DROP":iterators.delete(a[0]);break;
-        case "MAKE_FUNCTION":stack.push({kind:"bytecode-function",name:a[0],entry:a[1],end:a[2],params:a[3],closureScopes:scopes.slice()});break;
+        case "MAKE_FUNCTION":stack.push({kind:"bytecode-function",name:a[0],entry:a[1],end:a[2],params:a[3],closureScopes:scopes.slice(),code:activeCode});break;
         case "MAKE_CLASS":{
           const [name,parentName,descriptors]=a,parent=parentName?get(parentName):null;
           if(parent&&parent.kind!=="bytecode-class")throw new Error("ASTRA VM: parent '"+parentName+"' is not a class");
           const klass={kind:"bytecode-class",name,parent,methods:new Map()};
           for(const descriptor of descriptors){
-            const method={kind:"bytecode-function",name:name+"."+descriptor.name,entry:descriptor.entry,end:descriptor.end,params:descriptor.params,closureScopes:scopes.slice(),ownerClass:klass};
+            const method={kind:"bytecode-function",name:name+"."+descriptor.name,entry:descriptor.entry,end:descriptor.end,params:descriptor.params,closureScopes:scopes.slice(),ownerClass:klass,code:activeCode};
             klass.methods.set(descriptor.name,method);
           }
           stack.push(klass);break;
@@ -392,17 +392,17 @@ export class VirtualMachine {
           const stackBase=stack.length,scope=new Map();constantBindings.set(scope,new Set());
           for(let i=0;i<fn.params.length;i++)scope.set(fn.params[i],callArgs[i]);
           if(receiver&&fn.ownerClass?.parent)scope.set("super",{kind:"bytecode-super",receiver,klass:fn.ownerClass.parent});
-          frames.push({returnPc:pc,stackBase,scopes,iterators,constructInstance,handlerDepth:handlers.length});
-          scopes=[...fn.closureScopes,scope];iterators=new Map();pc=fn.entry;break;
+          frames.push({returnPc:pc,stackBase,scopes,iterators,constructInstance,handlerDepth:handlers.length,code:activeCode});
+          scopes=[...fn.closureScopes,scope];iterators=new Map();activeCode=fn.code??activeCode;pc=fn.entry;break;
         }
         case "IMPORT":define(a[1],this.importModule(a[0]));break;
-        case "TRY_BEGIN":handlers.push({catchPc:a[0],stackDepth:stack.length,scopes:scopes.slice(),iterators:new Map(iterators),frameDepth:frames.length});break;
+        case "TRY_BEGIN":handlers.push({catchPc:a[0],stackDepth:stack.length,scopes:scopes.slice(),iterators:new Map(iterators),frameDepth:frames.length,code:activeCode});break;
         case "TRY_END":{const active=handlers[handlers.length-1];if(!active||active.frameDepth!==frames.length)throw new Error("ASTRA VM: exception handler stack mismatch");handlers.pop();break;}
         case "THROW":throw new BytecodeThrown(pop());
         case "RETURN":{
           if(!frames.length)throw new Error("ASTRA VM: RETURN outside a function");
           const value=pop(),frame=frames.pop();
-          stack.length=frame.stackBase;scopes=frame.scopes;iterators=frame.iterators;handlers.length=frame.handlerDepth;pc=frame.returnPc;stack.push(frame.constructInstance??value);break;
+          stack.length=frame.stackBase;scopes=frame.scopes;iterators=frame.iterators;handlers.length=frame.handlerDepth;activeCode=frame.code;pc=frame.returnPc;stack.push(frame.constructInstance??value);break;
         }
         case "HALT":if(frames.length)throw new Error("ASTRA VM: HALT inside a function");return{stack,environment:rootScope,steps};
         default:throw new Error("ASTRA VM: unknown opcode "+instruction.op);
@@ -413,10 +413,10 @@ export class VirtualMachine {
           const handler=handlers[handlerIndex];
           while(frames.length>handler.frameDepth){
             const frame=frames.pop();
-            stack.length=frame.stackBase;scopes=frame.scopes;iterators=frame.iterators;pc=frame.returnPc;handlers.length=frame.handlerDepth;
+            stack.length=frame.stackBase;scopes=frame.scopes;iterators=frame.iterators;activeCode=frame.code;pc=frame.returnPc;handlers.length=frame.handlerDepth;
           }
           handlers.length=handlerIndex;
-          stack.length=handler.stackDepth;scopes=handler.scopes;iterators=handler.iterators;
+          stack.length=handler.stackDepth;scopes=handler.scopes;iterators=handler.iterators;activeCode=handler.code;
           stack.push(error instanceof BytecodeThrown?error.value:String(error?.message??error));
           pc=handler.catchPc;
         }else{
@@ -428,7 +428,7 @@ export class VirtualMachine {
           throw error;
         }
       }
-      if(this.trace)this.trace({pc:pc-1,op:instruction.op,stackDepth:stack.length,stackKinds:stack.map(value=>value?.kind??typeof value),scopes:scopes.map(scope=>Array.from(scope.keys()))});
+      if(this.trace)this.trace({pc:pc-1,op:instruction.op,codeSize:activeCode.length,stackDepth:stack.length,stackKinds:stack.map(value=>value?.kind??typeof value),scopes:scopes.map(scope=>Array.from(scope.keys()))});
     }
     return{stack,environment:scopes[0],steps};
   }
