@@ -1,0 +1,12 @@
+# ASTRA quick-start sample
+speak "ASTRA is ready!"
+
+value number := 1
+while number <= 5 do
+  if number % 2 == 0 then
+    speak "even: " + number
+  else
+    speak "odd: " + number
+  end
+  number += 1
+end
