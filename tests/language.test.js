@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, symlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -1194,4 +1194,38 @@ test("formatter preserves async, finally, default parameters, classes and generi
   assert.doesNotThrow(()=>parse(formatted));
   assert.match(formatted,/async fn resolve<T>/);
   assert.match(formatted,/finally/);
+});
+
+
+test("package manager rejects a symlinked packages root that escapes the project",async t=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-symlink-root-"));
+  try{
+    const project=join(dir,"project"),outside=join(dir,"outside");
+    mkdirSync(project);mkdirSync(outside);
+    try{symlinkSync(outside,join(project,"packages"),"junction");}
+    catch(error){if(["EPERM","EACCES","ENOTSUP","UNKNOWN"].includes(error.code)){t.skip("directory symlinks are unavailable on this platform");return;}throw error;}
+    const pm=new PackageManager(project);
+    await assert.rejects(pm.install(),/packages directory must be a real directory|packages directory resolves outside/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("package add rolls back copied folders and metadata when lockfile update fails",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-transaction-"));
+  try{
+    const project=join(dir,"project"),library=join(dir,"library");
+    mkdirSync(project);mkdirSync(library);
+    writeFileSync(join(library,"astra-package.json"),JSON.stringify({name:"rollback",version:"1.0.0",entry:"main.astra"}));
+    writeFileSync(join(library,"main.astra"),"export value answer := 42\\n");
+    const pm=new PackageManager(project);
+    await pm.init("demo");
+    await pm.install();
+    const originalManifest=readFileSync(join(project,"astra.json"),"utf8");
+    const originalLock=readFileSync(join(project,"astra.lock.json"),"utf8");
+    pm.install=async()=>{};
+    pm.writeLock=async()=>{throw new Error("forced lockfile failure");};
+    await assert.rejects(pm.add("rollback",library),/forced lockfile failure/);
+    assert.equal(existsSync(join(project,"packages","rollback")),false);
+    assert.equal(readFileSync(join(project,"astra.json"),"utf8"),originalManifest);
+    assert.equal(readFileSync(join(project,"astra.lock.json"),"utf8"),originalLock);
+  }finally{rmSync(dir,{recursive:true,force:true});}
 });
