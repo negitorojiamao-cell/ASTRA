@@ -14,7 +14,6 @@ export class TypeChecker {
       if(node.type==="Class"){this.classes.set(node.name,node);this.global.set(node.name,{kind:"class",node});}
       if(node.type==="TypeAlias")this.aliases.set(node.name,node.target);
       if(node.type==="Import")this.global.set(node.name,{kind:"module"});
-      if(node.type==="Declare"){this.global.set(node.name,node.annotation??"any");if(node.constant){if(!this.global.readonly)this.global.readonly=new Set();this.global.readonly.add(node.name);}}
     }
     const scope=this.cloneScope(this.global);
     for(const node of program.body)this.statement(node,scope,{returnType:null,inFunction:false,generics:new Set(),loop:0,superType:null});
