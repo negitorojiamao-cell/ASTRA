@@ -21,10 +21,9 @@ jobs:
       - name: Run language regression tests
         run: npm test
       - name: Check every ASTRA example
-        run: |
-          for file in examples/*.astra; do
-            node ./bin/astra.js check "$file"
-          done
+        run: npm run check:examples
+      - name: Verify distributable package contents
+        run: npm pack --dry-run
       - name: Run interpreter examples
         run: |
           node ./bin/astra.js run examples/hello.astra
@@ -51,10 +50,10 @@ jobs:
       - name: Check and run ASTRA programs on Windows
         shell: pwsh
         run: |
-          Get-ChildItem examples -Filter *.astra | ForEach-Object {
-            node ./bin/astra.js check $_.FullName
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          npm run check:examples
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm pack --dry-run
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node ./bin/astra.js run examples/async.astra
       - name: Compile and run VM bytecode on Windows
         shell: pwsh
