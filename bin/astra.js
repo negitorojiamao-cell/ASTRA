@@ -27,8 +27,8 @@ Usage:
   astra --version              Show version
   astra --help                 Show this help
 
-The VM currently supports values, maps, expressions, branches and loops.
-Classes, functions, exceptions, modules and async use the interpreter.
+The VM supports values, maps, constants, expressions, branches, loops, function calls, recursion and closures.
+Classes, exceptions, modules, default parameters and async use the interpreter.
 `;
 function fileDiagnostic(error,file){
   const match=String(error.message??error).match(/ASTRA (\d+):(\d+):\s*/);
@@ -69,7 +69,14 @@ async function debugProgram(program,context){
       debugger:async event=>{
         if(quit)throw new Error("Debug session terminated");
         if(!paused)return;
-        const answer=await rl.question(`[step ${event.step}] ${event.node} (Enter=next, c=continue, q=quit) `);
+        const position=event.line?(` ${event.line}:${event.column??1}`):"";
+        const answer=await rl.question(`[step ${event.step}] ${event.node}${position} (Enter=next, v=variables, c=continue, q=quit) `);
+        if(answer.trim().toLowerCase()==="v"){
+          const values=[],seen=new Set();let scope=interpreter.env;
+          while(scope){for(const [name,value] of scope.values??[]){if(seen.has(name))continue;seen.add(name);const shown=value?.kind==="user-function"?"<function "+value.declaration.name+">":Array.isArray(value)?"<array "+value.length+">":value instanceof Map?"<map "+value.size+">":String(value);values.push(name+" = "+shown);}scope=scope.parent;}
+          console.log(values.length?values.join("\n"):"(no variables in scope)");
+          return;
+        }
         if(answer.trim().toLowerCase()==="c")paused=false;
         if(answer.trim().toLowerCase()==="q"){quit=true;throw new Error("Debug session terminated");}
       }
