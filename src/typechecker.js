@@ -20,7 +20,11 @@ export class TypeChecker {
     if(this.errors.length){const err=new Error("ASTRA type check failed:\n"+this.errors.map(e=>"  "+e).join("\n"));err.diagnostics=this.errors;throw err;}
     return{ok:true,checked:program.body.length,errors:[]};
   }
-  error(node,message){const line=node?.line??node?.token?.line;this.errors.push((line?"line "+line+": ":"")+message);}
+  error(node,message){
+    const line=node?.line??node?.token?.line,column=node?.column??node?.token?.column;
+    const position=line?("line "+line+(column?", column "+column:"")+": "):"";
+    this.errors.push(position+message);
+  }
   canonical(type){
     if(typeof type!=="string")return"any";
     let value=type,seen=new Set();
@@ -135,7 +139,12 @@ export class TypeChecker {
         const t=this.expression(n.value,scope,ctx);
         return typeof t==="string"&&t.startsWith("task<")?t.slice(5,-1):"any";
       }
-      case "Unary":return this.expression(n.value,scope,ctx);
+      case "Unary":{
+        const valueType=this.expression(n.value,scope,ctx);
+        if(n.op==="not")return"boolean";
+        if(!this.compatible(valueType,"number"))this.error(n,"Unary operator "+n.op+" expects number, got "+valueType);
+        return"number";
+      }
       case "Binary":{
         const a=this.expression(n.left,scope,ctx),b=this.expression(n.right,scope,ctx);
         if(["==","!=","<","<=",">",">=","and","or"].includes(n.op))return"boolean";
