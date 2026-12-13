@@ -235,7 +235,12 @@ export class TypeChecker {
       }
       case "Binary":{
         const a=this.expression(n.left,scope,ctx),b=this.expression(n.right,scope,ctx);
-        if(["==","!=","<","<=",">",">=","and","or"].includes(n.op))return"boolean";
+        if(["==","!="].includes(n.op))return"boolean";
+        if(["<","<=",">",">="].includes(n.op)){
+          if(!this.compatible(a,b)&&!this.compatible(b,a))this.error(n,"Cannot compare different types "+a+" and "+b);
+          return"boolean";
+        }
+        if(["and","or"].includes(n.op))return"boolean";
         if(n.op==="+"&&(a==="string"||b==="string"))return"string";
         if(!this.compatible(a,"number")||!this.compatible(b,"number"))this.error(n,"Operator "+n.op+" expects numbers");
         return"number";
