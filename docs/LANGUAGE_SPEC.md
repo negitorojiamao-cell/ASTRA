@@ -281,7 +281,7 @@ The package manager supports local folder copying, recursive local dependencies 
 - `astra compile file.astra [output.ab.json]`: compile the VM-supported subset to JSON bytecode.
 - `astra vm file.astra`: compile and execute directly in the VM.
 - `astra vm-file output.ab.json`: validate and execute saved bytecode.
-- `astra debug file.astra`: step through AST nodes interactively.
+- `astra debug file.astra`: step through AST nodes interactively, show source positions, and press `v` to inspect visible local variables.
 - `astra pkg init|add|install|remove`: manage local packages.
 - `npm test`: run the automated regression suite.
 
@@ -290,13 +290,14 @@ The static checker is intentionally conservative and incomplete. It can miss err
 ## 9. Bytecode VM subset
 
 The stack VM has a separate compiler, instruction validator, and runtime. It currently supports:
-- Declarations, variable access and assignment.
+- Declarations (including immutable `const`), variable access and assignment.
 - Output, literals, arithmetic, comparisons, unary and short-circuit boolean expressions.
+- Function declarations, calls, recursion, lexical closures and `return` (default parameters are not compiled).
 - Arrays, maps, indexing, indexed assignment, and length/size properties.
 - `if / else`, `while`, `for ... in`, `break`, and `continue`.
 - Lexical block scopes, including nested loops.
 
-Functions, classes, file modules, exceptions, and async are interpreter-only. Compiling unsupported syntax produces an explicit compiler error; the CLI does not silently fall back to the interpreter. Saved bytecode is validated for known opcodes, operand counts, jump bounds, and a final HALT instruction before execution.
+Classes, file modules, exceptions, and async are interpreter-only. Compiling unsupported syntax produces an explicit compiler error; the CLI does not silently fall back to the interpreter. Saved bytecode is validated for known opcodes, operand counts, jump bounds, function region metadata, control-flow boundaries, reachable stack heights, and the final HALT instruction before execution.
 
 ## 10. Runtime limits and known gaps
 
