@@ -38,7 +38,7 @@ export class Interpreter {
   async tick(node){
     if(++this.steps>500000)throw new Error("ASTRA: execution-step limit exceeded");
     if(Number.isInteger(node?.line)&&Number.isInteger(node?.column))this.lastLocation={line:node.line,column:node.column};
-    const event={step:this.steps,node:node.type};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);
+    const event={step:this.steps,node:node.type,line:node.line??null,column:node.column??null};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);
   }
   async execute(node){
     await this.tick(node);
