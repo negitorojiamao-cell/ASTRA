@@ -151,7 +151,6 @@ export class Interpreter {
     bindings.set(name,actual);
   }
   async callUser(fn,args,receiver=null){
-    if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA: call-depth limit exceeded");}
     const d=fn.declaration,params=d.params,offset=receiver?1:0,callableParams=params.slice(offset);
     const required=callableParams.filter(p=>!p.hasDefault).length;
     if(args.length<required||args.length>callableParams.length){
@@ -163,6 +162,7 @@ export class Interpreter {
     const previousBindings=this.genericBindings,newBindings=new Map(previousBindings);
     for(let i=offset;i<params.length;i++)if(i-offset<args.length&&params[i].annotation)this.inferGeneric(params[i].annotation,args[i-offset],newBindings);
     const old=this.env,oldLoopDepth=this.loopDepth,oldFunctionDepth=this.functionDepth;
+    if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA: call-depth limit exceeded");}
     this.genericBindings=newBindings;this.env=local;this.loopDepth=0;this.functionDepth++;let result=null;
     try{
       for(let i=offset;i<params.length;i++){
@@ -216,7 +216,7 @@ export class Interpreter {
       this.moduleCache.set(path,mod);this.loadingModules.add(path);
       try{
         const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();
-        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path});
+        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path,budget:this.budget});
         for(const statement of program.body){await child.execute(statement);if(statement.exported){if(["Declare","Function","Class"].includes(statement.type))mod.exports[statement.name]=child.env.get(statement.name);if(["Class","TypeAlias"].includes(statement.type))mod.types[statement.name]=child.types.get(statement.name);}}
       }catch(error){this.moduleCache.delete(path);throw error;}
       finally{this.loadingModules.delete(path);}
