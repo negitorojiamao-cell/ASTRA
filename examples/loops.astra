@@ -1,0 +1,8 @@
+# while, comparisons, modulo and compound assignment
+value count := 1
+while count <= 10 do
+  if count % 3 == 0 then
+    speak "divisible by 3: " + count
+  end
+  count += 1
+end
