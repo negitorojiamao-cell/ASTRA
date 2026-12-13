@@ -31,6 +31,7 @@ jobs:
           node ./bin/astra.js run examples/modules.astra
           node ./bin/astra.js run examples/advanced.astra
           node ./bin/astra.js run examples/async.astra
+          node ./bin/astra.js run examples/practical.astra
       - name: Compile and execute saved VM bytecode
         run: |
           node ./bin/astra.js compile examples/vm.astra "$RUNNER_TEMP/astra-vm.ab.json"
@@ -40,11 +41,15 @@ jobs:
 
   windows-smoke:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [18, 20, 22]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node-version }}
       - name: Run regression tests on Windows
         run: npm test
       - name: Check and run ASTRA programs on Windows
