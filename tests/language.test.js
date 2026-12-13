@@ -528,7 +528,7 @@ test("VM try/catch handles thrown values and runtime errors",async()=>{
 });
 test("VM rejects finally until all control-transfer paths are supported",()=>{
   const source='try\nspeak "work"\nfinally\nspeak "cleanup"\nend';
-  assert.throws(()=>new BytecodeCompiler().compile(parse(source)),/try\\/finally/);
+  assert.throws(()=>new BytecodeCompiler().compile(parse(source)),/try\/finally/);
 });
 test("bytecode validator rejects invalid exception handler targets",()=>{
   assert.throws(()=>validateBytecode([
