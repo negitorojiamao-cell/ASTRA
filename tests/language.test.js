@@ -396,7 +396,7 @@ test("debugger displays current source position and local variables",()=>{
     const file=join(dir,"debug.astra");
     writeFileSync(file,"value score := 42\nspeak score\n","utf8");
     const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
-    const result=spawnSync(process.execPath,[cli,"debug",file],{encoding:"utf8",input:"\nv\n"});
+    const result=spawnSync(process.execPath,[cli,"debug",file],{encoding:"utf8",input:"\n\nv\nc\n"});
     assert.equal(result.status,0,result.stderr);
     assert.match(result.stdout,/\[step \d+\] Speak 2:1/);
     assert.match(result.stdout,/score = 42/);
