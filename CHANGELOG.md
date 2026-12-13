@@ -14,7 +14,7 @@ ASTRA言語の主な変更点を記録します。
 
 ### Improved / 改善
 
-- Static checking now rejects reassignment to constants and validates default parameter values and call arity.
+- Static checking rejects constant reassignment, validates default parameter values and call arity, checks numeric unary operators, and infers function/method return types.
 - Windows CI now covers Node.js 18, 20 and 22.
 
 ## [Unreleased] — VM, diagnostics and package hardening / VM・診断・パッケージの強化
