@@ -3,7 +3,7 @@ import { readFile, writeFile, mkdir, cp, rm, access, readdir, lstat } from "node
 import { resolve, join, relative, isAbsolute, sep } from "node:path";
 
 const VALID=/^[a-z][a-z0-9_-]{0,39}$/;
-const VALID_VERSION=/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/;
+const VALID_VERSION=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 function assertVersion(value,label){
   if(typeof value!=="string"||!VALID_VERSION.test(value))throw new Error(label+" must be an exact semantic version (for example 1.2.3)");
   return value;
