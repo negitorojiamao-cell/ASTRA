@@ -1389,3 +1389,19 @@ test("interpreter and VM enforce instruction limits inside async loops",async()=
   await assert.rejects(new Interpreter(()=>{},{maxSteps:80}).run(parse(source)),/execution-step limit exceeded/);
   await assert.rejects(new VirtualMachine(()=>{},{maxSteps:80}).runAsync(new BytecodeCompiler().compile(parse(source))),/instruction limit exceeded/);
 });
+
+
+test("bytecode validator rejects iterator continuation without a live iterator",()=>{
+  assert.throws(()=>validateBytecode([
+    {op:"ITER_NEXT",args:["item",3,1,1]},
+    {op:"HALT",args:[]}
+  ]),/ITER_NEXT without unique matching ITER_INIT/);
+});
+
+test("bytecode validator rejects exception handlers without a matching close before target",()=>{
+  assert.throws(()=>validateBytecode([
+    {op:"TRY_BEGIN",args:[2]},
+    {op:"JUMP",args:[2]},
+    {op:"HALT",args:[]}
+  ]),/no matching TRY_END before its target/);
+});
