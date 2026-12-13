@@ -605,3 +605,30 @@ test("VM rejects circular file module imports with a clear diagnostic",()=>{
     assert.throws(()=>new VirtualMachine(()=>{},{baseDir:dir,projectDir:dir}).run(code),/circular module import detected/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("VM imports exported classes and executes their methods from module bytecode",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-vm-module-class-"));
+  try{
+    writeFileSync(join(dir,"counter.astra"),[
+      "export class Counter",
+      "fn init(self, start: number)",
+      "self.value = start",
+      "end",
+      "fn add(self, amount: number)",
+      "self.value += amount",
+      "return self.value",
+      "end",
+      "end"
+    ].join("\n"),"utf8");
+    const source=[
+      'import "counter.astra" as library',
+      "value counter := library.Counter(7)",
+      "speak counter.add(5)",
+      "speak counter.value"
+    ].join("\n");
+    const expected=await execute(source,{baseDir:dir,projectDir:dir}),output=[];
+    new VirtualMachine(value=>output.push(value),{baseDir:dir,projectDir:dir}).run(new BytecodeCompiler().compile(parse(source)));
+    assert.deepEqual(output,expected);
+    assert.deepEqual(output,[12,12]);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
