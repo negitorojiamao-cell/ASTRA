@@ -272,7 +272,7 @@ import "mylib" as lib
 speak lib.answer
 ```
 
-The package manager supports local folder copying, validation, and an `astra.lock.json` record. It does not download from a public registry, solve version ranges, verify signatures, or install transitive dependencies.
+The package manager supports local folder copying, recursive local dependencies declared in `astra-package.json`, and an `astra.lock.json` record with SHA-256 content integrity. Dependency versions are exact local version pins; there is no public registry, semantic-version range solver, signature verification, or remote package source.
 
 ## 8. CLI and development tools
 
