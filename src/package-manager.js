@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile, mkdir, cp, rm, access, readdir, lstat, realpath, mkdtemp, rename } from "node:fs/promises";
 import { resolve, join, relative, isAbsolute, sep } from "node:path";
 
@@ -27,7 +27,7 @@ async function directoryIntegrity(root){
 }
 const within=(root,path)=>{const rel=relative(resolve(root),resolve(path));return rel===""||(!rel.startsWith(".."+sep)&&rel!==".."&&!isAbsolute(rel));};
 async function atomicWrite(path,content){
-  const temp=path+".astra-tmp-"+process.pid+"-"+Date.now();
+  const temp=path+".astra-tmp-"+randomUUID();
   try{await writeFile(temp,content);await rename(temp,path);}
   catch(error){await rm(temp,{force:true}).catch(()=>{});throw error;}
 }
@@ -65,17 +65,21 @@ export class PackageManager {
   async transaction(operation){
     const tempRoot=await mkdtemp(join(this.projectDir,".astra-transaction-"));
     const backupPackages=join(tempRoot,"packages");
-    const manifestExists=await exists(this.manifestPath),lockExists=await exists(this.lockPath);
-    const manifest=manifestExists?await readFile(this.manifestPath):null;
-    const lock=lockExists?await readFile(this.lockPath):null;
     try{
+      const manifestExists=await exists(this.manifestPath),lockExists=await exists(this.lockPath);
+      const manifest=manifestExists?await readFile(this.manifestPath):null;
+      const lock=lockExists?await readFile(this.lockPath):null;
       if(await exists(this.packagesDir))await cp(this.packagesDir,backupPackages,{recursive:true});
       try{return await operation();}
       catch(error){
-        await rm(this.packagesDir,{recursive:true,force:true});
-        if(await exists(backupPackages))await rename(backupPackages,this.packagesDir);
-        if(manifestExists)await atomicWrite(this.manifestPath,manifest);else await rm(this.manifestPath,{force:true});
-        if(lockExists)await atomicWrite(this.lockPath,lock);else await rm(this.lockPath,{force:true});
+        try{
+          await rm(this.packagesDir,{recursive:true,force:true});
+          if(await exists(backupPackages))await rename(backupPackages,this.packagesDir);
+          if(manifestExists)await atomicWrite(this.manifestPath,manifest);else await rm(this.manifestPath,{force:true});
+          if(lockExists)await atomicWrite(this.lockPath,lock);else await rm(this.lockPath,{force:true});
+        }catch(rollbackError){
+          throw new AggregateError([error,rollbackError],"Package transaction failed and rollback was incomplete");
+        }
         throw error;
       }
     }finally{await rm(tempRoot,{recursive:true,force:true});}
@@ -101,7 +105,10 @@ export class PackageManager {
     if(!VALID.test(name))throw new Error("Invalid package name");
     if(await exists(this.manifestPath))throw new Error("astra.json already exists");
     const manifest={name,version:"1.0.0",entry:"main.astra",dependencies:{}};
-    await writeFile(this.manifestPath,JSON.stringify(manifest,null,2)+"\n","utf8");await this.writeLock(manifest);return manifest;
+    return this.transaction(async()=>{
+      await atomicWrite(this.manifestPath,JSON.stringify(manifest,null,2)+"\n");
+      await this.writeLock(manifest);return manifest;
+    });
   }
   async installTree(name,sourceDir,manifest,visiting,requestedVersion=null){
     if(!VALID.test(name))throw new Error("Invalid package name: "+name);
