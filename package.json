@@ -14,7 +14,8 @@
     "start": "node ./bin/astra.js",
     "test": "node --test",
     "check:examples": "node ./scripts/check-examples.js",
-    "prepublishOnly": "npm test && npm run check:examples"
+    "prepublishOnly": "npm test && npm run check:examples && npm run check:docs",
+    "check:docs": "node ./scripts/check-docs.js"
   },
   "exports": {
     "./lexer": "./src/lexer.js",
