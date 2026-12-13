@@ -780,3 +780,43 @@ test("VM reports async standard library as unsupported",()=>{
   const code=new BytecodeCompiler().compile(parse(source));
   assert.throws(()=>new VirtualMachine(()=>{}).run(code),error=>error.message.includes("std/async requires asynchronous VM execution"));
 });
+
+test("VM functions support ordered default parameters with interpreter parity",async()=>{
+  const source=[
+    "fn scale(base: number, factor: number = base): number",
+    "return base * factor",
+    "end",
+    'fn greet(name: string, prefix: string = "Hello "): string',
+    "return prefix + name",
+    "end",
+    "speak scale(4)",
+    "speak scale(4, 3)",
+    'speak greet("ASTRA")',
+    'speak greet("Ada", "Welcome ")'
+  ].join("\n");
+  const expected=await execute(source),output=[];
+  new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(source)));
+  assert.deepEqual(output,expected);
+  assert.deepEqual(output,[16,12,"Hello ASTRA","Welcome Ada"]);
+});
+test("VM class methods and constructors support default parameters",async()=>{
+  const source=[
+    "class Counter",
+    "fn init(self, start: number = 10)",
+    "self.value = start",
+    "end",
+    "fn add(self, amount: number = 2)",
+    "self.value += amount",
+    "return self.value",
+    "end",
+    "end",
+    "value first := Counter()",
+    "value second := Counter(5)",
+    "speak first.add()",
+    "speak second.add(4)"
+  ].join("\n");
+  const expected=await execute(source),output=[];
+  new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(source)));
+  assert.deepEqual(output,expected);
+  assert.deepEqual(output,[12,9]);
+});
