@@ -16,7 +16,7 @@ export class TypeChecker {
       if(node.type==="Import")this.global.set(node.name,{kind:"module"});
     }
     const scope=this.cloneScope(this.global);
-    for(const node of program.body)this.statement(node,scope,{returnType:null,inFunction:false,generics:new Set(),loop:0,superType:null});
+    this.block(program.body,scope,{returnType:null,inFunction:false,generics:new Set(),loop:0,superType:null});
     if(this.errors.length){const err=new Error("ASTRA type check failed:\n"+this.errors.map(e=>"  "+e).join("\n"));err.diagnostics=this.errors;throw err;}
     return{ok:true,checked:program.body.length,errors:[]};
   }
