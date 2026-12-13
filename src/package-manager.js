@@ -134,6 +134,7 @@ export class PackageManager {
     visiting.delete(name);
     if(existing){
       const installedRoot=resolve(this.projectDir,existing.path);
+      await realContained(this.packagesDir,installedRoot,"Installed package "+name);
       if(!within(this.packagesDir,installedRoot)||!await exists(join(installedRoot,existing.entry)))throw new Error("Installed package is incomplete: "+name);
       await rejectSymlinks(installedRoot);
       if(await directoryIntegrity(source)!==await directoryIntegrity(installedRoot))throw new Error("Conflicting package contents for local package "+name+"@"+metadata.version);
@@ -220,7 +221,8 @@ export class PackageManager {
           if(locked.version!==info.version||locked.path!==info.path||locked.entry!==info.entry)throw new Error("Package metadata does not match lockfile: "+name);
           if(typeof locked.integrity!=="string"||!/^sha256-[a-f0-9]{64}$/.test(locked.integrity))throw new Error("Invalid package integrity in lockfile: "+name);
           const packageRoot=resolve(this.projectDir,info.path);
-          if(!within(this.packagesDir,packageRoot))throw new Error("Dependency path escapes packages directory: "+name);\n          await realContained(this.packagesDir,packageRoot,"Dependency "+name);
+          if(!within(this.packagesDir,packageRoot))throw new Error("Dependency path escapes packages directory: "+name);
+          await realContained(this.packagesDir,packageRoot,"Dependency "+name);
           if(!await exists(packageRoot))throw new Error("Missing local package "+name);
           await rejectSymlinks(packageRoot);
           const packageManifestPath=join(packageRoot,"astra-package.json");
@@ -261,6 +263,7 @@ export class PackageManager {
     for(const [name,info] of Object.entries(manifest.dependencies??{})){
       const packageRoot=resolve(this.projectDir,info.path),entry=resolve(packageRoot,info.entry);
       if(!within(this.packagesDir,packageRoot)||!within(packageRoot,entry))throw new Error("Dependency path escapes packages directory: "+name);
+      await realContained(this.packagesDir,packageRoot,"Dependency "+name);
       if(!await exists(entry))throw new Error("Missing local package "+name+". Run astra pkg add "+name+" <folder>.");
       await rejectSymlinks(packageRoot);
     }
