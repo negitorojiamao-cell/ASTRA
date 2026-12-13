@@ -775,10 +775,12 @@ test("VM standard modules support math, text, arrays, ranges and JSON",async()=>
   assert.deepEqual(output,expected);
   assert.deepEqual(output,[9,Math.PI,"ASTRA","3-1-2",3,5,3,1,42,'{"score":42}']);
 });
-test("VM reports async standard library as unsupported",()=>{
-  const source='import "std/async" as async';
-  const code=new BytecodeCompiler().compile(parse(source));
-  assert.throws(()=>new VirtualMachine(()=>{}).run(code),error=>error.message.includes("std/async requires asynchronous VM execution"));
+test("VM runs std/async through the async execution API",async()=>{
+  const source=['import "std/async" as async','speak await async.resolve("ready")'].join("\\n");
+  const output=[],code=new BytecodeCompiler().compile(parse(source));
+  const result=await new VirtualMachine(value=>output.push(value)).runAsync(code);
+  assert.deepEqual(output,["ready"]);
+  assert.ok(result.steps>0);
 });
 
 test("VM functions support ordered default parameters with interpreter parity",async()=>{
