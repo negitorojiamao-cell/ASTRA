@@ -20,9 +20,21 @@ node ./bin/astra.js --version
 node ./bin/astra.js check examples/hello.astra
 node ./bin/astra.js run examples/hello.astra
 npm test
+npm run check:examples
 ```
 
 **日本語:** WindowsではPowerShellを開き、上記を順番に実行してください。Node.js 18以降が必要です。Pythonや追加のnpmパッケージは必要ありません。
+
+### Install the `astra` command / `astra`コマンドをインストール
+
+```powershell
+npm install --global git+https://github.com/negitorojiamao-cell/ASTRA.git
+astra --version
+```
+
+After installation, you can run `astra run your-file.astra` from any project folder. To update, run the same install command again.
+
+インストール後は、任意のプロジェクトフォルダで `astra run your-file.astra` と実行できます。更新するときは、同じインストールコマンドをもう一度実行してください。
 
 ## A taste of ASTRA / ASTRAのコード例
 
@@ -76,6 +88,7 @@ Run commands from the repository or project directory.
 | `pkg install` | Validate local dependencies and write the lock file | ローカル依存関係を検証してロックファイルを作成 |
 | `pkg remove name` | Remove a local package | ローカルパッケージを削除 |
 | `npm test` | Run automated tests | 自動テストを実行 |
+| `npm run check:examples` | Check every bundled example | すべてのサンプルを検査 |
 
 Examples:
 
