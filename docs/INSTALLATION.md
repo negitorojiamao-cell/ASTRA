@@ -11,7 +11,7 @@
 Extract the `main` ZIP, open Windows PowerShell 5.1 in the extracted folder, then run:
 
 ```powershell
-.\\astra.ps1 --version
+.\astra.ps1 --version
 .\\astra.ps1 run examples\\hello.astra
 .\\astra.ps1 check examples\\hello.astra
 ```
