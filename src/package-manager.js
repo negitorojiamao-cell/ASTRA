@@ -1,8 +1,25 @@
+import { createHash } from "node:crypto";
 import { readFile, writeFile, mkdir, cp, rm, access, readdir, lstat } from "node:fs/promises";
 import { resolve, join, relative, isAbsolute, sep } from "node:path";
 
 const VALID=/^[a-z][a-z0-9_-]{0,39}$/;
 const exists=async path=>{try{await access(path);return true;}catch{return false;}};
+async function directoryIntegrity(root){
+  const hash=createHash("sha256");
+  async function visit(directory,prefix=""){
+    const entries=(await readdir(directory,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name));
+    for(const entry of entries){
+      const absolute=join(directory,entry.name),relativePath=prefix?prefix+"/"+entry.name:entry.name,info=await lstat(absolute);
+      if(info.isSymbolicLink())throw new Error("Package contains a symbolic link: "+relativePath);
+      if(info.isDirectory())await visit(absolute,relativePath);
+      else if(info.isFile()){
+        hash.update(relativePath.replace(/\\/g,"/"));hash.update("\\0");
+        hash.update(await readFile(absolute));hash.update("\\0");
+      }
+    }
+  }
+  await visit(root);return "sha256-"+hash.digest("hex");
+}
 const within=(root,path)=>{const rel=relative(resolve(root),resolve(path));return rel===""||(!rel.startsWith(".."+sep)&&rel!==".."&&!isAbsolute(rel));};
 async function rejectSymlinks(root){
   const info=await lstat(root);if(info.isSymbolicLink())throw new Error("Package folders cannot be symlinks");
@@ -24,7 +41,7 @@ export class PackageManager {
   async hasManifest(){return exists(this.manifestPath);}
   async readManifest(){
     if(!await exists(this.manifestPath))return{name:"astra-app",version:"1.0.0",entry:"main.astra",dependencies:{}};
-    let value;try{value=JSON.parse(await readFile(this.manifestPath,"utf8"));}catch(error){throw new Error("Cannot read astra.json: "+error.message);}
+    let value;try{value=JSON.parse((await readFile(this.manifestPath,"utf8")).replace(/^\uFEFF/,""));}catch(error){throw new Error("Cannot read astra.json: "+error.message);}
     if(!value||typeof value!=="object"||Array.isArray(value)||typeof value.name!=="string"||typeof value.version!=="string"||typeof value.entry!=="string")throw new Error("Invalid astra.json manifest");
     value.dependencies??={};
     if(!value.dependencies||typeof value.dependencies!=="object"||Array.isArray(value.dependencies))throw new Error("Manifest dependencies must be an object");
@@ -42,21 +59,50 @@ export class PackageManager {
     const manifest={name,version:"1.0.0",entry:"main.astra",dependencies:{}};
     await writeFile(this.manifestPath,JSON.stringify(manifest,null,2)+"\n","utf8");await this.writeLock(manifest);return manifest;
   }
+  async installTree(name,sourceDir,manifest,visiting,requestedVersion=null){
+    if(!VALID.test(name))throw new Error("Invalid package name: "+name);
+    if(visiting.has(name))throw new Error("Circular local package dependency: "+[...visiting,name].join(" -> "));
+    const source=resolve(sourceDir);
+    await rejectSymlinks(source);
+    const packageFile=join(source,"astra-package.json");
+    if(!await exists(packageFile))throw new Error("Local package must contain astra-package.json: "+name);
+    let metadata;
+    try{metadata=JSON.parse((await readFile(packageFile,"utf8")).replace(/^\uFEFF/,""));}
+    catch(error){throw new Error("Invalid astra-package.json for "+name+": "+error.message);}
+    if(metadata.name!==name||typeof metadata.version!=="string"||typeof metadata.entry!=="string")throw new Error("Package metadata name, version and entry are required: "+name);
+    if(requestedVersion&&metadata.version!==requestedVersion)throw new Error("Package "+name+" requires version "+requestedVersion+" but found "+metadata.version);
+    safeRelative(metadata.entry,"Package entry");
+    const entry=resolve(source,metadata.entry);
+    if(!within(source,entry)||!await exists(entry)||(await lstat(entry)).isDirectory())throw new Error("Package entry must be an existing file inside the package directory: "+name);
+    const dependencies=metadata.dependencies??{};
+    if(!dependencies||typeof dependencies!=="object"||Array.isArray(dependencies))throw new Error("Package dependencies must be an object: "+name);
+    const existing=manifest.dependencies[name];
+    if(existing){
+      if(existing.version!==metadata.version)throw new Error("Conflicting versions for local package "+name);
+      const installedRoot=resolve(this.projectDir,existing.path);
+      if(!await exists(join(installedRoot,existing.entry)))throw new Error("Installed package is incomplete: "+name);
+      return existing;
+    }
+    visiting.add(name);
+    for(const [dependencyName,dependency] of Object.entries(dependencies)){
+      if(!dependency||typeof dependency!=="object"||typeof dependency.path!=="string")throw new Error("Invalid package dependency: "+name+" -> "+dependencyName);
+      safeRelative(dependency.path,"Package dependency path");
+      if(dependency.version!==undefined&&typeof dependency.version!=="string")throw new Error("Invalid requested dependency version: "+dependencyName);
+      await this.installTree(dependencyName,resolve(source,dependency.path),manifest,visiting,dependency.version??null);
+    }
+    visiting.delete(name);
+    const target=join(this.packagesDir,name);
+    if(await exists(target))throw new Error("Package folder exists but is not registered: "+name);
+    await mkdir(this.packagesDir,{recursive:true});
+    await cp(source,target,{recursive:true,errorOnExist:true,force:false});
+    manifest.dependencies[name]={version:metadata.version,path:"packages/"+name,entry:metadata.entry};
+    return manifest.dependencies[name];
+  }
   async add(name,sourceDir){
     if(!VALID.test(name))throw new Error("Invalid package name");
     const manifest=await this.readManifest(),source=resolve(this.projectDir,sourceDir),target=join(this.packagesDir,name);
     if(source===this.projectDir||within(source,target))throw new Error("Package source cannot be the project root or contain the install destination");
-    if(await exists(target))throw new Error("Package already installed: "+name);
-    await rejectSymlinks(source);
-    const packageFile=join(source,"astra-package.json");
-    if(!await exists(packageFile))throw new Error("Local package must contain astra-package.json");
-    let metadata;try{metadata=JSON.parse(await readFile(packageFile,"utf8"));}catch(error){throw new Error("Invalid astra-package.json: "+error.message);}
-    if(metadata.name!==name||typeof metadata.version!=="string"||typeof metadata.entry!=="string")throw new Error("Package metadata name, version and entry are required");
-    safeRelative(metadata.entry,"Package entry");
-    const entry=resolve(source,metadata.entry);
-    if(!within(source,entry)||!await exists(entry)||(await lstat(entry)).isDirectory())throw new Error("Package entry must be an existing file inside the package directory");
-    await mkdir(this.packagesDir,{recursive:true});await cp(source,target,{recursive:true,errorOnExist:true,force:false});
-    manifest.dependencies[name]={version:metadata.version,path:"packages/"+name,entry:metadata.entry};
+    await this.installTree(name,source,manifest,new Set());
     await writeFile(this.manifestPath,JSON.stringify(manifest,null,2)+"\n","utf8");await this.writeLock(manifest);
     return manifest.dependencies[name];
   }
@@ -67,19 +113,39 @@ export class PackageManager {
     await writeFile(this.manifestPath,JSON.stringify(manifest,null,2)+"\n","utf8");await this.writeLock(manifest);return manifest;
   }
   async writeLock(manifest){
-    const lock={lockVersion:1,project:{name:manifest.name,version:manifest.version},packages:{}};
+    const lock={lockVersion:2,project:{name:manifest.name,version:manifest.version},packages:{}};
     for(const [name,info] of Object.entries(manifest.dependencies??{})){
       if(!VALID.test(name))throw new Error("Invalid package name: "+name);
       safeRelative(info.path,"Dependency path");safeRelative(info.entry,"Dependency entry");
       const packageRoot=resolve(this.projectDir,info.path),entry=resolve(packageRoot,info.entry);
       if(!within(this.packagesDir,packageRoot)||!within(packageRoot,entry))throw new Error("Dependency path escapes packages directory: "+name);
       if(!await exists(entry)||(await lstat(entry)).isDirectory())throw new Error("Installed package entry is missing: "+name);
-      lock.packages[name]={version:info.version,path:info.path,entry:info.entry};
+      await rejectSymlinks(packageRoot);
+      lock.packages[name]={version:info.version,path:info.path,entry:info.entry,integrity:await directoryIntegrity(packageRoot)};
     }
     await writeFile(this.lockPath,JSON.stringify(lock,null,2)+"\n","utf8");return lock;
   }
   async install(){
     const manifest=await this.readManifest();
+    if(await exists(this.lockPath)){
+      let lock;
+      try{lock=JSON.parse((await readFile(this.lockPath,"utf8")).replace(/^\uFEFF/,""));}
+      catch(error){throw new Error("Cannot read astra.lock.json: "+error.message);}
+      if(!lock||![1,2].includes(lock.lockVersion)||!lock.packages||typeof lock.packages!=="object"||Array.isArray(lock.packages))throw new Error("Invalid or unsupported astra.lock.json");
+      if(lock.lockVersion===2){
+        for(const [name,info] of Object.entries(manifest.dependencies??{})){
+          const locked=lock.packages[name];
+          if(!locked)throw new Error("Package is missing from lockfile: "+name);
+          if(locked.version!==info.version||locked.path!==info.path||locked.entry!==info.entry)throw new Error("Package metadata does not match lockfile: "+name);
+          const packageRoot=resolve(this.projectDir,info.path);
+          if(!within(this.packagesDir,packageRoot))throw new Error("Dependency path escapes packages directory: "+name);
+          if(!await exists(packageRoot))throw new Error("Missing local package "+name);
+          await rejectSymlinks(packageRoot);
+          const actual=await directoryIntegrity(packageRoot);
+          if(locked.integrity!==actual)throw new Error("Package integrity check failed: "+name);
+        }
+      }
+    }
     for(const [name,info] of Object.entries(manifest.dependencies??{})){
       const packageRoot=resolve(this.projectDir,info.path),entry=resolve(packageRoot,info.entry);
       if(!within(this.packagesDir,packageRoot)||!within(packageRoot,entry))throw new Error("Dependency path escapes packages directory: "+name);
