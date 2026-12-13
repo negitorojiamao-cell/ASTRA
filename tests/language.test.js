@@ -454,3 +454,53 @@ test("VM CLI errors include source path, line and column",()=>{
     assert.match(result.stderr,/Division by zero/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("VM classes support fields, constructors, methods and interpreter parity",async()=>{
+  const source=[
+    "class Counter",
+    "fn init(self, start: number)",
+    "self.value = start",
+    "end",
+    "fn add(self, amount: number): number",
+    "self.value += amount",
+    "return self.value",
+    "end",
+    "end",
+    "value counter := Counter(10)",
+    "speak counter.add(5)",
+    "speak counter.value"
+  ].join("\n");
+  const expected=await execute(source),output=[];
+  new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(source)));
+  assert.deepEqual(output,expected);
+  assert.deepEqual(output,[15,15]);
+});
+test("VM classes support inherited constructors and super method dispatch",async()=>{
+  const source=[
+    "class Animal",
+    "fn init(self, name: string)",
+    "self.name = name",
+    "end",
+    "fn speak(self)",
+    "return self.name",
+    "end",
+    "end",
+    "class Dog extends Animal",
+    "fn speak(self)",
+    'return super.speak() + " dog"',
+    "end",
+    "end",
+    'value pet := Dog("Mochi")',
+    "speak pet.speak()"
+  ].join("\n");
+  const expected=await execute(source),output=[];
+  new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(source)));
+  assert.deepEqual(output,expected);
+  assert.deepEqual(output,["Mochi dog"]);
+});
+test("bytecode validator checks class method metadata",()=>{
+  assert.throws(()=>validateBytecode([
+    {op:"MAKE_CLASS",args:["Broken",null,[{name:"method",entry:-1,end:1,params:["self"]}]]},
+    {op:"HALT",args:[]}
+  ]),/class method metadata/);
+});
