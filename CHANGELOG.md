@@ -3,6 +3,20 @@
 All notable ASTRA language changes are documented here.  
 ASTRA言語の主な変更点を記録します。
 
+## [Unreleased] — practical language features / 実用機能の追加
+
+### Added / 追加
+
+- Immutable `const` bindings while retaining mutable `value` declarations.
+- Default function parameters with left-to-right call-time evaluation.
+- `std/json` parsing and serialization for ASTRA maps and arrays.
+- Optional signed steps for `std/sequence.range`.
+
+### Improved / 改善
+
+- Static checking now rejects reassignment to constants and validates default parameter values and call arity.
+- Windows CI now covers Node.js 18, 20 and 22.
+
 ## [1.0.0] - 2026-12-13
 
 ### Added / 追加
