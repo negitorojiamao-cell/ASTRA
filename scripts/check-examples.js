@@ -1,8 +1,9 @@
 import { readdir } from "node:fs/promises";
 import { resolve, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
-const root = resolve(new URL("..", import.meta.url).pathname);
+const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const examplesDir = join(root, "examples");
 const files = (await readdir(examplesDir))
   .filter(name => name.endsWith(".astra"))
