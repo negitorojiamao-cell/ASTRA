@@ -1,4 +1,4 @@
-# ASTRA Language Specification (1.0.0 development milestone)
+# ASTRA Language Specification (1.0.0 development milestone)\n\n[日本語版](LANGUAGE_SPEC_JA.md)
 
 This document describes the syntax and runtime behavior implemented in ASTRA 1.0.0. A documented construct is intended to work in the interpreter. The bytecode VM supports only the subset listed near the end of this document.
 
