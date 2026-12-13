@@ -360,3 +360,32 @@ test("type checker rejects invalid numeric unary operators with locations",()=>{
     return true;
   });
 });
+
+test("package manager resolves local transitive dependencies and verifies integrity",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-tree-"));
+  try{
+    const project=join(dir,"project"),root=join(dir,"rootlib"),dependency=join(root,"vendor","core");
+    mkdirSync(project);mkdirSync(dependency,{recursive:true});
+    writeFileSync(join(dependency,"astra-package.json"),JSON.stringify({name:"core",version:"2.0.0",entry:"main.astra"}));
+    writeFileSync(join(dependency,"main.astra"),'export value answer := 42\n');
+    writeFileSync(join(root,"astra-package.json"),JSON.stringify({name:"rootlib",version:"1.0.0",entry:"main.astra",dependencies:{core:{path:"vendor/core",version:"2.0.0"}}}));
+    writeFileSync(join(root,"main.astra"),'import "core" as core\nexport value result := core.answer\n');
+    const pm=new PackageManager(project);
+    await pm.init("test-app");
+    await pm.add("rootlib",root);
+    const manifest=await pm.readManifest(),lock=await pm.install();
+    assert.deepEqual(Object.keys(manifest.dependencies).sort(),["core","rootlib"]);
+    assert.match(lock.packages.core.integrity,/^sha256-[a-f0-9]{64}$/);
+    writeFileSync(join(project,"packages","core","main.astra"),'export value answer := 99\n');
+    await assert.rejects(pm.install(),/Package integrity check failed: core/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("package manager rejects corrupted lockfiles and missing package sources",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-lock-"));
+  try{
+    const pm=new PackageManager(dir);await pm.init("test-app");
+    writeFileSync(join(dir,"astra.lock.json"),"{broken","utf8");
+    await assert.rejects(pm.install(),/Cannot read astra.lock.json/);
+    await assert.rejects(pm.add("missing",join(dir,"not-found")),/ENOENT|no such file|Local package/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
