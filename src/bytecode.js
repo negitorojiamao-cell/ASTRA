@@ -304,6 +304,7 @@ export class VirtualMachine {
     this.projectDir=resolve(options.projectDir??this.baseDir);
     this.dependencies=options.dependencies??{};
     this.moduleCache=options.moduleCache??new Map();
+    this.loadingModules=options.loadingModules??new Set();
     this.trace=options.trace??null;
   }
   run(code){
@@ -449,15 +450,19 @@ export class VirtualMachine {
     const realPath=realpathSync(path),realRoot=realpathSync(packageRoot??this.projectDir);
     if(!isWithin(realRoot,realPath))throw new Error("ASTRA VM: module resolves outside its permitted directory: "+source);
     let module=this.moduleCache.get(realPath);
-    if(module)return module;
+    if(module){
+      if(this.loadingModules.has(realPath))throw new Error("ASTRA VM: circular module import detected: "+source);
+      return module;
+    }
     module={kind:"bytecode-module",exports:new Map()};
     this.moduleCache.set(realPath,module);
+    this.loadingModules.add(realPath);
     try{
       const program=new Parser(new Lexer(readFileSync(realPath,"utf8")).scan()).parse();
       const code=new BytecodeCompiler().compile(program);
       const child=new VirtualMachine(this.output,{
         maxSteps:this.maxSteps,baseDir:dirname(realPath),projectDir:this.projectDir,
-        dependencies:this.dependencies,moduleCache:this.moduleCache
+        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules
       });
       const result=child.run(code);
       for(const node of program.body){
@@ -465,6 +470,7 @@ export class VirtualMachine {
       }
       return module;
     }catch(error){this.moduleCache.delete(realPath);throw error;}
+    finally{this.loadingModules.delete(realPath);}
   }
   binary(op,a,b){
     if(op==="and")return Boolean(a)&&Boolean(b);if(op==="or")return Boolean(a)||Boolean(b);
