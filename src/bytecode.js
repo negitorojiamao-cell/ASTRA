@@ -608,7 +608,7 @@ export class VirtualMachine {
           const parameterNames=fn.params.map(p=>typeof p==="string"?p:p.name);
           const required=fn.params.filter(p=>typeof p==="string"||p.hasDefault!==true).length;
           if(callArgs.length<required||callArgs.length>fn.params.length)throw new Error("ASTRA VM: function '"+fn.name+"' expects "+(required===fn.params.length?required:required+"-"+fn.params.length)+" argument(s), got "+callArgs.length);
-          if(frames.length>=10000)throw new Error("ASTRA VM: call-depth limit exceeded");
+          if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA VM: call-depth limit exceeded");}
           const stackBase=stack.length,scope=new Map();ensureConstants(scope);
           for(let i=0;i<fn.params.length;i++)scope.set(parameterNames[i],i<callArgs.length?callArgs[i]:VM_MISSING_ARGUMENT);
           if(receiver&&fn.ownerClass?.parent)scope.set("super",{kind:"bytecode-super",receiver,klass:fn.ownerClass.parent});
@@ -629,7 +629,7 @@ export class VirtualMachine {
         case "RETURN":{
           const value=pop();
           if(!frames.length){if(functionRoot)return value;throw new Error("ASTRA VM: RETURN outside a function");}
-          const frame=frames.pop();
+          const frame=frames.pop();this.budget.callDepth--;
           stack.length=frame.stackBase;scopes=frame.scopes;iterators=frame.iterators;handlers.length=frame.handlerDepth;activeCode=frame.code;pc=frame.returnPc;stack.push(frame.constructInstance??value);break;
         }
         case "HALT":if(frames.length)throw new Error("ASTRA VM: HALT inside a function");return{stack,environment:rootScope,steps};
@@ -640,7 +640,7 @@ export class VirtualMachine {
         if(handlerIndex>=0){
           const handler=handlers[handlerIndex];
           while(frames.length>handler.frameDepth){
-            const frame=frames.pop();
+            const frame=frames.pop();this.budget.callDepth--;
             stack.length=frame.stackBase;scopes=frame.scopes;iterators=frame.iterators;activeCode=frame.code;pc=frame.returnPc;handlers.length=frame.handlerDepth;
           }
           handlers.length=handlerIndex;
@@ -648,6 +648,7 @@ export class VirtualMachine {
           stack.push(error instanceof BytecodeThrown?error.value:String(error?.message??error));
           pc=handler.catchPc;
         }else{
+          while(frames.length){frames.pop();this.budget.callDepth--;}
           const source=instruction.source;
           if(source&&!error.astDiagnostic){
             error.message="ASTRA "+source.line+":"+source.column+": "+error.message;
