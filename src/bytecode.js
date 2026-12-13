@@ -401,6 +401,10 @@ export class VirtualMachine {
             if(!initializer){if(args.length)throw new Error("ASTRA VM: class '"+callee.name+"' takes no arguments");stack.push(constructInstance);break;}
             fn=initializer;receiver=constructInstance;callArgs=[receiver,...args];
           }
+          if(fn?.kind==="bytecode-native-function"){
+            if(callArgs.length<fn.min||callArgs.length>fn.max)throw new Error("ASTRA VM: "+fn.name+" expects "+(fn.min===fn.max?fn.min:fn.min+"-"+fn.max)+" argument(s)");
+            stack.push(fn.fn(callArgs));break;
+          }
           if(fn?.kind!=="bytecode-function")throw new Error("ASTRA VM: value is not callable");
           if(callArgs.length!==fn.params.length)throw new Error("ASTRA VM: function '"+fn.name+"' expects "+fn.params.length+" argument(s), got "+callArgs.length);
           if(frames.length>=10000)throw new Error("ASTRA VM: call-depth limit exceeded");
@@ -448,7 +452,80 @@ export class VirtualMachine {
     return{stack,environment:scopes[0],steps};
   }
   findMethod(klass,name){for(let current=klass;current;current=current.parent){const method=current.methods.get(name);if(method)return method;}return null;}
+  standardModule(source){
+    const module={kind:"bytecode-module",exports:new Map()};
+    const add=(name,min,max,fn)=>module.exports.set(name,{kind:"bytecode-native-function",name:"std."+source+"."+name,min,max,fn});
+    const number=value=>{if(typeof value!=="number"||!Number.isFinite(value))throw new Error("ASTRA VM: expected a finite number");return value;};
+    if(source==="std/math"){
+      for(const [name,fn] of Object.entries({abs:Math.abs,floor:Math.floor,ceil:Math.ceil,round:Math.round,sqrt:Math.sqrt,sin:Math.sin,cos:Math.cos,tan:Math.tan,log:Math.log,exp:Math.exp}))add(name,1,1,args=>fn(number(args[0])));
+      for(const [name,fn] of Object.entries({min:Math.min,max:Math.max,pow:Math.pow}))add(name,2,2,args=>fn(...args.map(number)));
+      module.exports.set("PI",Math.PI);module.exports.set("E",Math.E);return module;
+    }
+    if(source==="std/text"){
+      add("length",1,1,args=>String(args[0]).length);
+      add("upper",1,1,args=>String(args[0]).toUpperCase());
+      add("lower",1,1,args=>String(args[0]).toLowerCase());
+      add("trim",1,1,args=>String(args[0]).trim());
+      add("contains",2,2,args=>String(args[0]).includes(String(args[1])));
+      add("split",2,2,args=>String(args[0]).split(String(args[1])));
+      add("join",2,2,args=>{if(!Array.isArray(args[0]))throw new Error("ASTRA VM: text.join expects an array");return args[0].join(String(args[1]));});
+      return module;
+    }
+    if(source==="std/array"){
+      add("length",1,1,args=>{if(!Array.isArray(args[0]))throw new Error("ASTRA VM: array.length expects an array");return args[0].length;});
+      add("push",2,2,args=>{if(!Array.isArray(args[0]))throw new Error("ASTRA VM: array.push expects an array");args[0].push(args[1]);return args[0].length;});
+      add("pop",1,1,args=>{if(!Array.isArray(args[0]))throw new Error("ASTRA VM: array.pop expects an array");return args[0].pop();});
+      add("sort",1,1,args=>{if(!Array.isArray(args[0]))throw new Error("ASTRA VM: array.sort expects an array");return [...args[0]].sort((x,y)=>typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)));});
+      add("reverse",1,1,args=>{if(!Array.isArray(args[0]))throw new Error("ASTRA VM: array.reverse expects an array");return [...args[0]].reverse();});
+      return module;
+    }
+    if(source==="std/random"){
+      add("random",0,0,()=>Math.random());
+      add("integer",2,2,args=>{const min=number(args[0]),max=number(args[1]);if(!Number.isSafeInteger(min)||!Number.isSafeInteger(max)||max<min)throw new Error("ASTRA VM: random.integer expects safe integer min <= max");return Math.floor(Math.random()*(max-min+1))+min;});
+      return module;
+    }
+    if(source==="std/sequence"){
+      add("range",1,3,args=>{
+        const start=args.length===1?0:number(args[0]),end=number(args.length===1?args[0]:args[1]),step=args.length===3?number(args[2]):1;
+        if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||!Number.isSafeInteger(step)||step===0)throw new Error("ASTRA VM: range expects safe integer bounds and non-zero safe integer step");
+        const length=Math.max(0,Math.ceil((end-start)/step));if(length>50000)throw new Error("ASTRA VM: range length exceeds 50000");
+        const values=[];for(let value=start;step>0?value<end:value>end;value+=step)values.push(value);return values;
+      });
+      return module;
+    }
+    if(source==="std/json"){
+      const toAstra=value=>{
+        if(Array.isArray(value))return value.map(toAstra);
+        if(value&&typeof value==="object")return new Map(Object.entries(value).map(([key,item])=>[key,toAstra(item)]));
+        return value;
+      };
+      const fromAstra=(value,seen=new WeakSet())=>{
+        if(value===null||typeof value==="string"||typeof value==="boolean"||typeof value==="number")return value;
+        if(Array.isArray(value)){
+          if(seen.has(value))throw new Error("ASTRA VM: json.stringify does not support circular values");
+          seen.add(value);const result=value.map(item=>fromAstra(item,seen));seen.delete(value);return result;
+        }
+        if(value instanceof Map){
+          if(seen.has(value))throw new Error("ASTRA VM: json.stringify does not support circular values");
+          seen.add(value);const result=Object.create(null);
+          for(const [key,item] of value){if(typeof key!=="string")throw new Error("ASTRA VM: json.stringify requires string map keys");result[key]=fromAstra(item,seen);}
+          seen.delete(value);return result;
+        }
+        throw new Error("ASTRA VM: json.stringify supports only JSON values, arrays and maps");
+      };
+      add("parse",1,1,args=>{if(typeof args[0]!=="string")throw new Error("ASTRA VM: json.parse expects a string");return toAstra(JSON.parse(args[0]));});
+      add("stringify",1,2,args=>{
+        const space=args[1]??0;
+        if(!(typeof space==="number"&&Number.isInteger(space)&&space>=0&&space<=10)&&!(typeof space==="string"&&space.length<=10))throw new Error("ASTRA VM: invalid json.stringify indentation");
+        return JSON.stringify(fromAstra(args[0]),null,space);
+      });
+      return module;
+    }
+    if(source==="std/async")throw new Error("ASTRA VM: std/async requires asynchronous VM execution and is not available in this runtime");
+    return null;
+  }
   importModule(source){
+    const standard=this.standardModule(source);if(standard)return standard;
     const dependency=this.dependencies[source];
     let path,packageRoot=null;
     if(dependency){
