@@ -106,7 +106,7 @@ export class BytecodeCompiler {
   unsupported(kind,type){return new Error("ASTRA VM compile error: unsupported "+kind+" '"+type+"' in this VM version");}
 }
 const OPCODES=new Set(["CONST","LOAD","DECLARE","STORE","PRINT","POP","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","HALT"]);
-const JUMP_ARGUMENTS={JUMP:0,JUMP_IF_FALSE:0,ITER_INIT:2,ITER_NEXT:3};
+const JUMP_ARGUMENTS={JUMP:[0],JUMP_IF_FALSE:[0],ITER_INIT:[2],ITER_NEXT:[2,3]};
 const ARGUMENT_COUNTS={CONST:1,LOAD:1,DECLARE:1,STORE:1,PRINT:0,POP:0,TO_BOOL:0,ENTER_SCOPE:0,EXIT_SCOPE:0,UNARY:1,BINARY:1,BUILD_ARRAY:1,BUILD_MAP:1,SET_INDEX:0,GET_INDEX:0,GET_MEMBER:1,JUMP:1,JUMP_IF_FALSE:1,ITER_INIT:3,ITER_NEXT:4,ITER_END:1,ITER_DROP:1,HALT:0};
 export function validateBytecode(code){
   if(!Array.isArray(code)||code.length===0)throw new Error("ASTRA bytecode: instructions must be a non-empty array");
@@ -118,9 +118,12 @@ export function validateBytecode(code){
     if(!Array.isArray(instruction.args))throw new Error("ASTRA bytecode: args must be an array at "+index);
     const args=instruction.args;
     if(args.length!==ARGUMENT_COUNTS[instruction.op])throw new Error("ASTRA bytecode: incorrect operand count at "+index);
-    if(instruction.op in JUMP_ARGUMENTS){
-      const target=args[JUMP_ARGUMENTS[instruction.op]];
-      if(!Number.isInteger(target)||target<0||target>=code.length)throw new Error("ASTRA bytecode: invalid jump target at "+index);
+    const jumpArguments=JUMP_ARGUMENTS[instruction.op];
+    if(jumpArguments){
+      for(const argumentIndex of jumpArguments){
+        const target=args[argumentIndex];
+        if(!Number.isInteger(target)||target<0||target>=code.length)throw new Error("ASTRA bytecode: invalid jump target at "+index);
+      }
     }
     if(["LOAD","DECLARE","STORE","GET_MEMBER"].includes(instruction.op)&&typeof args[0]!=="string")throw new Error("ASTRA bytecode: expected a string operand at "+index);
     if(["UNARY","BINARY"].includes(instruction.op)&&typeof args[0]!=="string")throw new Error("ASTRA bytecode: invalid operator at "+index);
