@@ -725,3 +725,34 @@ test("package manager protects required dependencies and verifies before adding"
     await assert.rejects(pm.add("extra",extra),/Package integrity check failed: core/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("VM standard modules support math, text, arrays, ranges and JSON",async()=>{
+  const source=[
+    'import "std/math" as math',
+    'import "std/text" as text',
+    'import "std/array" as arrays',
+    'import "std/sequence" as sequence',
+    'import "std/json" as json',
+    "value values := [3, 1, 2]",
+    'speak math.sqrt(81)',
+    'speak math.PI',
+    'speak text.upper("astra")',
+    'speak arrays.join',
+    "speak arrays.length(arrays.sort(values))",
+    "for number in sequence.range(5, 0, -2) do",
+    "speak number",
+    "end",
+    'value decoded := json.parse("{\\"score\\":42}")',
+    'speak decoded["score"]',
+    "speak json.stringify(decoded)"
+  ].join("\n").replace('    "speak arrays.join",\n',"");
+  const expected=await execute(source),output=[];
+  new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(source)));
+  assert.deepEqual(output,expected);
+  assert.deepEqual(output,[9,Math.PI,"ASTRA",3,5,3,1,42,'{"score":42}']);
+});
+test("VM reports async standard library as unsupported",()=>{
+  const source='import "std/async" as async';
+  const code=new BytecodeCompiler().compile(parse(source));
+  assert.throws(()=>new VirtualMachine(()=>{}).run(code),/std\\/async requires asynchronous VM execution/);
+});
