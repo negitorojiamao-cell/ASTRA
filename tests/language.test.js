@@ -247,3 +247,37 @@ test("rejects invalid ITER_NEXT continuation jump targets",()=>{
     assert.throws(()=>validateBytecode(code),/invalid jump target/);
   }
 });
+
+test("supports immutable constants and rejects reassignment",async()=>{
+  assert.deepEqual(await execute("const answer: number := 42\nspeak answer"),[42]);
+  await assert.rejects(execute("const answer := 42\nanswer = 43"),/Cannot reassign constant/);
+  assert.throws(()=>new TypeChecker().check(parse("const answer := 42\nanswer = 43")),/Cannot reassign constant/);
+  assert.deepEqual(await execute("const values := [1]\nvalues.push(2)\nspeak values.length"),[2]);
+});
+test("supports default function parameters and ordered defaults",async()=>{
+  assert.deepEqual(await execute(
+    'fn greet(name: string, prefix: string = "Hello "): string\nreturn prefix + name\nend\nspeak greet("ASTRA")\nspeak greet("Ada", "Welcome ")'
+  ),["Hello ASTRA","Welcome Ada"]);
+  assert.deepEqual(await execute(
+    "fn scale(value: number, factor: number = value): number\nreturn value * factor\nend\nspeak scale(4)\nspeak scale(4, 3)"
+  ),[16,12]);
+  await assert.rejects(execute("fn add(a, b = 1)\nreturn a + b\nend\nspeak add()"),/expects 1-2 argument/);
+  assert.throws(()=>parse("fn invalid(a = 1, b)\nreturn a + b\nend"),/Required parameters cannot follow default parameters/);
+  assert.equal(new TypeChecker().check(parse('fn greet(name: string, prefix: string = "Hello "): string\nreturn prefix + name\nend\nspeak greet("ASTRA")')).ok,true);
+});
+test("provides JSON parsing and serialization through std/json",async()=>{
+  assert.deepEqual(await execute(
+    'import "std/json" as json\nvalue data := json.parse("{\\\\"name\\\\":\\\\"Ada\\\\",\\\\"scores\\\\":[3,5]}")\nspeak data["name"]\nspeak data["scores"][1]\nspeak json.stringify(data)'
+  ),["Ada",5,'{"name":"Ada","scores":[3,5]}']);
+  assert.deepEqual(await execute(
+    'import "std/json" as json\nvalue data := json.parse("{\\\\"ok\\\\":true}")\nspeak json.stringify(data, 2)'
+  ),['{\n  "ok": true\n}']);
+  await assert.rejects(execute('import "std/json" as json\nspeak json.parse("{bad}")'),/JSON|position|property/i);
+  await assert.rejects(execute('import "std/json" as json\nvalue data := {1: "not a JSON key"}\nspeak json.stringify(data)'),/string map keys/);
+});
+test("supports ascending, descending and bounded std/sequence ranges",async()=>{
+  assert.deepEqual(await execute(
+    'import "std/sequence" as seq\nfor n in seq.range(1, 4) do\nspeak n\nend\nfor n in seq.range(5, 0, -2) do\nspeak n\nend'
+  ),[1,2,3,5,3,1]);
+  await assert.rejects(execute('import "std/sequence" as seq\nseq.range(0, 5, 0)'),/non-zero safe integer step/);
+});
