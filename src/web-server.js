@@ -85,7 +85,7 @@ export async function startWebServer(port=4317,options={}){
       const started=Date.now();
       try{
         const ast=new Parser(new Lexer(payload.source).scan()).parse();
-        await new Interpreter(value=>output.push(inspect(value,{depth:4,colors:false,compact:true,maxArrayLength:100})),{baseDir:process.cwd()}).run(ast);
+        await new Interpreter(value=>output.push(typeof value==="string"?value:inspect(value,{depth:4,colors:false,compact:true,maxArrayLength:100})),{baseDir:process.cwd()}).run(ast);
         json(res,200,{ok:true,output,durationMs:Date.now()-started});
       }catch(error){
         json(res,422,{ok:false,error:String(error?.message??error),output,durationMs:Date.now()-started});
