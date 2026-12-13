@@ -129,7 +129,7 @@ npm test
 
 ## VM compatibility / VMの対応範囲
 
-The bytecode compiler intentionally rejects unsupported syntax. The VM supports variables, immutable bindings, expressions, arrays, maps, branches, loops, function declarations, calls, recursion, closures and returns. Exceptions, file modules, default parameters and async code remain interpreter-only. VM classes support instance fields, constructors, methods, single inheritance and `super`. The validator checks instruction operands, jump bounds, function regions, control-flow boundaries and statically reachable stack heights.
+The bytecode compiler intentionally rejects unsupported syntax. The VM supports variables, immutable bindings, expressions, arrays, maps, branches, loops, function declarations, calls, recursion, closures and returns. File modules, default parameters and async code remain interpreter-only. VM `try/catch/throw` is supported; `finally` remains interpreter-only. VM classes support instance fields, constructors, methods, single inheritance and `super`. The validator checks instruction operands, jump bounds, function regions, control-flow boundaries and statically reachable stack heights.
 
 バイトコードコンパイラは未対応構文を明示的に拒否します。VMは変数・定数・式・配列・マップ・条件分岐・ループ・関数定義・呼び出し・再帰・クロージャ・returnに対応しています。クラス・例外・ファイルモジュール・デフォルト引数・非同期処理はインタプリタ専用です。検証器は命令引数・ジャンプ先・関数領域・制御フロー境界・到達可能な命令のスタック高さを検査します。
 
