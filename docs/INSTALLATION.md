@@ -6,6 +6,25 @@
 - npm (included with Node.js) / Node.jsに付属するnpm
 - No Python or third-party runtime packages are required. / Pythonや実行時の外部パッケージは不要です。
 
+## Windows install without Git / GitなしでWindowsにインストール
+
+Git is not required. Download the repository ZIP using PowerShell, extract it, and install the local Node.js package.
+
+Gitは不要です。PowerShellでGitHubのZIPをダウンロード・展開し、ローカルのNode.jsパッケージとしてインストールします。
+
+```powershell
+$zip = Join-Path $env:TEMP "ASTRA-main.zip"
+$extract = Join-Path $env:TEMP ("ASTRA-" + [guid]::NewGuid().ToString("N"))
+Invoke-WebRequest -Uri "https://github.com/negitorojiamao-cell/ASTRA/archive/refs/heads/main.zip" -OutFile $zip
+Expand-Archive -Path $zip -DestinationPath $extract
+npm install --global (Join-Path $extract "ASTRA-main")
+astra --version
+```
+
+This uses Windows PowerShell, Node.js and npm only; Git and Python are not needed. If PowerShell says `astra` is not recognized after installation, close and reopen the terminal and try again.
+
+この方法はWindows PowerShell・Node.js・npmだけを使用します。GitとPythonは不要です。インストール後に`astra`が認識されない場合は、PowerShellを再起動して再試行してください。
+
 ## Install globally / グローバルインストール
 
 ```powershell
