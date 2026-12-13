@@ -9,6 +9,7 @@ import { Interpreter } from "../src/interpreter.js";
 import { TypeChecker } from "../src/typechecker.js";
 import { BytecodeCompiler, VirtualMachine, validateBytecode } from "../src/bytecode.js";
 import { PackageManager } from "../src/package-manager.js";
+import { startWebServer } from "../src/web-server.js";
 
 let activeFile=null;
 
@@ -22,6 +23,7 @@ Usage:
   astra vm <file.astra>        Compile and execute using the stack VM
   astra vm-file <file.ab.json> Execute a validated bytecode file
   astra debug <file.astra>     Step through interpreter execution
+  astra serve [port]           Start the local browser editor (default: 4317)
   astra pkg init [name]        Create astra.json
   astra pkg add <name> <dir>   Install a local ASTRA package
   astra pkg install            Verify dependencies and write lockfile
@@ -84,6 +86,12 @@ async function main(){
   if(command==="--version"||command==="-v"){console.log("ASTRA "+VERSION);return;}
   if(command==="--help"||command==="-h"||!command){console.log(HELP);return;}
   if(command==="pkg"){await packageCommand(args);return;}
+  if(command==="serve"){
+    const port=args[0]===undefined?4317:Number(args[0]);
+    if(!Number.isInteger(port)||port<1||port>65535)throw new Error("Usage: astra serve [port] (port must be 1-65535)");
+    await startWebServer(port);
+    return;
+  }
   const file=args[0];
   if(!["run","check","compile","vm","vm-file","debug"].includes(command)||!file){console.error(HELP);process.exitCode=1;return;}
   activeFile=resolve(file);
