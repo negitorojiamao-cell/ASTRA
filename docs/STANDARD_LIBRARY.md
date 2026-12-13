@@ -1,4 +1,4 @@
-# ASTRA Standard Library (1.0.0)
+# ASTRA Standard Library (1.0.0)\n\n[日本語版](STANDARD_LIBRARY_JA.md)
 
 The built-in standard modules are implemented in the interpreter and require no third-party npm packages. Import modules using their reserved module paths.
 
