@@ -21,12 +21,25 @@ const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));ret
 
 export class Interpreter {
   constructor(output=console.log,options={}){
-    this.output=output;this.env=options.env??new Environment();this.steps=0;this.loopDepth=0;this.functionDepth=0;
+    this.output=output;this.env=options.env??new Environment();this.steps=0;this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;
     this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"],["list","array"],["task","task"],["promise","task"]]);
   }
-  async run(program){for(const statement of program.body)await this.execute(statement);return this.env;}
-  async tick(node){if(++this.steps>500000)throw new Error("ASTRA: execution-step limit exceeded");const event={step:this.steps,node:node.type};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);}
+  async run(program){
+    try{for(const statement of program.body)await this.execute(statement);return this.env;}
+    catch(error){
+      if(this.sourceFile&&!error.astDiagnostic){
+        const location=this.lastLocation?":"+this.lastLocation.line+":"+this.lastLocation.column:"";
+        error.message=this.sourceFile+location+": "+error.message;error.astDiagnostic=true;
+      }
+      throw error;
+    }
+  }
+  async tick(node){
+    if(++this.steps>500000)throw new Error("ASTRA: execution-step limit exceeded");
+    if(Number.isInteger(node?.line)&&Number.isInteger(node?.column))this.lastLocation={line:node.line,column:node.column};
+    const event={step:this.steps,node:node.type};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);
+  }
   async execute(node){
     await this.tick(node);
     switch(node.type){
@@ -191,7 +204,7 @@ export class Interpreter {
     }
     path=realPath;
     let mod=this.moduleCache.get(path);
-    if(!mod){const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache});mod={kind:"module",exports:{},types:{}};this.moduleCache.set(path,mod);
+    if(!mod){const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,sourceFile:path});mod={kind:"module",exports:{},types:{}};this.moduleCache.set(path,mod);
       for(const s of program.body){await child.execute(s);if(s.exported){if(["Declare","Function","Class"].includes(s.type))mod.exports[s.name]=child.env.get(s.name);if(["Class","TypeAlias"].includes(s.type))mod.types[s.name]=child.types.get(s.name);}}
     }
     for(const [typeName,typeValue] of Object.entries(mod.types??{})){if(this.types.has(typeName))throw new Error("Imported type '"+typeName+"' conflicts with an existing type");this.types.set(typeName,typeValue);}
