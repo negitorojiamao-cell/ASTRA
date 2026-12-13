@@ -239,3 +239,11 @@ test("executes VM and async example programs",async()=>{
 test("supports list and task type aliases",async()=>assert.deepEqual(await execute(
   "value values: list<number> := [1, 2, 3]\nspeak values.length"
 ),[3]));
+
+test("rejects invalid ITER_NEXT continuation jump targets",()=>{
+  const halt={op:"HALT",args:[]};
+  for(const target of [-1,2]){
+    const code=[{op:"ITER_NEXT",args:["item",0,target,1]},halt];
+    assert.throws(()=>validateBytecode(code),/invalid jump target/);
+  }
+});
