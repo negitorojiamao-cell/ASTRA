@@ -185,7 +185,7 @@ export function validateBytecode(code){
       case "BUILD_MAP":required=a[0]*2;delta=1-a[0]*2;break;
       case "SET_INDEX":required=3;delta=-3;break;
       case "GET_INDEX":required=2;delta=-1;break;
-      case "GET_MEMBER":required=1;delta=-1;break;
+      case "GET_MEMBER":required=1;delta=0;break;
       case "ITER_INIT":required=1;delta=-1;break;
       case "CALL":required=a[0]+1;delta=-a[0];break;
       case "RETURN":required=1;delta=-1;break;
