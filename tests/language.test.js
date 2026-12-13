@@ -504,3 +504,35 @@ test("bytecode validator checks class method metadata",()=>{
     {op:"HALT",args:[]}
   ]),/class method metadata/);
 });
+
+test("VM try/catch handles thrown values and runtime errors",async()=>{
+  const source=[
+    "fn fail()",
+    'throw "failure value"',
+    "end",
+    "try",
+    "fail()",
+    "catch problem",
+    'speak "caught: " + problem',
+    "end",
+    "try",
+    "speak 1 / 0",
+    "catch issue",
+    'speak "runtime: " + issue',
+    "end"
+  ].join("\n");
+  const expected=await execute(source),output=[];
+  new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(source)));
+  assert.deepEqual(output,expected);
+  assert.deepEqual(output,["caught: failure value","runtime: Division by zero"]);
+});
+test("VM rejects finally until all control-transfer paths are supported",()=>{
+  const source='try\nspeak "work"\nfinally\nspeak "cleanup"\nend';
+  assert.throws(()=>new BytecodeCompiler().compile(parse(source)),/try\\/finally/);
+});
+test("bytecode validator rejects invalid exception handler targets",()=>{
+  assert.throws(()=>validateBytecode([
+    {op:"TRY_BEGIN",args:[99]},
+    {op:"HALT",args:[]}
+  ]),/jump target/);
+});
