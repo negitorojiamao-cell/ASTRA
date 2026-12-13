@@ -90,7 +90,7 @@ namespace AstraLauncher
             AddButton(toolbar, "New", NewFile);
             AddButton(toolbar, "Open", OpenFile);
             saveButton = AddButton(toolbar, "Save", delegate { SaveFile(this, EventArgs.Empty); });
-            AddButton(toolbar, "Save As", SaveFileAs);
+            AddButton(toolbar, "Save As", delegate { SaveFileAs(this, EventArgs.Empty); });
             runButton = AddButton(toolbar, "▶ Run", delegate { StartAstraCommand("run"); });
             runButton.BackColor = Color.FromArgb(38, 92, 160);
             runButton.ForeColor = Color.White;
