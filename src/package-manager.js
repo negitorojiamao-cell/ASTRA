@@ -3,7 +3,7 @@ import { readFile, writeFile, mkdir, cp, rm, access, readdir, lstat } from "node
 import { resolve, join, relative, isAbsolute, sep } from "node:path";
 
 const VALID=/^[a-z][a-z0-9_-]{0,39}$/;
-const VALID_VERSION=/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/;
+const VALID_VERSION=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 function assertVersion(value,label){
   if(typeof value!=="string"||!VALID_VERSION.test(value))throw new Error(label+" must be an exact semantic version (for example 1.2.3)");
   return value;
@@ -178,7 +178,7 @@ export class PackageManager {
           const packageManifestPath=join(packageRoot,"astra-package.json");
           if(!await exists(packageManifestPath))throw new Error("Installed package metadata is missing: "+name);
           let metadata;
-          try{metadata=JSON.parse((await readFile(packageManifestPath,"utf8")).replace(/^\\uFEFF/,""));}
+          try{metadata=JSON.parse((await readFile(packageManifestPath,"utf8")).replace(/^\uFEFF/,""));}
           catch(error){throw new Error("Cannot read installed package metadata for "+name+": "+error.message);}
           if(metadata.name!==name||metadata.version!==info.version||metadata.entry!==info.entry)throw new Error("Installed package metadata does not match manifest: "+name);
           assertVersion(metadata.version,"Installed package "+name+" version");
