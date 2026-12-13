@@ -12,8 +12,8 @@ Extract the `main` ZIP, open Windows PowerShell 5.1 in the extracted folder, the
 
 ```powershell
 .\astra.ps1 --version
-.\\astra.ps1 run examples\\hello.astra
-.\\astra.ps1 check examples\\hello.astra
+.\astra.ps1 run examples\hello.astra
+.\astra.ps1 check examples\hello.astra
 ```
 
 The launcher calls the repository's `bin/astra.js` directly. It does not require Git, Python, or a global npm installation. Node.js 18 or newer is required.
