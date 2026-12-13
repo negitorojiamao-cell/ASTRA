@@ -26,21 +26,23 @@ export class BytecodeCompiler {
     this.tryStack.pop();
     this.activeTryDepth--;
   }
-  emitControlTransfer(targetDepth=0){
-    const savedStack=this.tryStack,savedDepth=this.activeTryDepth;
+  emitControlTransfer(targetDepth=0,targetScopeDepth=null){
+    const savedStack=this.tryStack,savedDepth=this.activeTryDepth,originalScopeDepth=this.scopeDepth;
     for(let i=savedStack.length-1;i>=targetDepth;i--){
       this.emit("TRY_END");
       this.activeTryDepth--;
       const handler=savedStack[i];
       if(handler?.finalizer?.length){
-        const currentScope=this.scopeDepth;
         this.emitScopeUnwind(handler.scopeDepth);
         this.scopeDepth=handler.scopeDepth;
         this.tryStack=savedStack.slice(0,i);
         for(const child of handler.finalizer)this.statement(child);
-        this.scopeDepth=currentScope;
       }
     }
+    if(targetScopeDepth!==null){
+      this.emitScopeUnwind(targetScopeDepth);
+    }
+    this.scopeDepth=originalScopeDepth;
     this.tryStack=savedStack;
     this.activeTryDepth=savedDepth;
   }
@@ -204,15 +206,13 @@ export class BytecodeCompiler {
       }
       case "Break":{
         const loop=this.loops[this.loops.length-1];if(!loop)throw new Error("ASTRA VM compile error: break outside loop");
-        this.emitControlTransfer(loop.tryDepth);
-        this.emitScopeUnwind(loop.breakScopeDepth);
+        this.emitControlTransfer(loop.tryDepth,loop.breakScopeDepth);
         if(loop.iteratorId!==null)this.emit("ITER_DROP",loop.iteratorId);
         loop.breaks.push(this.emit("JUMP",null));return;
       }
       case "Continue":{
         const loop=this.loops[this.loops.length-1];if(!loop)throw new Error("ASTRA VM compile error: continue outside loop");
-        this.emitControlTransfer(loop.tryDepth);
-        this.emitScopeUnwind(loop.continueScopeDepth);
+        this.emitControlTransfer(loop.tryDepth,loop.continueScopeDepth);
         loop.continues.push(this.emit("JUMP",null));return;
       }
       default:throw this.unsupported("statement",node.type);
