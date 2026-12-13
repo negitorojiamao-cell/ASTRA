@@ -6,7 +6,7 @@ function splitTypes(source){
 }
 export class TypeChecker {
   constructor(){this.errors=[];this.global=new Map();this.aliases=new Map();this.classes=new Map();}
-  cloneScope(scope){const copy=this.cloneScope(scope);copy.readonly=new Set(scope.readonly??[]);return copy;}
+  cloneScope(scope){const copy=new Map(scope);copy.readonly=new Set(scope.readonly??[]);return copy;}
   check(program){
     this.errors=[];this.global=new Map();this.aliases=new Map();this.classes=new Map();
     for(const node of program.body){
