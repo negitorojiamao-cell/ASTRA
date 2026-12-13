@@ -297,7 +297,7 @@ The stack VM has a separate compiler, instruction validator, and runtime. It cur
 - `if / else`, `while`, `for ... in`, `break`, and `continue`.
 - Lexical block scopes, including nested loops.
 
-Classes, file modules, exceptions, and async are interpreter-only. Compiling unsupported syntax produces an explicit compiler error; the CLI does not silently fall back to the interpreter. Saved bytecode is validated for known opcodes, operand counts, jump bounds, function region metadata, control-flow boundaries, reachable stack heights, and the final HALT instruction before execution.
+File modules, exceptions, and async are interpreter-only. The VM class subset supports instance fields, constructors, methods, single inheritance and `super`. Compiling unsupported syntax produces an explicit compiler error; the CLI does not silently fall back to the interpreter. Saved bytecode is validated for known opcodes, operand counts, jump bounds, function region metadata, control-flow boundaries, reachable stack heights, and the final HALT instruction before execution.
 
 ## 10. Runtime limits and known gaps
 
