@@ -32,6 +32,8 @@
     "docs/",
     "examples/",
     "README.md",
+    "README.ja.md",
+    "assets/",
     "CHANGELOG.md"
   ],
   "repository": {
