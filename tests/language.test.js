@@ -389,3 +389,16 @@ test("package manager rejects corrupted lockfiles and missing package sources",a
     await assert.rejects(pm.add("missing",join(dir,"not-found")),/ENOENT|no such file|Local package/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("debugger displays current source position and local variables",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-debug-"));
+  try{
+    const file=join(dir,"debug.astra");
+    writeFileSync(file,"value score := 42\nspeak score\n","utf8");
+    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    const result=spawnSync(process.execPath,[cli,"debug",file],{encoding:"utf8",input:"\nv\n"});
+    assert.equal(result.status,0,result.stderr);
+    assert.match(result.stdout,/\[step \d+\] Speak 2:1/);
+    assert.match(result.stdout,/score = 42/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
