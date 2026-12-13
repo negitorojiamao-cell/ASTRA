@@ -4,7 +4,7 @@ export class Parser {
   parse(){const body=[];this.skipLines();while(!this.check("EOF")){body.push(this.statement());this.skipLines();}return{type:"Program",body};}
   statement(){
     if(this.matchKeyword("export")){const d=this.statement();if(!["Declare","Function","TypeAlias","Class"].includes(d.type))throw this.error("This declaration cannot be exported");d.exported=true;return d;}
-    if(this.matchKeyword("value")){const name=this.consume("IDENT","Expected variable name").value;let annotation=null;if(this.matchOp(":"))annotation=this.parseType();this.consumeOp(":=");return{type:"Declare",name,annotation,value:this.expression()};}
+    const constant=this.matchKeyword("const");if(constant||this.matchKeyword("value")){const name=this.consume("IDENT","Expected variable name").value;let annotation=null;if(this.matchOp(":"))annotation=this.parseType();this.consumeOp(":=");return{type:"Declare",name,annotation,value:this.expression(),constant};}
     if(this.matchKeyword("type")){const name=this.consume("IDENT","Expected type name").value;this.consumeOp("=");const target=this.parseType();return{type:"TypeAlias",name,target};}
     if(this.matchKeyword("class")){
       const name=this.consume("IDENT","Expected class name").value;let parent=null;if(this.matchKeyword("extends"))parent=this.consume("IDENT","Expected parent class name").value;this.skipLines();const methods=[];
@@ -28,7 +28,7 @@ export class Parser {
   }
   functionDeclaration(isAsync){
     const name=this.consumeTypeName(),typeParams=[];if(this.matchOp("<")){do{typeParams.push(this.consume("IDENT","Expected generic type parameter").value);}while(this.matchOp(","));this.consumeOp(">");}
-    this.consumeOp("(");const params=[];if(!this.checkOp(")")){do{const p=this.consume("IDENT","Expected parameter name").value;let annotation=null;if(this.matchOp(":"))annotation=this.parseType();params.push({name:p,annotation});}while(this.matchOp(","));}
+    this.consumeOp("(");const params=[];let optionalSeen=false;if(!this.checkOp(")")){do{const p=this.consume("IDENT","Expected parameter name").value;let annotation=null;if(this.matchOp(":"))annotation=this.parseType();const hasDefault=this.matchOp("=");let defaultValue=null;if(hasDefault){optionalSeen=true;defaultValue=this.expression();}else if(optionalSeen)throw this.error("Required parameters cannot follow default parameters");params.push({name:p,annotation,hasDefault,defaultValue});}while(this.matchOp(","));}
     this.consumeOp(")");let returnType=null;if(this.matchOp(":"))returnType=this.parseType();this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"Function",name,params,returnType,typeParams,async:Boolean(isAsync),body};
   }
   parseType(){let name=this.consumeTypeName();if(this.matchOp("<")){const args=[];do{args.push(this.parseType());}while(this.matchOp(","));this.consumeOp(">");name+="<"+args.join(",")+">";}return name;}
