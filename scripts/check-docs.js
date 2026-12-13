@@ -1,9 +1,10 @@
 import { readFile, readdir } from "node:fs/promises";
 import { resolve, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Lexer } from "../src/lexer.js";
 import { Parser } from "../src/parser.js";
 
-const root=resolve(new URL("..",import.meta.url).pathname);
+const root=resolve(fileURLToPath(new URL("..",import.meta.url)));
 const documents=["README.md",...(await readdir(join(root,"docs"))).filter(name=>name.endsWith(".md")).map(name=>"docs/"+name)];
 let checked=0;
 for(const document of documents){
