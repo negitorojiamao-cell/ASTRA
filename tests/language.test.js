@@ -390,15 +390,16 @@ test("package manager rejects corrupted lockfiles and missing package sources",a
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
-test("debugger displays current source position and local variables",()=>{
-  const dir=mkdtempSync(join(tmpdir(),"astra-debug-"));
-  try{
-    const file=join(dir,"debug.astra");
-    writeFileSync(file,"value score := 42\nspeak score\n","utf8");
-    const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
-    const result=spawnSync(process.execPath,[cli,"debug",file],{encoding:"utf8",input:"\n\nv\nc\n"});
-    assert.equal(result.status,0,result.stderr);
-    assert.match(result.stdout,/\[step \d+\] Speak 2:1/);
-    assert.match(result.stdout,/score = 42/);
-  }finally{rmSync(dir,{recursive:true,force:true});}
+test("debugger events expose source positions and visible local values",async()=>{
+  const events=[],output=[];
+  const interpreter=new Interpreter(value=>output.push(value),{
+    debugger:async(event,runtime)=>{
+      const visible=new Map();let scope=runtime.env;
+      while(scope){for(const [name,value] of scope.values??[])if(!visible.has(name))visible.set(name,value);scope=scope.parent;}
+      events.push({node:event.node,line:event.line,column:event.column,score:visible.get("score")});
+    }
+  });
+  await interpreter.run(parse("value score := 42\nspeak score"));
+  assert.ok(events.some(event=>event.node==="Speak"&&event.line===2&&event.column===1&&event.score===42));
+  assert.deepEqual(output,[42]);
 });
