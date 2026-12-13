@@ -32,11 +32,11 @@ npm run check:examples
 **Git・npmのグローバルインストール・Pythonは不要です。** Node.js 18以降だけ用意し、ZIPを展開したフォルダから直接起動します。
 
 ```powershell
-$zip = Join-Path $env:TEMP "ASTRA-main.zip"
+$zip = Join-Path $env:TEMP "ASTRA.zip"
 $dest = Join-Path $env:USERPROFILE "ASTRA-ZIP"
-Invoke-WebRequest "https://github.com/negitorojiamao-cell/ASTRA/archive/refs/heads/main.zip" -OutFile $zip
+Invoke-WebRequest "https://github.com/negitorojiamao-cell/ASTRA/archive/refs/heads/fix/windows-zip-setup.zip" -OutFile $zip
 Expand-Archive $zip -DestinationPath $dest -Force
-Set-Location (Join-Path $dest "ASTRA-main")
+Set-Location (Join-Path $dest "ASTRA-fix-windows-zip-setup")
 .\astra.cmd run .\hello.astra
 ```
 
