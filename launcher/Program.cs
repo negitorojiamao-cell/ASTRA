@@ -137,6 +137,7 @@ namespace AstraLauncher
         public LauncherForm()
         {
             Text = "ASTRA IDE";
+            try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(820, 600);
             Size = new Size(1080, 760);
