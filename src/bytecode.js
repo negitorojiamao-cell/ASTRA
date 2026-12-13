@@ -1,5 +1,5 @@
 export class BytecodeCompiler {
-  constructor(){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.currentLocation=null;}
+  constructor(){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.activeTryDepth=0;this.currentLocation=null;}
   emit(op,...args){
     const instruction={op,args};
     if(this.currentLocation)instruction.source={line:this.currentLocation.line,column:this.currentLocation.column};
@@ -7,7 +7,7 @@ export class BytecodeCompiler {
   }
   patch(at,argIndex,value){this.instructions[at].args[argIndex]=value;}
   emitScopeUnwind(targetDepth){for(let d=this.scopeDepth;d>targetDepth;d--)this.emit("EXIT_SCOPE");}
-  compile(program){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.currentLocation=null;for(const node of program.body)this.statement(node);this.emit("HALT");return this.instructions;}
+  compile(program){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.activeTryDepth=0;this.currentLocation=null;for(const node of program.body)this.statement(node);this.emit("HALT");return this.instructions;}
   statement(node){
     const previous=this.currentLocation;
     this.currentLocation={line:node.line??previous?.line??null,column:node.column??previous?.column??null};
@@ -17,12 +17,12 @@ export class BytecodeCompiler {
         if(node.async)throw this.unsupported("function declaration","async function");
         if(node.params.some(p=>p.hasDefault))throw this.unsupported("function parameters","default parameter");
         const skip=this.emit("JUMP",null),entry=this.instructions.length;
-        const previousLoops=this.loops,previousDepth=this.scopeDepth,previousFunctionDepth=this.functionDepth;
-        this.loops=[];this.scopeDepth=0;this.functionDepth++;
+        const previousLoops=this.loops,previousDepth=this.scopeDepth,previousFunctionDepth=this.functionDepth,previousTryDepth=this.activeTryDepth;
+        this.loops=[];this.scopeDepth=0;this.functionDepth++;this.activeTryDepth=0;
         for(const child of node.body)this.statement(child);
         this.emit("CONST",null);this.emit("RETURN");
         const end=this.instructions.length;
-        this.loops=previousLoops;this.scopeDepth=previousDepth;this.functionDepth=previousFunctionDepth;
+        this.loops=previousLoops;this.scopeDepth=previousDepth;this.functionDepth=previousFunctionDepth;this.activeTryDepth=previousTryDepth;
         this.patch(skip,0,end);
         this.emit("MAKE_FUNCTION",node.name,entry,end,node.params.map(p=>p.name));
         this.emit("DECLARE",node.name);return;
@@ -30,8 +30,8 @@ export class BytecodeCompiler {
       case "Class":{
         if(node.methods.some(method=>method.async||method.params.some(p=>p.hasDefault)))throw this.unsupported("class method","async/default parameters");
         const skip=this.emit("JUMP",null),methods=[];
-        const saved={loops:this.loops,scopeDepth:this.scopeDepth,functionDepth:this.functionDepth};
-        this.loops=[];this.scopeDepth=0;
+        const saved={loops:this.loops,scopeDepth:this.scopeDepth,functionDepth:this.functionDepth,tryDepth:this.activeTryDepth};
+        this.loops=[];this.scopeDepth=0;this.activeTryDepth=0;
         for(const method of node.methods){
           const entry=this.instructions.length;
           this.functionDepth++;
@@ -41,14 +41,33 @@ export class BytecodeCompiler {
           const end=this.instructions.length;
           methods.push({name:method.name,entry,end,params:method.params.map(p=>p.name)});
         }
-        this.loops=saved.loops;this.scopeDepth=saved.scopeDepth;this.functionDepth=saved.functionDepth;
+        this.loops=saved.loops;this.scopeDepth=saved.scopeDepth;this.functionDepth=saved.functionDepth;this.activeTryDepth=saved.tryDepth;
         this.patch(skip,0,this.instructions.length);
         this.emit("MAKE_CLASS",node.name,node.parent,methods);
         this.emit("DECLARE",node.name);return;
       }
       case "Return":
         if(this.functionDepth===0)throw this.unsupported("statement","return outside a function");
-        this.expression(node.value);this.emit("RETURN");return;
+        this.expression(node.value);for(let i=0;i<this.activeTryDepth;i++)this.emit("TRY_END");this.emit("RETURN");return;
+      case "Throw":
+        this.expression(node.value);this.emit("THROW");return;
+      case "Try":{
+        if(node.finalizer.length)throw this.unsupported("try/finally","finally");
+        if(!node.handler)throw this.unsupported("try statement","finally-only try");
+        const begin=this.emit("TRY_BEGIN",null);
+        this.activeTryDepth++;
+        for(const child of node.body)this.statement(child);
+        this.activeTryDepth--;
+        this.emit("TRY_END");
+        const skipCatch=this.emit("JUMP",null),catchTarget=this.instructions.length;
+        this.patch(begin,0,catchTarget);
+        this.emit("ENTER_SCOPE");this.scopeDepth++;
+        this.emit("DECLARE",node.handler.name);
+        for(const child of node.handler.body)this.statement(child);
+        this.emit("EXIT_SCOPE");this.scopeDepth--;
+        this.patch(skipCatch,0,this.instructions.length);
+        return;
+      }
       case "Speak":this.expression(node.value);this.emit("PRINT");return;
       case "AssignTarget":
         if(node.target.type==="Variable"){if(node.op!=="="){this.emit("LOAD",node.target.name);this.expression(node.value);this.emit("BINARY",node.op[0]);}else this.expression(node.value);this.emit("STORE",node.target.name);return;}
@@ -78,7 +97,7 @@ export class BytecodeCompiler {
       case "While":{
         const loopScopeDepth=this.scopeDepth,start=this.instructions.length;
         this.expression(node.test);const endJump=this.emit("JUMP_IF_FALSE",null);
-        const loop={breaks:[],continues:[],breakScopeDepth:loopScopeDepth,continueScopeDepth:loopScopeDepth,continueTarget:start,iteratorId:null};
+        const loop={breaks:[],continues:[],breakScopeDepth:loopScopeDepth,continueScopeDepth:loopScopeDepth,continueTarget:start,iteratorId:null,tryDepth:this.activeTryDepth};
         this.emit("ENTER_SCOPE");this.scopeDepth++;this.loops.push(loop);
         for(const child of node.body)this.statement(child);
         this.emit("EXIT_SCOPE");this.scopeDepth--;
@@ -94,7 +113,7 @@ export class BytecodeCompiler {
         this.expression(node.iterable);
         const init=this.emit("ITER_INIT",node.name,iteratorId,null);
         const start=this.instructions.length;
-        const loop={breaks:[],continues:[],breakScopeDepth:outerDepth,continueScopeDepth:outerDepth+1,continueTarget:null,iteratorId};
+        const loop={breaks:[],continues:[],breakScopeDepth:outerDepth,continueScopeDepth:outerDepth+1,continueTarget:null,iteratorId,tryDepth:this.activeTryDepth};
         this.emit("ENTER_SCOPE");this.scopeDepth++;this.loops.push(loop);
         for(const child of node.body)this.statement(child);
         this.emit("EXIT_SCOPE");this.scopeDepth--;
@@ -114,12 +133,14 @@ export class BytecodeCompiler {
       }
       case "Break":{
         const loop=this.loops[this.loops.length-1];if(!loop)throw new Error("ASTRA VM compile error: break outside loop");
+        for(let i=loop.tryDepth;i<this.activeTryDepth;i++)this.emit("TRY_END");
         this.emitScopeUnwind(loop.breakScopeDepth);
         if(loop.iteratorId!==null)this.emit("ITER_DROP",loop.iteratorId);
         loop.breaks.push(this.emit("JUMP",null));return;
       }
       case "Continue":{
         const loop=this.loops[this.loops.length-1];if(!loop)throw new Error("ASTRA VM compile error: continue outside loop");
+        for(let i=loop.tryDepth;i<this.activeTryDepth;i++)this.emit("TRY_END");
         this.emitScopeUnwind(loop.continueScopeDepth);
         loop.continues.push(this.emit("JUMP",null));return;
       }
@@ -157,9 +178,9 @@ export class BytecodeCompiler {
   }
   unsupported(kind,type){return new Error("ASTRA VM compile error: unsupported "+kind+" '"+type+"' in this VM version");}
 }
-const OPCODES=new Set(["CONST","LOAD","DECLARE","DECLARE_CONST","STORE","PRINT","POP","DUP","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","SET_MEMBER","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","MAKE_FUNCTION","MAKE_CLASS","CALL","RETURN","HALT"]);
-const JUMP_ARGUMENTS={JUMP:[0],JUMP_IF_FALSE:[0],ITER_INIT:[2],ITER_NEXT:[2,3]};
-const ARGUMENT_COUNTS={CONST:1,LOAD:1,DECLARE:1,DECLARE_CONST:1,STORE:1,PRINT:0,POP:0,DUP:0,TO_BOOL:0,ENTER_SCOPE:0,EXIT_SCOPE:0,UNARY:1,BINARY:1,BUILD_ARRAY:1,BUILD_MAP:1,SET_INDEX:0,SET_MEMBER:1,GET_INDEX:0,GET_MEMBER:1,JUMP:1,JUMP_IF_FALSE:1,ITER_INIT:3,ITER_NEXT:4,ITER_END:1,ITER_DROP:1,MAKE_FUNCTION:4,MAKE_CLASS:3,CALL:1,RETURN:0,HALT:0};
+const OPCODES=new Set(["CONST","LOAD","DECLARE","DECLARE_CONST","STORE","PRINT","POP","DUP","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","SET_MEMBER","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","MAKE_FUNCTION","MAKE_CLASS","CALL","RETURN","TRY_BEGIN","TRY_END","THROW","HALT"]);
+const JUMP_ARGUMENTS={JUMP:[0],JUMP_IF_FALSE:[0],ITER_INIT:[2],ITER_NEXT:[2,3],TRY_BEGIN:[0]};
+const ARGUMENT_COUNTS={CONST:1,LOAD:1,DECLARE:1,DECLARE_CONST:1,STORE:1,PRINT:0,POP:0,DUP:0,TO_BOOL:0,ENTER_SCOPE:0,EXIT_SCOPE:0,UNARY:1,BINARY:1,BUILD_ARRAY:1,BUILD_MAP:1,SET_INDEX:0,SET_MEMBER:1,GET_INDEX:0,GET_MEMBER:1,JUMP:1,JUMP_IF_FALSE:1,ITER_INIT:3,ITER_NEXT:4,ITER_END:1,ITER_DROP:1,MAKE_FUNCTION:4,MAKE_CLASS:3,CALL:1,RETURN:0,TRY_BEGIN:1,TRY_END:0,THROW:0,HALT:0};
 export function validateBytecode(code){
   if(!Array.isArray(code)||code.length===0)throw new Error("ASTRA bytecode: instructions must be a non-empty array");
   let haltCount=0;
@@ -238,11 +259,14 @@ export function validateBytecode(code){
       case "GET_MEMBER":required=1;delta=0;break;
       case "ITER_INIT":required=1;delta=-1;break;
       case "CALL":required=a[0]+1;delta=-a[0];break;
+      case "TRY_BEGIN":enqueue(a[0],height+1,sourceOwner);break;
+      case "THROW":required=1;delta=-1;break;
       case "RETURN":required=1;delta=-1;break;
       case "HALT":break;
     }
     if(height<required)throw new Error("ASTRA bytecode: stack underflow at "+pc);
     const nextHeight=height+delta;
+    if(instruction.op==="THROW")continue;
     if(instruction.op==="RETURN"){
       if(!sourceOwner)throw new Error("ASTRA bytecode: RETURN outside a function at "+pc);
       if(nextHeight!==0)throw new Error("ASTRA bytecode: unbalanced function return stack at "+pc);
@@ -257,10 +281,12 @@ export function validateBytecode(code){
     if(instruction.op==="JUMP_IF_FALSE"){enqueue(a[0],nextHeight,sourceOwner);enqueue(pc+1,nextHeight,sourceOwner);continue;}
     if(instruction.op==="ITER_INIT"){enqueue(a[2],nextHeight,sourceOwner);enqueue(pc+1,nextHeight,sourceOwner);continue;}
     if(instruction.op==="ITER_NEXT"){enqueue(a[2],nextHeight,sourceOwner);enqueue(a[3],nextHeight,sourceOwner);continue;}
+    if(instruction.op==="TRY_BEGIN"){enqueue(pc+1,nextHeight,sourceOwner);continue;}
     enqueue(pc+1,nextHeight,sourceOwner);
   }
   return{ok:true,instructions:code.length,functions:functions.length};
 }
+class BytecodeThrown extends Error{constructor(value){super(String(value));this.value=value;}}
 export class VirtualMachine {
   constructor(output=console.log,options={}){this.output=output;this.maxSteps=options.maxSteps??500000;}
   run(code){
@@ -268,7 +294,7 @@ export class VirtualMachine {
     const stack=[],rootScope=new Map(),constantBindings=new WeakMap();
     constantBindings.set(rootScope,new Set());
     let scopes=[rootScope],iterators=new Map(),pc=0,steps=0;
-    const frames=[];
+    const frames=[],handlers=[];
     const pop=()=>{if(!stack.length)throw new Error("ASTRA VM: stack underflow");return stack.pop();};
     const get=name=>{for(let i=scopes.length-1;i>=0;i--)if(scopes[i].has(name))return scopes[i].get(name);throw new Error("ASTRA VM: unknown variable '"+name+"'");};
     const define=(name,value,constant=false)=>{const scope=scopes[scopes.length-1];if(scope.has(name))throw new Error("ASTRA VM: variable '"+name+"' already declared in this scope");scope.set(name,value);if(constantBindings.get(scope)?.has(name))throw new Error("ASTRA VM: duplicate constant");if(constant&&!constantBindings.has(scope))constantBindings.set(scope,new Set());if(constant)constantBindings.get(scope).add(name);};
@@ -340,23 +366,40 @@ export class VirtualMachine {
           const stackBase=stack.length,scope=new Map();constantBindings.set(scope,new Set());
           for(let i=0;i<fn.params.length;i++)scope.set(fn.params[i],callArgs[i]);
           if(receiver&&fn.ownerClass?.parent)scope.set("super",{kind:"bytecode-super",receiver,klass:fn.ownerClass.parent});
-          frames.push({returnPc:pc,stackBase,scopes,iterators,constructInstance});
+          frames.push({returnPc:pc,stackBase,scopes,iterators,constructInstance,handlerDepth:handlers.length});
           scopes=[...fn.closureScopes,scope];iterators=new Map();pc=fn.entry;break;
         }
+        case "TRY_BEGIN":handlers.push({catchPc:a[0],stackDepth:stack.length,scopes:scopes.slice(),iterators:new Map(iterators),frameDepth:frames.length});break;
+        case "TRY_END":{const active=handlers[handlers.length-1];if(!active||active.frameDepth!==frames.length)throw new Error("ASTRA VM: exception handler stack mismatch");handlers.pop();break;}
+        case "THROW":throw new BytecodeThrown(pop());
         case "RETURN":{
           if(!frames.length)throw new Error("ASTRA VM: RETURN outside a function");
           const value=pop(),frame=frames.pop();
-          stack.length=frame.stackBase;scopes=frame.scopes;iterators=frame.iterators;pc=frame.returnPc;stack.push(frame.constructInstance??value);break;
+          stack.length=frame.stackBase;scopes=frame.scopes;iterators=frame.iterators;handlers.length=frame.handlerDepth;pc=frame.returnPc;stack.push(frame.constructInstance??value);break;
         }
         case "HALT":if(frames.length)throw new Error("ASTRA VM: HALT inside a function");return{stack,environment:rootScope,steps};
         default:throw new Error("ASTRA VM: unknown opcode "+instruction.op);
       }}catch(error){
-        const source=instruction.source;
-        if(source&&!error.astDiagnostic){
-          error.message="ASTRA "+source.line+":"+source.column+": "+error.message;
-          error.astDiagnostic=true;
+        let handlerIndex=-1;
+        for(let i=handlers.length-1;i>=0;i--)if(handlers[i].frameDepth<=frames.length){handlerIndex=i;break;}
+        if(handlerIndex>=0){
+          const handler=handlers[handlerIndex];
+          while(frames.length>handler.frameDepth){
+            const frame=frames.pop();
+            stack.length=frame.stackBase;scopes=frame.scopes;iterators=frame.iterators;pc=frame.returnPc;handlers.length=frame.handlerDepth;
+          }
+          handlers.length=handlerIndex;
+          stack.length=handler.stackDepth;scopes=handler.scopes;iterators=handler.iterators;
+          stack.push(error instanceof BytecodeThrown?error.value:String(error?.message??error));
+          pc=handler.catchPc;
+        }else{
+          const source=instruction.source;
+          if(source&&!error.astDiagnostic){
+            error.message="ASTRA "+source.line+":"+source.column+": "+error.message;
+            error.astDiagnostic=true;
+          }
+          throw error;
         }
-        throw error;
       }
     }
     return{stack,environment:scopes[0],steps};
