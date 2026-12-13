@@ -1353,3 +1353,39 @@ test("interpreter and VM enforce shared async recursion limits",async()=>{
   await assert.rejects(new Interpreter(()=>{},{maxCallDepth:3}).run(parse(source)),/call-depth limit exceeded/);
   await assert.rejects(new VirtualMachine(()=>{},{maxCallDepth:3}).runAsync(new BytecodeCompiler().compile(parse(source))),/call-depth limit exceeded/);
 });
+
+
+test("VM and interpreter preserve async module initialization order",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-module-init-order-"));
+  try{
+    writeFileSync(join(dir,"ordered.astra"),'import "std/async" as async\nspeak "module-start"\nawait async.resolve(0)\nspeak "module-end"\nexport value ready := true');
+    const source='import "./ordered.astra" as ordered\nspeak "main"';
+    const ast=parse(source),interpreterOutput=[],vmOutput=[];
+    await new Interpreter(v=>interpreterOutput.push(v),{baseDir:dir,projectDir:dir}).run(ast);
+    await new VirtualMachine(v=>vmOutput.push(v),{baseDir:dir,projectDir:dir}).runAsync(new BytecodeCompiler().compile(ast));
+    assert.deepEqual(vmOutput,interpreterOutput);
+    assert.deepEqual(vmOutput,["module-start","module-end","main"]);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("interpreter and VM report circular async module imports and clear failed caches",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-module-cycle-parity-"));
+  try{
+    writeFileSync(join(dir,"a.astra"),'import "./b.astra" as b\nexport value a := 1');
+    writeFileSync(join(dir,"b.astra"),'import "./a.astra" as a\nexport value b := 2');
+    const source='import "./a.astra" as a',ast=parse(source);
+    const interpreterCache=new Map(),interpreterLoading=new Set(),vmCache=new Map(),vmLoading=new Set();
+    await assert.rejects(new Interpreter(()=>{},{baseDir:dir,projectDir:dir,moduleCache:interpreterCache,loadingModules:interpreterLoading}).run(ast),/Circular module import/);
+    await assert.rejects(new VirtualMachine(()=>{},{baseDir:dir,projectDir:dir,moduleCache:vmCache,loadingModules:vmLoading}).runAsync(new BytecodeCompiler().compile(ast)),/circular module import/);
+    assert.equal(interpreterCache.size,0);
+    assert.equal(vmCache.size,0);
+    assert.equal(interpreterLoading.size,0);
+    assert.equal(vmLoading.size,0);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("interpreter and VM enforce instruction limits inside async loops",async()=>{
+  const source='import "std/async" as async\nasync fn spin()\nwhile true do\nawait async.resolve(0)\nend\nend\nawait spin()';
+  await assert.rejects(new Interpreter(()=>{},{maxSteps:80}).run(parse(source)),/execution-step limit exceeded/);
+  await assert.rejects(new VirtualMachine(()=>{},{maxSteps:80}).runAsync(new BytecodeCompiler().compile(parse(source))),/instruction limit exceeded/);
+});
