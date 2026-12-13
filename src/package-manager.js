@@ -100,6 +100,7 @@ export class PackageManager {
   }
   async add(name,sourceDir){
     if(!VALID.test(name))throw new Error("Invalid package name");
+    if(await this.hasManifest())await this.install();
     const manifest=await this.readManifest(),source=resolve(this.projectDir,sourceDir),target=join(this.packagesDir,name);
     if(source===this.projectDir||within(source,target))throw new Error("Package source cannot be the project root or contain the install destination");
     await this.installTree(name,source,manifest,new Set());
@@ -108,7 +109,21 @@ export class PackageManager {
   }
   async remove(name){
     if(!VALID.test(name))throw new Error("Invalid package name");
+    await this.install();
     const manifest=await this.readManifest();if(!manifest.dependencies[name])throw new Error("Package is not installed: "+name);
+    const dependents=[];
+    for(const [installedName,info] of Object.entries(manifest.dependencies)){
+      if(installedName===name)continue;
+      const packageRoot=resolve(this.projectDir,info.path),metadataPath=join(packageRoot,"astra-package.json");
+      if(!await exists(metadataPath))throw new Error("Installed package metadata is missing: "+installedName);
+      let metadata;
+      try{metadata=JSON.parse((await readFile(metadataPath,"utf8")).replace(/^\uFEFF/,""));}
+      catch(error){throw new Error("Cannot inspect installed package "+installedName+": "+error.message);}
+      const dependencies=metadata.dependencies??{};
+      if(!dependencies||typeof dependencies!=="object"||Array.isArray(dependencies))throw new Error("Invalid installed dependency metadata: "+installedName);
+      if(Object.hasOwn(dependencies,name))dependents.push(installedName);
+    }
+    if(dependents.length)throw new Error("Cannot remove package "+name+"; required by "+dependents.join(", "));
     await rm(join(this.packagesDir,name),{recursive:true,force:true});delete manifest.dependencies[name];
     await writeFile(this.manifestPath,JSON.stringify(manifest,null,2)+"\n","utf8");await this.writeLock(manifest);return manifest;
   }

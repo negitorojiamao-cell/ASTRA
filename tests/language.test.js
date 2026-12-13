@@ -11,6 +11,7 @@ import { Interpreter } from "../src/interpreter.js";
 import { TypeChecker } from "../src/typechecker.js";
 import { BytecodeCompiler, VirtualMachine, validateBytecode } from "../src/bytecode.js";
 import { PackageManager } from "../src/package-manager.js";
+import { formatSource } from "../src/formatter.js";
 
 function parse(source){return new Parser(new Lexer(source).scan()).parse();}
 async function execute(source,options={}){
@@ -630,5 +631,96 @@ test("VM imports exported classes and executes their methods from module bytecod
     new VirtualMachine(value=>output.push(value),{baseDir:dir,projectDir:dir}).run(new BytecodeCompiler().compile(parse(source)));
     assert.deepEqual(output,expected);
     assert.deepEqual(output,[12,12]);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("formatter normalizes nested block indentation and is idempotent",()=>{
+  const input=[
+    'value label := "end"',
+    "if true then",
+    "speak label",
+    "# keep this comment within the block",
+    "if false then",
+    'speak "inner"',
+    "end",
+    "else",
+    'speak "outer"',
+    "end",
+    ""
+  ].join("\r\n");
+  const formatted=formatSource(input);
+  assert.equal(formatted,[
+    'value label := "end"',
+    "if true then",
+    "  speak label",
+    "  # keep this comment within the block",
+    "  if false then",
+    '    speak "inner"',
+    "  end",
+    "else",
+    '  speak "outer"',
+    "end",
+    ""
+  ].join("\n"));
+  assert.equal(formatSource(formatted),formatted);
+  assert.equal(parse(formatted).body.length,2);
+});
+test("formatter rejects invalid syntax and invalid indentation settings",()=>{
+  assert.throws(()=>formatSource('if true then\nspeak "missing end"'),/Expected end/);
+  assert.throws(()=>formatSource("speak 1",{indentSize:0}),/indentSize/);
+});
+test("CLI format --write and --check use the canonical formatter",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-format-"));
+  try{
+    const file=join(dir,"sample.astra"),cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    writeFileSync(file,"if true then\nspeak 1\nend","utf8");
+    const bad=spawnSync(process.execPath,[cli,"format",file,"--check"],{encoding:"utf8"});
+    assert.notEqual(bad.status,0);
+    const write=spawnSync(process.execPath,[cli,"format",file,"--write"],{encoding:"utf8"});
+    assert.equal(write.status,0,write.stderr);
+    const good=spawnSync(process.execPath,[cli,"format",file,"--check"],{encoding:"utf8"});
+    assert.equal(good.status,0,good.stderr);
+    assert.equal(readFileSync(file,"utf8"),"if true then\n  speak 1\nend");
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("bytecode validator rejects non-language constants, unknown operators and invalid iterator ids",()=>{
+  const invalid=[
+    [{op:"CONST",args:[{object:"not a literal"}]},{op:"HALT",args:[]}],
+    [{op:"UNARY",args:["factorial"]},{op:"HALT",args:[]}],
+    [{op:"BINARY",args:["??"]},{op:"HALT",args:[]}],
+    [{op:"ITER_END",args:[-1]},{op:"HALT",args:[]}],
+    [{op:"IMPORT",args:["","module"]},{op:"HALT",args:[]}]
+  ];
+  for(const code of invalid)assert.throws(()=>validateBytecode(code));
+});
+test("bytecode validator rejects jumps that cross function boundaries",()=>{
+  const code=[
+    {op:"MAKE_FUNCTION",args:["worker",3,5,[]]},
+    {op:"POP",args:[]},
+    {op:"JUMP",args:[3]},
+    {op:"CONST",args:[null]},
+    {op:"RETURN",args:[]},
+    {op:"HALT",args:[]}
+  ];
+  assert.throws(()=>validateBytecode(code),/crosses function boundary/);
+});
+test("package manager protects required dependencies and verifies before adding",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-protect-"));
+  try{
+    const project=join(dir,"project"),core=join(dir,"core"),root=join(dir,"root");
+    mkdirSync(project);mkdirSync(core);mkdirSync(root);
+    writeFileSync(join(core,"astra-package.json"),JSON.stringify({name:"core",version:"1.0.0",entry:"main.astra"}));
+    writeFileSync(join(core,"main.astra"),"export value answer := 42\n","utf8");
+    writeFileSync(join(root,"astra-package.json"),JSON.stringify({name:"root",version:"1.0.0",entry:"main.astra",dependencies:{core:{path:"../core",version:"1.0.0"}}}));
+    writeFileSync(join(root,"main.astra"),'import "core" as core\nexport value answer := core.answer\n',"utf8");
+    const pm=new PackageManager(project);
+    await pm.init("test-app");
+    await pm.add("root",root);
+    await assert.rejects(pm.remove("core"),/required by root/);
+    writeFileSync(join(project,"packages","core","main.astra"),"export value answer := 99\n","utf8");
+    const extra=join(dir,"extra");mkdirSync(extra);
+    writeFileSync(join(extra,"astra-package.json"),JSON.stringify({name:"extra",version:"1.0.0",entry:"main.astra"}));
+    writeFileSync(join(extra,"main.astra"),"export value extra := true\n","utf8");
+    await assert.rejects(pm.add("extra",extra),/Package integrity check failed: core/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });

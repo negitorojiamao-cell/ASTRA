@@ -23,10 +23,13 @@ This roadmap separates verified current capabilities from proposed next work. A 
 - Source path/line/column diagnostics for CLI parse, static-check and interpreter errors; BOM handling for source and bytecode files.
 - Local transitive package installation and SHA-256 package content integrity in lockfile version 2.
 - Windows PowerShell 5.1 ZIP launcher and debugger variable inspection.
+- A syntax-validating formatter for two-space block indentation; expression spacing and line wrapping are intentionally unchanged.
+- Package mutation checks verify lockfile integrity before add/remove and prevent removal of a package required by another installed package.
 
 ## Remaining reliability work / 残る信頼性課題
 
-- Property-based/fuzz testing, richer error codes, full bytecode hostile-input limits and module cache reload/invalidation policies.
+- Property-based/fuzz testing, richer error codes, stronger module-cycle/cache invalidation policies, VM async/await and finally support, and additional hostile-bytecode limits.
+- The formatter is indentation-only; canonical expression formatting and editor integration remain open.
 - Exact/pinned local dependency resolution is implemented; semantic-version ranges and remote registry resolution are not.
 
 ## Phase 1 — Reliability / 信頼性の強化

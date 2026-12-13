@@ -192,6 +192,7 @@ const JUMP_ARGUMENTS={JUMP:[0],JUMP_IF_FALSE:[0],ITER_INIT:[2],ITER_NEXT:[2,3],T
 const ARGUMENT_COUNTS={CONST:1,LOAD:1,DECLARE:1,DECLARE_CONST:1,STORE:1,PRINT:0,POP:0,DUP:0,TO_BOOL:0,ENTER_SCOPE:0,EXIT_SCOPE:0,UNARY:1,BINARY:1,BUILD_ARRAY:1,BUILD_MAP:1,SET_INDEX:0,SET_MEMBER:1,GET_INDEX:0,GET_MEMBER:1,JUMP:1,JUMP_IF_FALSE:1,ITER_INIT:3,ITER_NEXT:4,ITER_END:1,ITER_DROP:1,MAKE_FUNCTION:4,MAKE_CLASS:3,CALL:1,RETURN:0,TRY_BEGIN:1,TRY_END:0,THROW:0,IMPORT:2,HALT:0};
 export function validateBytecode(code){
   if(!Array.isArray(code)||code.length===0)throw new Error("ASTRA bytecode: instructions must be a non-empty array");
+  if(code.length>200000)throw new Error("ASTRA bytecode: instruction limit exceeded");
   let haltCount=0;
   for(let index=0;index<code.length;index++){
     const instruction=code[index];
@@ -201,6 +202,12 @@ export function validateBytecode(code){
     if(!Array.isArray(instruction.args))throw new Error("ASTRA bytecode: args must be an array at "+index);
     const args=instruction.args;
     if(args.length!==ARGUMENT_COUNTS[instruction.op])throw new Error("ASTRA bytecode: incorrect operand count at "+index);
+    if(instruction.op==="CONST"&&!(args[0]===null||typeof args[0]==="string"||typeof args[0]==="boolean"||(typeof args[0]==="number"&&Number.isFinite(args[0]))))throw new Error("ASTRA bytecode: invalid constant value at "+index);
+    if(instruction.op==="UNARY"&&!["+","-","not"].includes(args[0]))throw new Error("ASTRA bytecode: invalid unary operator at "+index);
+    if(instruction.op==="BINARY"&&!["+","-","*","/","%","^","==","!=","<","<=",">",">=","and","or"].includes(args[0]))throw new Error("ASTRA bytecode: invalid binary operator at "+index);
+    if(["ITER_INIT","ITER_NEXT"].includes(instruction.op)&&(!Number.isSafeInteger(args[1])||args[1]<0||args[1]>100000))throw new Error("ASTRA bytecode: invalid iterator id at "+index);
+    if(["ITER_END","ITER_DROP"].includes(instruction.op)&&(!Number.isSafeInteger(args[0])||args[0]<0||args[0]>100000))throw new Error("ASTRA bytecode: invalid iterator id at "+index);
+    if(instruction.op==="IMPORT"&&(!args[0]||!args[1]))throw new Error("ASTRA bytecode: empty import operand at "+index);
     const jumpArguments=JUMP_ARGUMENTS[instruction.op];
     if(jumpArguments){
       for(const argumentIndex of jumpArguments){
@@ -214,16 +221,16 @@ export function validateBytecode(code){
     if(instruction.op==="CALL"&&(!Number.isInteger(args[0])||args[0]<0||args[0]>10000))throw new Error("ASTRA bytecode: invalid call argument count at "+index);
     if(instruction.op==="MAKE_CLASS"){
       const [name,parent,methods]=args;
-      if(typeof name!=="string"||(parent!==null&&typeof parent!=="string")||!Array.isArray(methods))throw new Error("ASTRA bytecode: invalid class metadata at "+index);
+      if(typeof name!=="string"||!name||(parent!==null&&(typeof parent!=="string"||!parent))||!Array.isArray(methods)||methods.length>10000)throw new Error("ASTRA bytecode: invalid class metadata at "+index);
       const names=new Set();
       for(const method of methods){
-        if(!method||typeof method.name!=="string"||names.has(method.name)||!Number.isInteger(method.entry)||!Number.isInteger(method.end)||method.entry<0||method.entry>=method.end||method.end>=code.length||!Array.isArray(method.params)||method.params.some(p=>typeof p!=="string")||new Set(method.params).size!==method.params.length||code[method.end-1]?.op!=="RETURN")throw new Error("ASTRA bytecode: invalid class method metadata at "+index);
+        if(!method||typeof method.name!=="string"||!method.name||names.has(method.name)||!Number.isInteger(method.entry)||!Number.isInteger(method.end)||method.entry<0||method.entry>=method.end||method.end>=code.length||!Array.isArray(method.params)||method.params.length>10000||method.params.some(p=>typeof p!=="string"||!p)||new Set(method.params).size!==method.params.length||code[method.end-1]?.op!=="RETURN")throw new Error("ASTRA bytecode: invalid class method metadata at "+index);
         names.add(method.name);
       }
     }
     if(instruction.op==="MAKE_FUNCTION"){
       const [name,entry,end,params]=args;
-      if(typeof name!=="string"||!Number.isInteger(entry)||!Number.isInteger(end)||entry<0||entry>=end||end>=code.length||!Array.isArray(params)||params.some(p=>typeof p!=="string")||new Set(params).size!==params.length)throw new Error("ASTRA bytecode: invalid function metadata at "+index);
+      if(typeof name!=="string"||!name||!Number.isInteger(entry)||!Number.isInteger(end)||entry<0||entry>=end||end>=code.length||!Array.isArray(params)||params.length>10000||params.some(p=>typeof p!=="string"||!p)||new Set(params).size!==params.length)throw new Error("ASTRA bytecode: invalid function metadata at "+index);
       if(code[end-1]?.op!=="RETURN")throw new Error("ASTRA bytecode: function body must end with RETURN at "+index);
     }
     if(["UNARY","BINARY"].includes(instruction.op)&&typeof args[0]!=="string")throw new Error("ASTRA bytecode: invalid operator at "+index);
@@ -243,6 +250,12 @@ export function validateBytecode(code){
     if(overlap&&!nested)throw new Error("ASTRA bytecode: overlapping function bodies");
   }
   const owner=pc=>functions.filter(f=>f.entry<=pc&&pc<f.end).sort((a,b)=>(a.end-a.entry)-(b.end-b.entry))[0]??null;
+  for(let index=0;index<code.length;index++){
+    const instruction=code[index],sourceOwner=owner(index),targets=JUMP_ARGUMENTS[instruction.op]??[];
+    if(instruction.op==="RETURN"&&!sourceOwner)throw new Error("ASTRA bytecode: RETURN outside a function at "+index);
+    if(instruction.op==="HALT"&&sourceOwner)throw new Error("ASTRA bytecode: HALT inside a function at "+index);
+    for(const argumentIndex of targets)if(owner(instruction.args[argumentIndex])!==sourceOwner)throw new Error("ASTRA bytecode: control flow crosses function boundary at "+index);
+  }
   const states=new Map(),queue=[];
   const enqueue=(pc,height,sourceOwner)=>{
     if(!Number.isInteger(pc)||pc<0||pc>=code.length)throw new Error("ASTRA bytecode: control flow leaves instruction range");
@@ -253,8 +266,9 @@ export function validateBytecode(code){
   };
   enqueue(0,0,null);
   for(const fn of functions)enqueue(fn.entry,0,fn);
-  while(queue.length){
-    const {pc,height,sourceOwner}=queue.shift(),instruction=code[pc],a=instruction.args;
+  let queueIndex=0;
+  while(queueIndex<queue.length){
+    const {pc,height,sourceOwner}=queue[queueIndex++],instruction=code[pc],a=instruction.args;
     let required=0,delta=0;
     switch(instruction.op){
       case "CONST":case "LOAD":case "MAKE_FUNCTION":case "MAKE_CLASS":delta=1;break;

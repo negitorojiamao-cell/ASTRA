@@ -9,6 +9,7 @@ import { Interpreter } from "../src/interpreter.js";
 import { TypeChecker } from "../src/typechecker.js";
 import { BytecodeCompiler, VirtualMachine, validateBytecode } from "../src/bytecode.js";
 import { PackageManager } from "../src/package-manager.js";
+import { formatSource } from "../src/formatter.js";
 
 const VERSION="1.0.0";
 const HELP=`ASTRA ${VERSION} - interpreted language with a bytecode VM
@@ -20,6 +21,9 @@ Usage:
   astra vm <file.astra>        Compile and execute using the stack VM
   astra vm-file <file.ab.json> Execute a validated bytecode file
   astra debug <file.astra>     Step through interpreter execution
+  astra format <file.astra>    Normalize two-space block indentation
+    --write                    Rewrite the source file
+    --check                    Fail if formatting changes are needed
   astra pkg init [name]        Create astra.json
   astra pkg add <name> <dir>   Install a local ASTRA package
   astra pkg install            Verify dependencies and write lockfile
@@ -27,8 +31,8 @@ Usage:
   astra --version              Show version
   astra --help                 Show this help
 
-The VM supports values, maps, constants, expressions, branches, loops, functions, recursion, classes, file modules and try/catch.
-Standard modules, finally, default parameters and async use the interpreter.
+The VM supports values, maps, constants, expressions, branches, loops, function calls, recursion and closures.
+Classes, exceptions, modules, default parameters and async use the interpreter.
 `;
 function fileDiagnostic(error,file){
   const match=String(error.message??error).match(/ASTRA (\d+):(\d+):\s*/);
@@ -99,7 +103,22 @@ async function main(){
   if(command==="--help"||command==="-h"||!command){console.log(HELP);return;}
   if(command==="pkg"){await packageCommand(args);return;}
   const file=args[0];
-  if(!["run","check","compile","vm","vm-file","debug"].includes(command)||!file){console.error(HELP);process.exitCode=1;return;}
+  if(!["run","check","compile","vm","vm-file","debug","format"].includes(command)||!file){console.error(HELP);process.exitCode=1;return;}
+  if(command==="format"){
+    const absolute=resolve(file);
+    try{
+      const source=await readFile(absolute,"utf8"),formatted=formatSource(source);
+      if(args.includes("--check")){
+        const normalized=source.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n");
+        if(formatted!==normalized)throw new Error("Source is not formatted; run astra format "+file+" --write");
+        console.log("Formatting OK:",file);
+      }else if(args.includes("--write")){
+        await writeFile(absolute,formatted,"utf8");
+        console.log("Formatted",file);
+      }else stdout.write(formatted);
+    }catch(error){throw fileDiagnostic(error,absolute);}
+    return;
+  }
   if(command==="vm-file"){
     const absolute=resolve(file);
     try{

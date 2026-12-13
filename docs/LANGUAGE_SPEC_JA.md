@@ -267,6 +267,7 @@ speak helpers.double(21)
 - `astra vm-file output.ab.json`：保存済みバイトコードを検証して実行
 - `astra debug file.astra`：ASTをステップ実行し、ソース位置を表示。`v` で可視スコープの変数を確認
 - `astra pkg init|add|install|remove`：ローカルパッケージを管理
+- `astra format file.astra [--write|--check]`：2スペースのブロック字下げを整形・検査（式の配置は維持）
 - `npm test`：自動回帰テストを実行
 
 静的チェッカーは `return` 式から関数・メソッドの戻り値型を推論し、戻り値の不一致を検査します。明示的な戻り値型注釈がある場合は、各returnの式をその型と照合します。ただしbest-effortの検査であり、union型や完全な制御フロー証明は実装していません。動的コード・未対応構文ではエラーを見逃す場合や誤検出する場合があります。最終的な型検査は実行時チェックが担います。

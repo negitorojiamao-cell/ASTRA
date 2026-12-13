@@ -79,6 +79,8 @@ npm run check:examples
 | `astra vm file.astra` | Execute with the stack VM / スタックVMで実行 |
 | `astra vm-file file.ab.json` | Validate and execute saved bytecode / 保存済みバイトコードを検証・実行 |
 | `astra debug file.astra` | Step through execution / ステップ実行 |
+| `astra format file.astra --check` | Check two-space block indentation / 2スペースのブロック字下げを確認 |
+| `astra format file.astra --write` | Rewrite canonical indentation / 標準字下げに整形して保存 |
 | `astra pkg init [name]` | Create a local project manifest / プロジェクト設定を作成 |
 | `astra pkg add name folder` | Add a local package / ローカルパッケージを追加 |
 | `astra pkg install` | Validate packages and write lockfile / 依存関係を検証してロックファイル作成 |

@@ -282,6 +282,7 @@ The package manager supports local folder copying, recursive local dependencies 
 - `astra vm file.astra`: compile and execute directly in the VM.
 - `astra vm-file output.ab.json`: validate and execute saved bytecode.
 - `astra debug file.astra`: step through AST nodes interactively, show source positions, and press `v` to inspect visible local variables.
+- `astra format file.astra [--write|--check]`: normalize or verify two-space block indentation; expression layout is preserved.
 - `astra pkg init|add|install|remove`: manage local packages.
 - `npm test`: run the automated regression suite.
 

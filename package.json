@@ -21,6 +21,7 @@
     "./parser": "./src/parser.js",
     "./interpreter": "./src/interpreter.js",
     "./typechecker": "./src/typechecker.js",
+    "./formatter": "./src/formatter.js",
     "./bytecode": "./src/bytecode.js",
     "./package-manager": "./src/package-manager.js"
   },

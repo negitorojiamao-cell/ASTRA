@@ -21,6 +21,9 @@ ASTRA言語の主な変更点を記録します。
 
 ### Added / 追加
 
+- A syntax-validating two-space block indentation formatter and CLI `format --write|--check`.
+- Strict bytecode literal/operator/iterator metadata validation and function-region jump checks.
+- Package mutation integrity checks and guards against removing required dependencies.
 - VM function definitions, calls, recursion, lexical closures and return values.
 - VM classes with constructors, instance fields, methods, single inheritance and `super` dispatch.
 - VM `throw` and `try/catch`, including propagation through function call frames.

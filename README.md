@@ -105,7 +105,9 @@ Run commands from the repository or project directory.
 | `compile file.astra` | Compile the VM-supported subset to JSON bytecode | VM対応構文をJSONバイトコードに変換 |
 | `vm file.astra` | Compile and run using the stack VM | スタックVMでコンパイル・実行 |
 | `vm-file file.ab.json` | Validate and run saved bytecode | 保存済みバイトコードを検証して実行 |
-| `debug file.astra` | Step through interpreter execution | インタプリタのステップ実行 |
+| `debug file.astra` | Step through interpreter execution and inspect visible locals | インタプリタのステップ実行と変数確認 |
+| `format file.astra --check` | Check canonical block indentation | 標準ブロック字下げを確認 |
+| `format file.astra --write` | Rewrite with canonical block indentation | 標準ブロック字下げに整形して保存 |
 | `pkg init [name]` | Create a project manifest | プロジェクト設定ファイルを作成 |
 | `pkg add name folder` | Install a local package | ローカルパッケージを追加 |
 | `pkg install` | Validate local dependencies and write the lock file | ローカル依存関係を検証してロックファイルを作成 |
@@ -129,9 +131,9 @@ npm test
 
 ## VM compatibility / VMの対応範囲
 
-The bytecode compiler intentionally rejects unsupported syntax. The VM supports variables, immutable bindings, expressions, arrays, maps, branches, loops, function declarations, calls, recursion, closures and returns. VM supports project-local file modules with exported values, functions and classes, including cross-module function calls. It also supports `try/catch/throw` and class fields, constructors, methods, single inheritance and `super`. `finally`, standard-library module imports, default function parameters and async code remain interpreter-only. The validator checks instruction operands, jump bounds, function regions, control-flow boundaries and statically reachable stack heights.
+The bytecode compiler intentionally rejects unsupported syntax. The VM supports variables, immutable bindings, expressions, arrays, maps, branches, loops, function declarations, calls, recursion, closures, returns, classes, single inheritance, project-local file modules, and `try/catch/throw`. Default parameters, async/await, `finally`, and standard-library module imports remain interpreter-only. The validator checks operand types and counts, jump bounds and function-region boundaries, call metadata, and reachable stack heights. The formatter validates syntax and normalizes two-space block indentation; it does not rewrite expression layout or token spacing.
 
-バイトコードコンパイラは未対応構文を明示的に拒否します。VMは変数・定数・式・配列・マップ・分岐・ループ・関数・再帰・クロージャ・クラス・単一継承・`super`・ファイルモジュール・`throw`・`try/catch`に対応しています。`finally`・標準ライブラリモジュール・デフォルト引数・非同期処理はインタプリタ専用です。検証器は命令引数・ジャンプ先・関数領域・制御フロー境界・到達可能な命令のスタック高さを検査します。
+バイトコードコンパイラは未対応構文を明示的に拒否します。VMは変数・定数・式・配列・マップ・分岐・ループ・関数・再帰・クロージャ・return・クラス・単一継承・プロジェクト内ファイルモジュール・`try/catch/throw`に対応しています。デフォルト引数・async/await・`finally`・標準ライブラリモジュールのimportはインタプリタ専用です。検証器は命令引数の型と数・ジャンプ先・関数領域境界・呼び出しメタデータ・到達可能なスタック高さを検査します。フォーマッターは構文を検証して2スペースのブロック字下げを整えますが、式の配置やトークン間の空白までは変更しません。
 
 ## Local packages / ローカルパッケージ
 
@@ -156,9 +158,9 @@ import "mylib" as lib
 speak lib.answer
 ```
 
-The package manager currently uses local folders only. There is no public registry, semantic-version solver or transitive dependency resolver.
+The package manager recursively resolves exact-version local folder dependencies and records SHA-256 content integrity in the lockfile. It has no public registry, semantic-version range solver, remote package source or signature verification.
 
-パッケージ管理は現在ローカルフォルダ方式です。公開レジストリ、セマンティックバージョンによる依存解決、推移的依存関係の自動解決には未対応です。
+パッケージ管理はローカルフォルダ内の依存を再帰的に解決し、lockfileにSHA-256整合性情報を記録します。公開レジストリ・semver範囲解決・リモート取得・署名検証には未対応です。
 
 ## Documentation / ドキュメント
 
@@ -183,14 +185,14 @@ The package manager currently uses local folders only. There is no public regist
   パッケージ管理はローカルフォルダ方式で、公開レジストリや依存解決機能はありません。
 - The debugger is an AST stepper, not a full IDE debugger.  
   デバッガはASTを順に実行する簡易版で、IDE統合型デバッガではありません。
-- Native compilation, optimization, language server, formatter and editor extensions are not implemented.  
-  ネイティブコンパイル・最適化・言語サーバー・フォーマッター・エディタ拡張は未実装です。
+- Native compilation, optimization, language server and editor extensions are not implemented. The formatter currently handles block indentation only.  
+  ネイティブコンパイル・最適化・言語サーバー・エディタ拡張は未実装です。フォーマッターは現在、ブロック字下げのみを整えます。
 
 ## CI / 自動テスト
 
-GitHub Actions tests Node.js 18, 20 and 22 on both Linux and Windows. It runs the regression suite, checks examples, executes interpreter programs and compiles/runs saved VM bytecode.
+GitHub Actions tests Node.js 18, 20 and 22 on both Linux and Windows. It runs regression tests, checks examples and formatter output, exercises the PowerShell 5.1 launcher and BOM input, and compiles/runs saved VM bytecode.
 
-GitHub ActionsではLinux上のNode.js 18・20・22と、Windows上のNode.js 22を検証します。回帰テスト、サンプルの構文・型チェック、インタプリタ実行、バイトコードの保存・再実行を確認します。
+GitHub ActionsではLinux・Windows双方のNode.js 18・20・22を検証します。回帰テスト・サンプル・フォーマッター・PowerShell 5.1ランチャー・BOM付き入力・保存済みVMバイトコードを確認します。
 
 Passing CI confirms the tested paths only; it cannot prove that every possible program is error-free.  
 CI成功はテスト対象の経路が正常であることを示しますが、あらゆるプログラムでエラーが起きないことを保証するものではありません。
