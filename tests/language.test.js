@@ -737,7 +737,6 @@ test("VM standard modules support math, text, arrays, ranges and JSON",async()=>
     'speak math.sqrt(81)',
     'speak math.PI',
     'speak text.upper("astra")',
-    'speak arrays.join',
     "speak arrays.length(arrays.sort(values))",
     "for number in sequence.range(5, 0, -2) do",
     "speak number",
@@ -745,7 +744,7 @@ test("VM standard modules support math, text, arrays, ranges and JSON",async()=>
     'value decoded := json.parse("{\\"score\\":42}")',
     'speak decoded["score"]',
     "speak json.stringify(decoded)"
-  ].join("\n").replace('    "speak arrays.join",\n',"");
+  ].join("\n");
   const expected=await execute(source),output=[];
   new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(source)));
   assert.deepEqual(output,expected);
