@@ -1013,10 +1013,10 @@ test("type checker infers nested generic arguments and validates methods and con
   ].join("\n"));
   assert.equal(new TypeChecker().check(valid).ok,true);
   assert.throws(()=>new TypeChecker().check(parse([
-    "fn first<T>(items: array<T>): T",
-    "return items[0]",
+    "fn same<T>(left: T, right: T): T",
+    "return left",
     "end",
-    'speak first([1, "two"])'
+    'speak same(1, "two")'
   ].join("\n"))),/Generic type T has conflicting argument types/);
   assert.throws(()=>new TypeChecker().check(parse([
     "class Box",
