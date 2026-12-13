@@ -23,7 +23,7 @@ npm test
 npm run check:examples
 ```
 
-**日本語:** WindowsではPowerShellを開き、上記を順番に実行してください。Node.js 18以降が必要です。Pythonや追加のnpmパッケージは必要ありません。ZIPを展開しただけで起動する場合は、展開先で ` .\\astra.ps1 run examples\\hello.astra` を実行します。PowerShell 5.1に対応しています。
+**日本語:** WindowsではPowerShellを開き、上記を順番に実行してください。Node.js 18以降が必要です。Pythonや追加のnpmパッケージは必要ありません。ZIPを展開しただけで起動する場合は、展開先で `.\astra.ps1 run examples\hello.astra` を実行します。PowerShell 5.1に対応しています。
 
 ## Windows install without Git / GitなしでWindowsにインストール
 
