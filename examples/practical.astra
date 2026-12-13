@@ -1,0 +1,21 @@
+# ASTRA practical features: immutable bindings, defaults, JSON and sequences
+import "std/json" as json
+import "std/sequence" as sequence
+
+const APP_NAME := "ASTRA"
+
+fn makeProfile(name: string, level: number = 1): map<string, any>
+  return {"name": name, "level": level, "active": true}
+end
+
+value profile := makeProfile("Ada")
+value encoded := json.stringify(profile)
+value decoded := json.parse(encoded)
+
+speak APP_NAME
+speak decoded["name"]
+speak decoded["level"]
+
+for step in sequence.range(3, 0, -1) do
+  speak step
+end
