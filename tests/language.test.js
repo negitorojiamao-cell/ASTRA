@@ -776,7 +776,7 @@ test("VM standard modules support math, text, arrays, ranges and JSON",async()=>
   assert.deepEqual(output,[9,Math.PI,"ASTRA","3-1-2",3,5,3,1,42,'{"score":42}']);
 });
 test("VM runs std/async through the async execution API",async()=>{
-  const source=['import "std/async" as async','speak await async.resolve("ready")'].join("\\n");
+  const source=['import "std/async" as async','speak await async.resolve("ready")'].join("\n");
   const output=[],code=new BytecodeCompiler().compile(parse(source));
   const result=await new VirtualMachine(value=>output.push(value)).runAsync(code);
   assert.deepEqual(output,["ready"]);
@@ -983,8 +983,8 @@ test("VM async methods and constructors match interpreter behavior",async()=>{
     "async fn init(self)",
     'self.ready = await async.resolve(true)',
     "end",
-    "async fn work(self, value: number = 6): number",
-    "return await async.resolve(value * 7)",
+    "async fn work(self, amount: number = 6): number",
+    "return await async.resolve(amount * 7)",
     "end",
     "end",
     "value worker := Worker()",
