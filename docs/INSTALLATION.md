@@ -53,9 +53,22 @@ cd ASTRA
 node .\bin\astra.js --version
 node .\bin\astra.js check .\examples\hello.astra
 node .\bin\astra.js run .\examples\hello.astra
+node .\bin\astra.js serve
 npm test
 npm run check:examples
 ```
+
+## Browser editor / ブラウザエディタ
+
+Start the local editor from the ASTRA project folder:
+
+```powershell
+node .\bin\astra.js serve
+```
+
+The browser opens at `http://127.0.0.1:4317`. Keep the terminal window open while using the editor; press Ctrl+C there to stop the server. Choose another port with `node .\bin\astra.js serve 4320` if 4317 is already in use. The editor can open and save `.astra` files through your browser. It does not expose a network-accessible server.
+
+ASTRAプロジェクトのフォルダで上記を実行すると、`http://127.0.0.1:4317`がブラウザで開きます。利用中はターミナルを閉じず、停止するときはCtrl+Cを押してください。4317番ポートが使用中なら`node .\bin\astra.js serve 4320`のように変更できます。ブラウザから`.astra`ファイルを開いたり保存したりできます。サーバーは外部ネットワークには公開されません。
 
 ## Main commands / 主なコマンド
 
@@ -67,6 +80,7 @@ npm run check:examples
 | `astra vm file.astra` | Execute with the stack VM / スタックVMで実行 |
 | `astra vm-file file.ab.json` | Validate and execute saved bytecode / 保存済みバイトコードを検証・実行 |
 | `astra debug file.astra` | Step through execution / ステップ実行 |
+| `astra serve [port]` | Start local browser editor / ローカルブラウザエディタを起動 |
 | `astra pkg init [name]` | Create a local project manifest / プロジェクト設定を作成 |
 | `astra pkg add name folder` | Add a local package / ローカルパッケージを追加 |
 | `astra pkg install` | Validate packages and write lockfile / 依存関係を検証してロックファイル作成 |
