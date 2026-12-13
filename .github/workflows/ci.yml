@@ -52,6 +52,16 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - name: Run regression tests on Windows
         run: npm test
+      - name: Test PowerShell 5.1 launcher and UTF-8 BOM input
+        shell: powershell
+        run: |
+          .\\astra.ps1 --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $temp = Join-Path $env:TEMP ("astra-bom-" + [guid]::NewGuid().ToString("N") + ".astra")
+          $utf8 = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllText($temp, [string][char]0xFEFF + 'speak "BOM OK"', $utf8)
+          node ./bin/astra.js run $temp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check and run ASTRA programs on Windows
         shell: pwsh
         run: |
