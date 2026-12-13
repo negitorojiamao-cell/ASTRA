@@ -1165,14 +1165,15 @@ test("CLI executes asynchronous programs through the VM",()=>{
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
-test("CLI package errors include a manifest path, line and column",()=>{
+test("CLI package errors identify the manifest without inventing a source position",()=>{
   const dir=mkdtempSync(join(tmpdir(),"astra-cli-pkg-diagnostic-"));
   try{
     writeFileSync(join(dir,"astra.json"),JSON.stringify({name:"bad",version:"1.0",entry:"main.astra",dependencies:{}}));
     const cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
     const result=spawnSync(process.execPath,[cli,"pkg","install"],{cwd:dir,encoding:"utf8"});
     assert.notEqual(result.status,0);
-    assert.ok(result.stderr.includes(join(dir,"astra.json")+":1:1:"));
+    assert.ok(result.stderr.includes(join(dir,"astra.json")+":"));
+    assert.doesNotMatch(result.stderr,/:1:1:/);
     assert.match(result.stderr,/exact semantic version/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
@@ -1227,5 +1228,19 @@ test("package add rolls back copied folders and metadata when lockfile update fa
     assert.equal(existsSync(join(project,"packages","rollback")),false);
     assert.equal(readFileSync(join(project,"astra.json"),"utf8"),originalManifest);
     assert.equal(readFileSync(join(project,"astra.lock.json"),"utf8"),originalLock);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test("CLI compile and VM commands run static type checks before compilation",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-cli-typecheck-"));
+  try{
+    const file=join(dir,"invalid.astra"),cli=fileURLToPath(new URL("../bin/astra.js",import.meta.url));
+    writeFileSync(file,'speak 1 < "one"',"utf8");
+    for(const command of ["compile","vm"]){
+      const result=spawnSync(process.execPath,[cli,command,file],{encoding:"utf8"});
+      assert.notEqual(result.status,0,command+" should reject a type-invalid program");
+      assert.match(result.stderr,/Cannot compare different types/);
+    }
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
