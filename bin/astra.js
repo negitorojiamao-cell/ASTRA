@@ -30,9 +30,18 @@ Usage:
 The VM currently supports values, maps, expressions, branches and loops.
 Classes, functions, exceptions, modules and async use the interpreter.
 `;
+function fileDiagnostic(error,file){
+  const match=String(error.message??error).match(/ASTRA (\d+):(\d+):\s*/);
+  if(match)error.message=file+":"+match[1]+":"+match[2]+": "+String(error.message).replace(/^ASTRA \d+:\d+:\s*/,"");
+  else if(!String(error.message??error).includes(file))error.message=file+": "+error.message;
+  return error;
+}
 async function load(file){
-  const absolute=resolve(file),source=await readFile(absolute,"utf8");
-  return{absolute,program:new Parser(new Lexer(source).scan()).parse()};
+  const absolute=resolve(file);
+  try{
+    const source=await readFile(absolute,"utf8");
+    return{absolute,program:new Parser(new Lexer(source).scan()).parse()};
+  }catch(error){throw fileDiagnostic(error,absolute);}
 }
 async function projectContext(sourceDir){
   let cursor=resolve(sourceDir);
@@ -86,34 +95,41 @@ async function main(){
   if(!["run","check","compile","vm","vm-file","debug"].includes(command)||!file){console.error(HELP);process.exitCode=1;return;}
   if(command==="vm-file"){
     const absolute=resolve(file);
-    const payload=JSON.parse(await readFile(absolute,"utf8"));
-    if(payload?.format!=="ASTRA-BYTECODE"||payload?.version!==1)throw new Error("Unsupported ASTRA bytecode file format");
-    validateBytecode(payload.instructions);
-    const result=new VirtualMachine(console.log).run(payload.instructions);
-    console.log("VM finished in",result.steps,"steps");
+    try{
+      const payload=JSON.parse((await readFile(absolute,"utf8")).replace(/^\uFEFF/,""));
+      if(payload?.format!=="ASTRA-BYTECODE"||payload?.version!==1)throw new Error("Unsupported ASTRA bytecode file format");
+      validateBytecode(payload.instructions);
+      const result=new VirtualMachine(console.log).run(payload.instructions);
+      console.log("VM finished in",result.steps,"steps");
+    }catch(error){throw fileDiagnostic(error,absolute);}
     return;
   }
   const {absolute,program}=await load(file);
   if(command==="check"){
-    const report=new TypeChecker().check(program);
+    let report;
+    try{report=new TypeChecker().check(program);}catch(error){throw fileDiagnostic(error,absolute);}
     console.log("Syntax and types OK:",file,"("+report.checked+" top-level statements)");
     return;
   }
   if(command==="compile"){
-    const bytecode=new BytecodeCompiler().compile(program);
-    const destination=resolve(args[1]??file.replace(/\.astra$/i,".ab.json"));
-    await writeFile(destination,JSON.stringify({format:"ASTRA-BYTECODE",version:1,source:file,instructions:bytecode},null,2)+"\n","utf8");
-    console.log("Compiled",bytecode.length,"instructions to",destination);
+    try{
+      const bytecode=new BytecodeCompiler().compile(program);
+      const destination=resolve(args[1]??file.replace(/\.astra$/i,".ab.json"));
+      await writeFile(destination,JSON.stringify({format:"ASTRA-BYTECODE",version:1,source:file,instructions:bytecode},null,2)+"\n","utf8");
+      console.log("Compiled",bytecode.length,"instructions to",destination);
+    }catch(error){throw fileDiagnostic(error,absolute);}
     return;
   }
   if(command==="vm"){
-    const code=new BytecodeCompiler().compile(program);
-    const result=new VirtualMachine(console.log).run(code);
-    console.log("VM finished in",result.steps,"steps");
+    try{
+      const code=new BytecodeCompiler().compile(program);
+      const result=new VirtualMachine(console.log).run(code);
+      console.log("VM finished in",result.steps,"steps");
+    }catch(error){throw fileDiagnostic(error,absolute);}
     return;
   }
   const context=await projectContext(dirname(absolute));
   if(command==="debug"){await debugProgram(program,{...context,baseDir:dirname(absolute)});return;}
-  await new Interpreter(console.log,{...context,baseDir:dirname(absolute)}).run(program);
+  await new Interpreter(console.log,{...context,baseDir:dirname(absolute),sourceFile:absolute}).run(program);
 }
 main().catch(error=>{console.error("ASTRA error:",error.message);process.exitCode=1;});
