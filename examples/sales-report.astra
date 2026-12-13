@@ -1,45 +1,24 @@
 # ASTRA Sales Report
-# A runnable sample using arrays, maps, loops, conditions and functions.
+# A small runnable program using functions, values, arithmetic and conditions.
 
-fn lineTotal(item: map<string, any>): number
-  return item["price"] * item["sold"]
+fn lineTotal(price: number, sold: number): number
+  return price * sold
 end
 
-value products := [
-  {"name": "Keyboard", "price": 8500, "sold": 8},
-  {"name": "Mouse", "price": 3200, "sold": 15},
-  {"name": "Monitor", "price": 29800, "sold": 4}
-]
+value keyboard := lineTotal(8500, 8)
+value mouse := lineTotal(3200, 15)
+value monitor := lineTotal(29800, 4)
 
-value totalRevenue := 0
-value totalUnits := 0
-value bestName := ""
-value bestRevenue := 0
+value totalRevenue := keyboard + mouse + monitor
+value totalUnits := 8 + 15 + 4
 
 speak "=== ASTRA SALES REPORT ==="
-
-for item in products do
-  value revenue := lineTotal(item)
-  totalRevenue += revenue
-  totalUnits += item["sold"]
-
-  speak item["name"] + ": " + item["sold"] + " units / " + revenue + " yen"
-
-  if revenue > bestRevenue then
-    bestRevenue = revenue
-    bestName = item["name"]
-  end
-end
-
-value tax := totalRevenue * 0.10
-value totalWithTax := totalRevenue + tax
-
+speak "Keyboard: " + keyboard + " yen"
+speak "Mouse: " + mouse + " yen"
+speak "Monitor: " + monitor + " yen"
 speak "--------------------------"
 speak "Products sold: " + totalUnits
 speak "Revenue: " + totalRevenue + " yen"
-speak "Estimated tax (10%): " + tax + " yen"
-speak "Total with tax: " + totalWithTax + " yen"
-speak "Top revenue item: " + bestName
 
 if totalRevenue >= 100000 then
   speak "Status: TARGET ACHIEVED"
