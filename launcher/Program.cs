@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.IO;
 using System.Text;
 using System.Runtime.InteropServices;
@@ -60,6 +62,8 @@ namespace AstraLauncher
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             if (editor.IsDisposed || editor.Lines.Length == 0) return;
             int firstChar = editor.GetCharIndexFromPosition(new Point(1, 1));
             int firstLine = Math.Max(0, editor.GetLineFromCharIndex(firstChar));
@@ -108,6 +112,8 @@ namespace AstraLauncher
         private Process activeProcess;
         private bool loading;
         private readonly Timer highlightTimer;
+        private readonly ComboBox languageSelector;
+        private bool japanese;
         private const int WM_SETREDRAW = 0x000B;
         private const int EM_GETFIRSTVISIBLELINE = 0x00CE;
         private const int EM_LINESCROLL = 0x00B6;
@@ -139,9 +145,12 @@ namespace AstraLauncher
             Text = "ASTRA IDE";
             try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             StartPosition = FormStartPosition.CenterScreen;
-            MinimumSize = new Size(820, 600);
-            Size = new Size(1080, 760);
-            Font = new Font("Segoe UI", 9F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            MinimumSize = new Size(980, 680);
+            Size = new Size(1200, 820);
+            Font = new Font("Segoe UI", 9.5F);
+            japanese = ReadJapanesePreference();
             BackColor = Color.FromArgb(242, 245, 249);
             KeyPreview = true;
 
@@ -163,32 +172,55 @@ namespace AstraLauncher
                 ForeColor = Color.FromArgb(30, 46, 68), AutoSize = true, Location = new Point(21, 5)
             });
             header.Controls.Add(new Label {
-                Text = "A lightweight programming workspace",
+                Text = Ui("subtitle"), Tag = "subtitle",
                 ForeColor = Color.FromArgb(112, 124, 141), Font = new Font("Segoe UI", 8.5F),
                 AutoSize = true, Location = new Point(23, 34)
             });
             var brandMeta = new Label {
-                Text = "EDITOR  /  .ASTRA", ForeColor = Color.FromArgb(116, 129, 147),
+                Text = Ui("brandMeta"), Tag = "brandMeta", ForeColor = Color.FromArgb(116, 129, 147),
                 Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold), AutoSize = true,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(870, 22)
             };
             header.Controls.Add(brandMeta);
-            header.Resize += delegate { brandMeta.Left = Math.Max(250, header.ClientSize.Width - brandMeta.Width - 22); };
+            languageSelector = new ComboBox {
+                DropDownStyle = ComboBoxStyle.DropDownList, Width = 112, Height = 27,
+                Font = new Font("Segoe UI", 8.5F), BackColor = Color.White,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            languageSelector.Items.AddRange(new object[] { "English", "日本語" });
+            languageSelector.SelectedIndex = japanese ? 1 : 0;
+            languageSelector.SelectedIndexChanged += delegate {
+                japanese = languageSelector.SelectedIndex == 1;
+                SaveJapanesePreference();
+                ApplyLanguage();
+            };
+            header.Controls.Add(languageSelector);
+            header.Resize += delegate {
+                languageSelector.Left = Math.Max(300, header.ClientSize.Width - languageSelector.Width - 16);
+                brandMeta.Left = Math.Max(250, languageSelector.Left - brandMeta.Width - 24);
+            };
+            header.PerformLayout();
             root.Controls.Add(header, 0, 0);
 
             var toolbar = new FlowLayoutPanel {
                 Dock = DockStyle.Fill, Padding = new Padding(12, 7, 8, 5),
                 BackColor = Color.FromArgb(237, 241, 246), WrapContents = false, Margin = new Padding(0)
             };
-            AddButton(toolbar, "New", 74, NewFile);
-            AddButton(toolbar, "Open", 74, OpenFile);
+            var newButton = AddButton(toolbar, "New", 74, NewFile);
+            newButton.Tag = "new";
+            var openButton = AddButton(toolbar, "Open", 74, OpenFile);
+            openButton.Tag = "open";
             saveButton = AddButton(toolbar, "Save", 74, delegate { SaveFile(this, EventArgs.Empty); });
-            AddButton(toolbar, "Save As", 86, delegate { SaveFileAs(this, EventArgs.Empty); });
+            saveButton.Tag = "save";
+            var saveAsButton = AddButton(toolbar, "Save As", 86, delegate { SaveFileAs(this, EventArgs.Empty); });
+            saveAsButton.Tag = "saveAs";
             runButton = AddButton(toolbar, "▶  Run", 84, delegate { StartAstraCommand("run"); });
+            runButton.Tag = "run";
             runButton.BackColor = Color.FromArgb(43, 103, 177);
             runButton.ForeColor = Color.White;
             runButton.FlatAppearance.BorderColor = Color.FromArgb(43, 103, 177);
             checkButton = AddButton(toolbar, "✓  Check", 88, delegate { StartAstraCommand("check"); });
+            checkButton.Tag = "check";
             root.Controls.Add(toolbar, 0, 1);
 
             var split = new SplitContainer {
@@ -205,7 +237,7 @@ namespace AstraLauncher
             editorLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             var sourceBar = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(249, 250, 252), Margin = new Padding(0) };
             sourceBar.Controls.Add(new Label {
-                Text = "SOURCE", Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
+                Text = Ui("source"), Tag = "source", Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(92, 107, 126), AutoSize = true, Location = new Point(14, 8)
             });
             fileLabel = new Label {
@@ -223,7 +255,7 @@ namespace AstraLauncher
             };
             editor = new CodeEditor {
                 Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, AcceptsTab = true,
-                WordWrap = false, Font = new Font("Consolas", 10.5F),
+                WordWrap = false, Font = new Font("Consolas", 12F),
                 BackColor = Color.White, ForeColor = Color.FromArgb(38, 48, 63),
                 DetectUrls = false, HideSelection = false,
                 ScrollBars = RichTextBoxScrollBars.Both, TabStop = true, Margin = new Padding(0)
@@ -242,14 +274,14 @@ namespace AstraLauncher
             outputLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             var outputBar = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(249, 250, 252), Margin = new Padding(0) };
             outputBar.Controls.Add(new Label {
-                Text = "OUTPUT", Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
+                Text = Ui("output"), Tag = "output", Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(92, 107, 126), AutoSize = true, Location = new Point(14, 8)
             });
             outputLayout.Controls.Add(outputBar, 0, 0);
             output = new RichTextBox {
                 Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None,
                 BackColor = Color.FromArgb(22, 27, 36), ForeColor = Color.FromArgb(226, 232, 240),
-                Font = new Font("Consolas", 9.5F), DetectUrls = false, WordWrap = false,
+                Font = new Font("Consolas", 10F), DetectUrls = false, WordWrap = false,
                 ScrollBars = RichTextBoxScrollBars.Both, Margin = new Padding(0)
             };
             outputLayout.Controls.Add(output, 0, 1);
@@ -259,7 +291,7 @@ namespace AstraLauncher
             var statusBar = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Margin = new Padding(0) };
             status = new Label {
                 Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(12, 0, 0, 0), ForeColor = Color.FromArgb(83, 99, 119), Text = "Ready"
+                Padding = new Padding(12, 0, 0, 0), ForeColor = Color.FromArgb(83, 99, 119), Text = Ui("ready")
             };
             cursorStatus = new Label {
                 Dock = DockStyle.Right, Width = 130, TextAlign = ContentAlignment.MiddleRight,
@@ -277,6 +309,7 @@ namespace AstraLauncher
             currentFile = null;
             UpdateTitle();
             UpdateCaretPosition();
+            ApplyLanguage();
 
             editor.TextChanged += delegate {
                 if (!loading) { dirty = true; UpdateTitle(); }
@@ -290,8 +323,8 @@ namespace AstraLauncher
 
             Shown += delegate {
                 HighlightSyntax();
-                AppendOutput("ASTRA IDE ready.");
-                AppendOutput("Open or write a .astra program, then press F5 to run.");
+                AppendOutput(Ui("readyOutput"));
+                AppendOutput(Ui("helpOutput"));
                 CheckRuntime();
             };
             FormClosing += OnFormClosing;
@@ -376,7 +409,9 @@ namespace AstraLauncher
             int line = editor.GetLineFromCharIndex(editor.SelectionStart);
             int lineStart = editor.GetFirstCharIndexFromLine(line);
             int column = lineStart < 0 ? 1 : editor.SelectionStart - lineStart + 1;
-            cursorStatus.Text = "Ln " + (line + 1) + ", Col " + column;
+            cursorStatus.Text = japanese
+                ? "行 " + (line + 1) + "、列 " + column
+                : "Ln " + (line + 1) + ", Col " + column;
         }
 
         private Button AddButton(FlowLayoutPanel panel, string caption, EventHandler handler)
@@ -416,8 +451,8 @@ namespace AstraLauncher
         private bool ConfirmDiscard()
         {
             if (!dirty) return true;
-            DialogResult answer = MessageBox.Show(this, "Save changes before continuing?", "ASTRA IDE",
-                MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            DialogResult answer = MessageBox.Show(this, Ui("savePrompt"), Ui("saveTitle"),
+                MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
             if (answer == DialogResult.Cancel) return false;
             if (answer == DialogResult.Yes) return SaveFile(this, EventArgs.Empty);
             return true;
@@ -432,7 +467,7 @@ namespace AstraLauncher
             currentFile = null;
             dirty = false;
             UpdateTitle();
-            status.Text = "New file";
+            status.Text = Ui("newFile");
         }
 
         private void OpenFile(object sender, EventArgs e)
@@ -440,8 +475,8 @@ namespace AstraLauncher
             if (!ConfirmDiscard()) return;
             using (var dialog = new OpenFileDialog())
             {
-                dialog.Title = "Open ASTRA source";
-                dialog.Filter = "ASTRA source (*.astra)|*.astra|All files (*.*)|*.*";
+                dialog.Title = Ui("openDialogTitle");
+                dialog.Filter = Ui("fileFilter");
                 dialog.CheckFileExists = true;
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 try
@@ -452,12 +487,12 @@ namespace AstraLauncher
                     currentFile = dialog.FileName;
                     dirty = false;
                     UpdateTitle();
-                    status.Text = "Opened " + Path.GetFileName(currentFile);
+                    status.Text = Ui("opened") + Path.GetFileName(currentFile);
                 }
                 catch (Exception ex)
                 {
                     loading = false;
-                    MessageBox.Show(this, ex.Message, "Could not open file", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(this, ex.Message, Ui("openFailed"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
         }
@@ -472,15 +507,19 @@ namespace AstraLauncher
         {
             using (var dialog = new SaveFileDialog())
             {
-                dialog.Title = "Save ASTRA program";
-                dialog.Filter = "ASTRA source (*.astra)|*.astra|All files (*.*)|*.*";
+                dialog.Title = Ui("saveDialogTitle");
+                dialog.Filter = Ui("fileFilter");
                 dialog.DefaultExt = "astra";
                 dialog.AddExtension = true;
                 if (!String.IsNullOrEmpty(currentFile)) dialog.FileName = Path.GetFileName(currentFile);
                 else dialog.FileName = "program.astra";
                 if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+                string previousFile = currentFile;
                 currentFile = dialog.FileName;
-                return WriteCurrentFile();
+                if (WriteCurrentFile()) return true;
+                currentFile = previousFile;
+                UpdateTitle();
+                return false;
             }
         }
 
@@ -491,12 +530,12 @@ namespace AstraLauncher
                 File.WriteAllText(currentFile, editor.Text, new UTF8Encoding(false));
                 dirty = false;
                 UpdateTitle();
-                status.Text = "Saved " + Path.GetFileName(currentFile);
+                status.Text = Ui("saved") + Path.GetFileName(currentFile);
                 return true;
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "Could not save file", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, ex.Message, Ui("saveFailed"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
             }
         }
@@ -516,16 +555,16 @@ namespace AstraLauncher
                     process.WaitForExit();
                     if (process.ExitCode == 0)
                     {
-                        status.Text = "Node.js " + version + " detected";
+                        status.Text = Ui("nodeDetected") + version;
                         AppendOutput("Runtime: Node.js " + version);
                     }
-                    else status.Text = "Node.js check failed";
+                    else status.Text = Ui("nodeCheckFailed");
                 }
             }
             catch (Exception ex)
             {
-                status.Text = "Node.js not found";
-                AppendOutput("Node.js 18 or later was not found on PATH.");
+                status.Text = Ui("nodeNotFound");
+                AppendOutput(Ui("nodeNotFoundOutput"));
                 AppendOutput(ex.Message);
             }
         }
@@ -534,24 +573,26 @@ namespace AstraLauncher
         {
             if (activeProcess != null)
             {
-                MessageBox.Show(this, "An ASTRA process is already running.", "ASTRA", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, Ui("processRunning"), "ASTRA", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
             if (String.IsNullOrEmpty(currentFile) || dirty)
             {
-                if (!SaveFile(this, EventArgs.Empty)) return;
+                DialogResult saveAnswer = MessageBox.Show(this, Ui("saveBeforeRun"), Ui("saveTitle"),
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+                if (saveAnswer != DialogResult.Yes || !SaveFile(this, EventArgs.Empty)) return;
             }
             if (String.IsNullOrEmpty(currentFile) || !File.Exists(currentFile))
             {
-                MessageBox.Show(this, "Save your ASTRA program first.", "ASTRA IDE", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, Ui("saveFirst"), Ui("saveTitle"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
             string cliPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "astra.js");
             if (!File.Exists(cliPath))
             {
-                MessageBox.Show(this, "ASTRA runtime not found. Keep this application beside the bin and src folders.", "ASTRA IDE", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, Ui("runtimeNotFound"), Ui("appTitle"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
@@ -586,8 +627,8 @@ namespace AstraLauncher
                             BeginInvoke((MethodInvoker)delegate {
                                 activeProcess = null;
                                 SetBusy(false);
-                                status.Text = exitCode == 0 ? "Finished successfully" : "Finished with errors (exit " + exitCode + ")";
-                                AppendOutput("[Process exited with code " + exitCode + "]");
+                                status.Text = exitCode == 0 ? Ui("finished") : Ui("finishedError") + exitCode + ")";
+                                AppendOutput(Ui("processExited") + exitCode + "]");
                                 process.Dispose();
                             });
                         }
@@ -598,7 +639,7 @@ namespace AstraLauncher
 
                 activeProcess = process;
                 SetBusy(true);
-                status.Text = command == "run" ? "Running..." : "Checking...";
+                status.Text = command == "run" ? Ui("running") : Ui("checking");
                 if (!process.Start()) throw new InvalidOperationException("Could not start Node.js.");
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
@@ -607,8 +648,8 @@ namespace AstraLauncher
             {
                 if (activeProcess != null) { activeProcess.Dispose(); activeProcess = null; }
                 SetBusy(false);
-                status.Text = "Could not start";
-                AppendOutput("Launcher error: " + ex.Message);
+                status.Text = Ui("couldNotStart");
+                AppendOutput(Ui("launcherError") + ex.Message);
                 MessageBox.Show(this, ex.Message, "ASTRA IDE", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -636,6 +677,138 @@ namespace AstraLauncher
             output.AppendText(line + Environment.NewLine);
             output.SelectionStart = output.TextLength;
             output.ScrollToCaret();
+        }
+
+        private string Ui(string key)
+        {
+            if (!japanese)
+            {
+                switch (key)
+                {
+                    case "subtitle": return "A lightweight programming workspace";
+                    case "brandMeta": return "EDITOR  /  .ASTRA";
+                    case "new": return "New";
+                    case "open": return "Open";
+                    case "save": return "Save";
+                    case "saveAs": return "Save As";
+                    case "run": return "▶  Run";
+                    case "check": return "✓  Check";
+                    case "source": return "SOURCE";
+                    case "output": return "OUTPUT";
+                    case "ready": return "Ready";
+                    case "readyOutput": return "ASTRA IDE ready.";
+                    case "helpOutput": return "Open or write a .astra program, then press F5 to run.";
+                    case "savePrompt": return "This file has unsaved changes. Save them before continuing?";
+                    case "saveBeforeRun": return "The current file has unsaved changes. Save before running or checking?";
+                    case "saveTitle": return "Save changes";
+                    case "newFile": return "New file";
+                    case "openDialogTitle": return "Open ASTRA source";
+                    case "saveDialogTitle": return "Save ASTRA program";
+                    case "fileFilter": return "ASTRA source (*.astra)|*.astra|All files (*.*)|*.*";
+                    case "opened": return "Opened ";
+                    case "saved": return "Saved ";
+                    case "openFailed": return "Could not open file";
+                    case "saveFailed": return "Could not save file";
+                    case "nodeDetected": return "Node.js ";
+                    case "nodeCheckFailed": return "Node.js check failed";
+                    case "nodeNotFound": return "Node.js not found";
+                    case "nodeNotFoundOutput": return "Node.js 18 or later was not found on PATH.";
+                    case "processRunning": return "An ASTRA process is already running.";
+                    case "saveFirst": return "Save your ASTRA program first.";
+                    case "runtimeNotFound": return "ASTRA runtime not found. Keep this application beside the bin and src folders.";
+                    case "finished": return "Finished successfully";
+                    case "finishedError": return "Finished with errors (exit ";
+                    case "processExited": return "[Process exited with code ";
+                    case "running": return "Running...";
+                    case "checking": return "Checking...";
+                    case "couldNotStart": return "Could not start";
+                    case "launcherError": return "Launcher error: ";
+                    case "appTitle": return "ASTRA IDE";
+                    default: return key;
+                }
+            }
+            switch (key)
+            {
+                case "subtitle": return "軽量なプログラミングワークスペース";
+                case "brandMeta": return "エディター  /  .ASTRA";
+                case "new": return "新規";
+                case "open": return "開く";
+                case "save": return "保存";
+                case "saveAs": return "名前を付けて保存";
+                case "run": return "▶  実行";
+                case "check": return "✓  検査";
+                case "source": return "ソースコード";
+                case "output": return "実行結果";
+                case "ready": return "待機中";
+                case "readyOutput": return "ASTRA IDEを起動しました。";
+                case "helpOutput": return "「開く」から.astraファイルを選択するか、コードを入力してF5で実行します。";
+                case "savePrompt": return "未保存の変更があります。続行する前に保存しますか？";
+                case "saveBeforeRun": return "現在のファイルに未保存の変更があります。保存してから実行・検査しますか？";
+                case "saveTitle": return "変更を保存";
+                case "newFile": return "新しいファイル";
+                case "openDialogTitle": return "ASTRAソースを開く";
+                case "saveDialogTitle": return "ASTRAプログラムを保存";
+                case "fileFilter": return "ASTRAソース (*.astra)|*.astra|すべてのファイル (*.*)|*.*";
+                case "opened": return "開きました：";
+                case "saved": return "保存しました：";
+                case "openFailed": return "ファイルを開けません";
+                case "saveFailed": return "ファイルを保存できません";
+                case "nodeDetected": return "Node.jsを検出しました：";
+                case "nodeCheckFailed": return "Node.jsの確認に失敗しました";
+                case "nodeNotFound": return "Node.jsが見つかりません";
+                case "nodeNotFoundOutput": return "Node.js 18以降がPATHに見つかりません。Node.jsをインストールしてください。";
+                case "processRunning": return "ASTRAのプログラムを実行中です。終了してから再度お試しください。";
+                case "saveFirst": return "先にASTRAプログラムを保存してください。";
+                case "runtimeNotFound": return "ASTRAの実行ファイルが見つかりません。アプリをbinおよびsrcフォルダーと同じ場所に置いてください。";
+                case "finished": return "正常に終了しました";
+                case "finishedError": return "エラー終了（終了コード：";
+                case "processExited": return "[終了コード：";
+                case "running": return "実行中…";
+                case "checking": return "検査中…";
+                case "couldNotStart": return "起動できませんでした";
+                case "launcherError": return "ランチャーエラー：";
+                case "appTitle": return "ASTRA IDE";
+                default: return key;
+            }
+        }
+
+        private static string LanguagePreferencePath()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ASTRA", "language.txt");
+        }
+
+        private static bool ReadJapanesePreference()
+        {
+            try { return File.Exists(LanguagePreferencePath()) && File.ReadAllText(LanguagePreferencePath()).Trim() == "ja"; }
+            catch { return false; }
+        }
+
+        private void SaveJapanesePreference()
+        {
+            try
+            {
+                string directory = Path.GetDirectoryName(LanguagePreferencePath());
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(LanguagePreferencePath(), japanese ? "ja" : "en", new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        private void ApplyLanguage()
+        {
+            ApplyLanguageToControls(this);
+            UpdateTitle();
+            UpdateCaretPosition();
+        }
+
+        private void ApplyLanguageToControls(Control parent)
+        {
+            foreach (Control control in parent.Controls)
+            {
+                string key = control.Tag as string;
+                if (!String.IsNullOrEmpty(key)) control.Text = Ui(key);
+                ApplyLanguageToControls(control);
+            }
         }
 
         private void OnFormClosing(object sender, FormClosingEventArgs e)
