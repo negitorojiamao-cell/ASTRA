@@ -74,7 +74,7 @@ jobs:
           $accent.Dispose()
           $font.Dispose()
           $format.Dispose()
-          & $env:CSC /nologo /target:winexe /platform:anycpu /out:"$dist\ASTRA Launcher.exe" /win32icon:"$dist\ASTRA.ico" /win32manifest:".\launcher\app.manifest" /reference:"$env:REFS\System.dll" /reference:"$env:REFS\System.Core.dll" /reference:"$env:REFS\System.Drawing.dll" /reference:"$env:REFS\System.Windows.Forms.dll" ".\launcher\Program.cs"
+          & $env:CSC /nologo /codepage:65001 /target:winexe /platform:anycpu /out:"$dist\ASTRA Launcher.exe" /win32icon:"$dist\ASTRA.ico" /win32manifest:".\launcher\app.manifest" /reference:"$env:REFS\System.dll" /reference:"$env:REFS\System.Core.dll" /reference:"$env:REFS\System.Drawing.dll" /reference:"$env:REFS\System.Windows.Forms.dll" ".\launcher\Program.cs"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item ".\ASTRA.cmd" "$dist\ASTRA.cmd"
           Copy-Item ".\ASTRA PowerShell.cmd" "$dist\ASTRA PowerShell.cmd"
