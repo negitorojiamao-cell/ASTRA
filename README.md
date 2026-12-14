@@ -14,8 +14,8 @@
 | Windows GUI | Windows 10/11, .NET Framework 4.8 and Node.js |
 | Runtime packages | No third-party npm packages required for normal execution |
 
-> **Project status: DEVELOPMENT PAUSED (2026-12-13).**  
-> This repository is a development snapshot. ASTRA can execute real example programs, but it is not a production-hardened language toolchain. The pause is not a declaration that every planned feature is complete.
+> **Project status: DEVELOPMENT RESUMED (2026-12-14).**  
+> Work is continuing on Windows launcher reliability and editor usability. ASTRA remains a development project, not a production-hardened language toolchain.
 
 ## Windows ZIP application
 
@@ -71,6 +71,9 @@ The CMD wrapper launches a child PowerShell process with a process-scoped execut
 ## IDE features
 
 - New, Open, Save and Save As for `.astra` files.
+- English / Japanese interface selector; the selection is remembered for the current Windows user.
+- Save confirmation before discarding edits, closing the window, or running/checking modified source.
+- DPI-aware Windows rendering, anti-aliased line numbers and a larger editor font for clearer display.
 - Syntax coloring for comments, strings, numbers, keywords, built-ins and type names.
 - Line-number gutter.
 - Smart indentation when pressing Enter, including extra indentation after common block-opening statements.
@@ -181,4 +184,4 @@ GitHub Actions validates the configured Node.js 18, 20 and 22 matrix on Linux an
 
 ## Development status
 
-As of 2026-12-13, development is paused. The current `main` branch is retained as a runnable development snapshot. The successful IDE run and passing CI checks are evidence for those tested paths only, not a claim that ASTRA is complete or ready for production use.
+Development resumed on 2026-12-14 with Windows launcher, display-scaling and editor workflow fixes. The current `main` branch is still a development snapshot. Passing CI checks validate the covered paths only; they do not establish that ASTRA is complete or ready for production use.
