@@ -291,7 +291,7 @@ namespace AstraLauncher
             var outputBar = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(21, 36, 58), Margin = new Padding(0) };
             outputBar.Controls.Add(new Label {
                 Text = Ui("output"), Tag = "output", Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(92, 107, 126), AutoSize = true, Location = new Point(14, 8)
+                ForeColor = Color.FromArgb(156, 178, 202), AutoSize = true, Location = new Point(14, 8)
             });
             outputLayout.Controls.Add(outputBar, 0, 0);
             output = new RichTextBox {
@@ -589,7 +589,7 @@ namespace AstraLauncher
                     if (process.ExitCode == 0)
                     {
                         status.Text = Ui("nodeDetected") + version;
-                        AppendOutput("Runtime: Node.js " + version);
+                        AppendOutput(Ui("runtimeLine") + version);
                     }
                     else status.Text = Ui("nodeCheckFailed");
                 }
@@ -731,6 +731,7 @@ namespace AstraLauncher
                     case "subtitle": return "A lightweight programming workspace";
                     case "brandMeta": return "EDITOR  /  .ASTRA";
                     case "shortcuts": return "F5 Run  ·  Ctrl+F5 Check";
+                    case "runtimeLine": return "Runtime: Node.js ";
                     case "new": return "New";
                     case "open": return "Open";
                     case "save": return "Save";
@@ -776,6 +777,7 @@ namespace AstraLauncher
                 case "subtitle": return "軽量なプログラミングワークスペース";
                 case "brandMeta": return "エディター  /  .ASTRA";
                 case "shortcuts": return "F5 実行  ·  Ctrl+F5 検査";
+                case "runtimeLine": return "実行環境：Node.js ";
                 case "new": return "新規";
                 case "open": return "開く";
                 case "save": return "保存";
