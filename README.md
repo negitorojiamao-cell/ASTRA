@@ -71,6 +71,7 @@ The CMD wrapper launches a child PowerShell process with a process-scoped execut
 ## IDE features
 
 - New, Open, Save and Save As for `.astra` files.
+- Open bundled examples directly from the workspace sidebar; unsaved edits are confirmed before switching.
 - English / Japanese interface selector; the selection is remembered for the current Windows user.
 - Save confirmation before discarding edits, closing the window, or running/checking modified source.
 - DPI-aware Windows rendering, anti-aliased line numbers and a larger editor font for clearer display.
@@ -78,7 +79,7 @@ The CMD wrapper launches a child PowerShell process with a process-scoped execut
 - Line-number gutter.
 - Smart indentation when pressing Enter, including extra indentation after common block-opening statements.
 - Run and Check buttons, plus keyboard shortcuts.
-- Output panel showing standard output, errors and process exit code.
+- Output panel showing standard output, errors and process exit code, with a dedicated Clear action.
 - Current line and column indicator.
 
 ### Keyboard shortcuts
@@ -91,6 +92,31 @@ The CMD wrapper launches a child PowerShell process with a process-scoped execut
 | `F5` | Run current file |
 | `Ctrl + F5` | Check current file |
 | `Enter` | Continue/add indentation |
+
+## IDE design system
+
+The desktop layout is built around the editing task rather than imitating a mobile app. The left workspace exposes bundled examples, the top toolbar separates file operations from execution, and the bottom panel is reserved for runtime output.
+
+| Role | Token | Color |
+|---|---|---|
+| App background | Background | #0A111D |
+| Header | Header | #0F1929 |
+| Workspace | Sidebar | #0E1827 |
+| Editor | Editor | #0B1320 |
+| Console | Console | #090F19 |
+| Divider | Border | #1F2F43 |
+| Primary text | Text | #E2ECF7 |
+| Secondary text | Muted | #879AB1 |
+| ASTRA accent | Accent | #56DAED |
+| Success | Success | #6CD9A6 |
+| Warning | Warning | #F0C26F |
+| Error | Error | #FF8B97 |
+
+**Typography and spacing:** Segoe UI is used for interface text; Consolas is used for source and console output. Buttons are about 9pt, supporting labels 8pt, and source text 12.5pt. Spacing follows 4/8/12/16px increments. Long file names and status messages are ellipsized rather than pushing neighboring controls out of view.
+
+**Layout:** 64px header, 50px toolbar and 32px status bar. The workspace sidebar starts at 222px and remains resizable. The editor receives the largest area; output remains a separate lower panel. The toolbar scrolls horizontally when needed, and the output panel has its own Clear action.
+
+**States:** Saved/modified, running, success, warning and error are expressed in one status region. Run is the only filled primary action; Check is secondary. Tooltips expose shortcuts such as F5 and Ctrl+F5 without keeping extra labels permanently visible.
 
 ## First program
 

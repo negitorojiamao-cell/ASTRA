@@ -1,3 +1,16 @@
+## [Unreleased] — IDE workspace redesign / IDEワークスペース再設計
+
+### Added / 追加
+
+- Workspace sidebar populated from the bundled examples/*.astra files, with save confirmation before switching samples.
+- A dedicated Clear action for the execution output panel.
+
+### Improved / 改善
+
+- Rebalanced the Windows Forms layout around the editor, with grouped file/run actions and a compact status bar.
+- Applied a consistent navy/cyan design system, clearer semantic status colors, and responsive file-name and toolbar behavior.
+- Kept the existing file, run/check, syntax-highlighting, keyboard-shortcut and language-preference paths intact.
+
 # Changelog / 変更履歴
 
 All notable ASTRA language changes are documented here.  
