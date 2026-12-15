@@ -33,9 +33,6 @@ function New-IconBitmap([int]$Size) {
         [System.Drawing.Color]::FromArgb(255,7,13,25), 135.0)
     $g.FillRectangle($background, $rect)
 
-    $atmosphere = [System.Drawing.Drawing2D.PathGradientBrush]::new(
-        [System.Drawing.Drawing2D.GraphicsPath]::new())
-    $atmosphere.Dispose()
     $atmospherePath = [System.Drawing.Drawing2D.GraphicsPath]::new()
     $atmospherePath.AddEllipse(180, 180, 664, 664)
     $atmosphere = [System.Drawing.Drawing2D.PathGradientBrush]::new($atmospherePath)
