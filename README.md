@@ -1,6 +1,6 @@
 # ASTRA
 
-![ASTRA application icon](assets/astra-icon.png)
+![ASTRA application icon](assets/astra-icon.svg)
 
 **ASTRA is a custom interpreted programming language built with Node.js.**
 
@@ -28,8 +28,8 @@ The workflow uploads the contents of the package folder directly. GitHub creates
 | File/folder | Purpose |
 |---|---|
 | `ASTRA Launcher.exe` | Windows GUI editor |
-| `ASTRA.ico` | Windows application icon |
-| `assets/astra-icon.png` | Project/application icon artwork |
+| `ASTRA.ico` | Windows application icon with 16–256 px image sizes |
+| `assets/astra-icon.svg` | Project/application icon artwork |
 | `ASTRA PowerShell.cmd` | Double-click to run the default sample, or pass CLI arguments |
 | `ASTRA.cmd` | Command-line wrapper |
 | `astra.ps1` | PowerShell CLI entry point |

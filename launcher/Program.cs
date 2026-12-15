@@ -50,11 +50,11 @@ namespace AstraLauncher
             editor = source;
             Width = 48;
             Dock = DockStyle.Left;
-            BackColor = Color.FromArgb(248, 250, 253);
-            ForeColor = Color.FromArgb(143, 153, 167);
+            BackColor = Color.FromArgb(15, 26, 42);
+            ForeColor = Color.FromArgb(117, 136, 160);
             Font = new Font("Consolas", 9.5F);
             numberBrush = new SolidBrush(ForeColor);
-            dividerPen = new Pen(Color.FromArgb(232, 236, 242));
+            dividerPen = new Pen(Color.FromArgb(36, 52, 72));
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         }
@@ -113,6 +113,7 @@ namespace AstraLauncher
         private bool loading;
         private readonly Timer highlightTimer;
         private readonly ComboBox languageSelector;
+        private readonly ToolTip shortcutTips;
         private bool japanese;
         private const int WM_SETREDRAW = 0x000B;
         private const int EM_GETFIRSTVISIBLELINE = 0x00CE;
@@ -151,7 +152,7 @@ namespace AstraLauncher
             Size = new Size(1200, 820);
             Font = new Font("Segoe UI", 9.5F);
             japanese = ReadJapanesePreference();
-            BackColor = Color.FromArgb(242, 245, 249);
+            BackColor = Color.FromArgb(10, 16, 28);
             KeyPreview = true;
 
             var root = new TableLayoutPanel {
@@ -165,27 +166,40 @@ namespace AstraLauncher
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
             Controls.Add(root);
 
-            var header = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Margin = new Padding(0) };
-            header.Controls.Add(new Panel { Dock = DockStyle.Left, Width = 5, BackColor = Color.FromArgb(45, 105, 185) });
-            header.Controls.Add(new Label {
+            var header = new TableLayoutPanel {
+                Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1,
+                BackColor = Color.FromArgb(17, 27, 43), Margin = new Padding(0),
+                Padding = new Padding(18, 0, 16, 0)
+            };
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 194F));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 136F));
+            header.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            var brand = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 27, 43), Margin = new Padding(0) };
+            brand.Controls.Add(new Panel { Dock = DockStyle.Left, Width = 5, BackColor = Color.FromArgb(91, 220, 235) });
+            brand.Controls.Add(new Label {
                 Text = "ASTRA", Font = new Font("Segoe UI Semibold", 20F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 46, 68), AutoSize = true, Location = new Point(21, 5)
+                ForeColor = Color.FromArgb(234, 245, 255), AutoSize = true, Location = new Point(21, 5)
             });
-            header.Controls.Add(new Label {
+            brand.Controls.Add(new Label {
                 Text = Ui("subtitle"), Tag = "subtitle",
-                ForeColor = Color.FromArgb(112, 124, 141), Font = new Font("Segoe UI", 8.5F),
+                ForeColor = Color.FromArgb(143, 161, 181), Font = new Font("Segoe UI", 8.5F),
                 AutoSize = true, Location = new Point(23, 34)
             });
+            header.Controls.Add(brand, 0, 0);
             var brandMeta = new Label {
-                Text = Ui("brandMeta"), Tag = "brandMeta", ForeColor = Color.FromArgb(116, 129, 147),
-                Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold), AutoSize = true,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(870, 22)
+                Text = Ui("brandMeta"), Tag = "brandMeta",
+                ForeColor = Color.FromArgb(143, 161, 181),
+                Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
+                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight,
+                AutoSize = false, Margin = new Padding(4, 0, 8, 0)
             };
-            header.Controls.Add(brandMeta);
+            header.Controls.Add(brandMeta, 1, 0);
             languageSelector = new ComboBox {
-                DropDownStyle = ComboBoxStyle.DropDownList, Width = 112, Height = 27,
-                Font = new Font("Segoe UI", 8.5F), BackColor = Color.White,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right
+                DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
+                Font = new Font("Segoe UI", 8.5F), BackColor = Color.FromArgb(22, 36, 56),
+                ForeColor = Color.FromArgb(220, 233, 247), FlatStyle = FlatStyle.Flat,
+                Margin = new Padding(8, 15, 0, 15)
             };
             languageSelector.Items.AddRange(new object[] { "English", "日本語" });
             languageSelector.SelectedIndex = japanese ? 1 : 0;
@@ -194,69 +208,71 @@ namespace AstraLauncher
                 SaveJapanesePreference();
                 ApplyLanguage();
             };
-            header.Controls.Add(languageSelector);
-            header.Resize += delegate {
-                languageSelector.Left = Math.Max(300, header.ClientSize.Width - languageSelector.Width - 16);
-                brandMeta.Left = Math.Max(250, languageSelector.Left - brandMeta.Width - 24);
-            };
-            header.PerformLayout();
+            header.Controls.Add(languageSelector, 2, 0);
             root.Controls.Add(header, 0, 0);
 
             var toolbar = new FlowLayoutPanel {
                 Dock = DockStyle.Fill, Padding = new Padding(12, 7, 8, 5),
-                BackColor = Color.FromArgb(237, 241, 246), WrapContents = false, Margin = new Padding(0)
+                BackColor = Color.FromArgb(14, 24, 40), WrapContents = false, AutoScroll = true, Margin = new Padding(0)
             };
+            shortcutTips = new ToolTip { AutoPopDelay = 5000, InitialDelay = 450, ReshowDelay = 120, ShowAlways = true };
             var newButton = AddButton(toolbar, "New", 74, NewFile);
+            shortcutTips.SetToolTip(newButton, "Ctrl + N");
             newButton.Tag = "new";
             var openButton = AddButton(toolbar, "Open", 74, OpenFile);
+            shortcutTips.SetToolTip(openButton, "Ctrl + O");
             openButton.Tag = "open";
             saveButton = AddButton(toolbar, "Save", 74, delegate { SaveFile(this, EventArgs.Empty); });
+            shortcutTips.SetToolTip(saveButton, "Ctrl + S");
             saveButton.Tag = "save";
             var saveAsButton = AddButton(toolbar, "Save As", 86, delegate { SaveFileAs(this, EventArgs.Empty); });
+            shortcutTips.SetToolTip(saveAsButton, "Save to a new path");
             saveAsButton.Tag = "saveAs";
             runButton = AddButton(toolbar, "▶  Run", 84, delegate { StartAstraCommand("run"); });
+            shortcutTips.SetToolTip(runButton, "F5");
             runButton.Tag = "run";
-            runButton.BackColor = Color.FromArgb(43, 103, 177);
+            runButton.BackColor = Color.FromArgb(40, 132, 159);
             runButton.ForeColor = Color.White;
-            runButton.FlatAppearance.BorderColor = Color.FromArgb(43, 103, 177);
+            runButton.FlatAppearance.BorderColor = Color.FromArgb(40, 132, 159);
             checkButton = AddButton(toolbar, "✓  Check", 88, delegate { StartAstraCommand("check"); });
+            shortcutTips.SetToolTip(checkButton, "Ctrl + F5");
             checkButton.Tag = "check";
             root.Controls.Add(toolbar, 0, 1);
 
             var split = new SplitContainer {
                 Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 430,
-                SplitterWidth = 6, BackColor = Color.FromArgb(222, 228, 236),
+                SplitterWidth = 6, BackColor = Color.FromArgb(35, 51, 70),
                 Panel1MinSize = 180, Panel2MinSize = 110, Margin = new Padding(0)
             };
 
             var editorLayout = new TableLayoutPanel {
                 Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
-                BackColor = Color.White, Margin = new Padding(0)
+                BackColor = Color.FromArgb(15, 26, 42), Margin = new Padding(0)
             };
             editorLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31F));
             editorLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            var sourceBar = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(249, 250, 252), Margin = new Padding(0) };
+            var sourceBar = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(21, 36, 58), Margin = new Padding(0) };
             sourceBar.Controls.Add(new Label {
                 Text = Ui("source"), Tag = "source", Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(92, 107, 126), AutoSize = true, Location = new Point(14, 8)
+                ForeColor = Color.FromArgb(156, 178, 202), AutoSize = true, Location = new Point(14, 8)
             });
             fileLabel = new Label {
-                Text = "Untitled.astra", Font = new Font("Segoe UI", 8F),
-                ForeColor = Color.FromArgb(130, 141, 157), AutoSize = true,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(800, 8)
+                Text = "Untitled.astra", Font = new Font("Segoe UI", 8.5F),
+                ForeColor = Color.FromArgb(145, 166, 190), AutoSize = false,
+                Dock = DockStyle.Right, Width = 320, TextAlign = ContentAlignment.MiddleRight,
+                AutoEllipsis = true, Padding = new Padding(0, 0, 14, 0)
             };
             sourceBar.Controls.Add(fileLabel);
-            sourceBar.Resize += delegate { fileLabel.Left = Math.Max(100, sourceBar.ClientSize.Width - fileLabel.Width - 14); };
             editorLayout.Controls.Add(sourceBar, 0, 0);
 
             var editorSurface = new Panel {
-                Dock = DockStyle.Fill, BackColor = Color.White,
-                Padding = new Padding(5, 7, 7, 7), Margin = new Padding(0)
+                Dock = DockStyle.Fill, BackColor = Color.FromArgb(15, 26, 42),
+                Padding = new Padding(8, 7, 8, 7), Margin = new Padding(0)
             };
             editor = new CodeEditor {
                 Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, AcceptsTab = true,
                 WordWrap = false, Font = new Font("Consolas", 12F),
-                BackColor = Color.White, ForeColor = Color.FromArgb(38, 48, 63),
+                BackColor = Color.FromArgb(12, 21, 35), ForeColor = Color.FromArgb(219, 232, 246),
                 DetectUrls = false, HideSelection = false,
                 ScrollBars = RichTextBoxScrollBars.Both, TabStop = true, Margin = new Padding(0)
             };
@@ -268,11 +284,11 @@ namespace AstraLauncher
 
             var outputLayout = new TableLayoutPanel {
                 Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
-                BackColor = Color.FromArgb(22, 27, 36), Margin = new Padding(0)
+                BackColor = Color.FromArgb(8, 14, 25), Margin = new Padding(0)
             };
             outputLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31F));
             outputLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            var outputBar = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(249, 250, 252), Margin = new Padding(0) };
+            var outputBar = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(21, 36, 58), Margin = new Padding(0) };
             outputBar.Controls.Add(new Label {
                 Text = Ui("output"), Tag = "output", Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(92, 107, 126), AutoSize = true, Location = new Point(14, 8)
@@ -280,7 +296,7 @@ namespace AstraLauncher
             outputLayout.Controls.Add(outputBar, 0, 0);
             output = new RichTextBox {
                 Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None,
-                BackColor = Color.FromArgb(22, 27, 36), ForeColor = Color.FromArgb(226, 232, 240),
+                BackColor = Color.FromArgb(10, 18, 31), ForeColor = Color.FromArgb(220, 232, 245),
                 Font = new Font("Consolas", 10F), DetectUrls = false, WordWrap = false,
                 ScrollBars = RichTextBoxScrollBars.Both, Margin = new Padding(0)
             };
@@ -288,17 +304,31 @@ namespace AstraLauncher
             split.Panel2.Controls.Add(outputLayout);
             root.Controls.Add(split, 0, 2);
 
-            var statusBar = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Margin = new Padding(0) };
+            var statusBar = new TableLayoutPanel {
+                Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1,
+                BackColor = Color.FromArgb(17, 27, 43), Margin = new Padding(0)
+            };
+            statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 202F));
+            statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145F));
+            statusBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             status = new Label {
                 Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(12, 0, 0, 0), ForeColor = Color.FromArgb(83, 99, 119), Text = Ui("ready")
+                Padding = new Padding(14, 0, 8, 0), ForeColor = Color.FromArgb(166, 184, 205),
+                Text = Ui("ready"), AutoEllipsis = true
+            };
+            var shortcutStatus = new Label {
+                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
+                ForeColor = Color.FromArgb(126, 148, 174), Font = new Font("Segoe UI", 8F),
+                Text = Ui("shortcuts"), Tag = "shortcuts", AutoEllipsis = true
             };
             cursorStatus = new Label {
-                Dock = DockStyle.Right, Width = 130, TextAlign = ContentAlignment.MiddleRight,
-                Padding = new Padding(0, 0, 13, 0), ForeColor = Color.FromArgb(112, 124, 141), Text = "Ln 1, Col 1"
+                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight,
+                Padding = new Padding(0, 0, 13, 0), ForeColor = Color.FromArgb(145, 166, 190), Text = "Ln 1, Col 1"
             };
-            statusBar.Controls.Add(status);
-            statusBar.Controls.Add(cursorStatus);
+            statusBar.Controls.Add(status, 0, 0);
+            statusBar.Controls.Add(shortcutStatus, 1, 0);
+            statusBar.Controls.Add(cursorStatus, 2, 0);
             root.Controls.Add(statusBar, 0, 3);
 
             highlightTimer = new Timer { Interval = 140 };
@@ -336,11 +366,11 @@ namespace AstraLauncher
             var button = new Button {
                 Text = caption, Width = width, Height = 31,
                 Margin = new Padding(3, 0, 4, 0), FlatStyle = FlatStyle.Flat,
-                BackColor = Color.White, ForeColor = Color.FromArgb(45, 57, 72),
-                Font = new Font("Segoe UI", 8.5F)
+                BackColor = Color.FromArgb(25, 41, 61), ForeColor = Color.FromArgb(220, 232, 245),
+                Font = new Font("Segoe UI", 8.5F), Cursor = Cursors.Hand
             };
-            button.FlatAppearance.BorderColor = Color.FromArgb(211, 219, 229);
-            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(247, 249, 252);
+            button.FlatAppearance.BorderColor = Color.FromArgb(46, 64, 86);
+            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(34, 53, 77);
             button.Click += handler;
             panel.Controls.Add(button);
             return button;
@@ -376,16 +406,16 @@ namespace AstraLauncher
             try
             {
                 editor.Select(0, editor.TextLength);
-                editor.SelectionColor = Color.FromArgb(38, 48, 63);
+                editor.SelectionColor = Color.FromArgb(219, 232, 246);
                 foreach (Match match in SyntaxTokens.Matches(source))
                 {
-                    Color tokenColor = Color.FromArgb(38, 48, 63);
-                    if (match.Groups["comment"].Success) tokenColor = Color.FromArgb(135, 146, 160);
-                    else if (match.Groups["string"].Success) tokenColor = Color.FromArgb(35, 137, 94);
-                    else if (match.Groups["number"].Success) tokenColor = Color.FromArgb(181, 105, 35);
-                    else if (match.Groups["keyword"].Success) tokenColor = Color.FromArgb(126, 83, 174);
-                    else if (match.Groups["builtin"].Success) tokenColor = Color.FromArgb(39, 112, 190);
-                    else if (match.Groups["type"].Success) tokenColor = Color.FromArgb(0, 133, 145);
+                    Color tokenColor = Color.FromArgb(219, 232, 246);
+                    if (match.Groups["comment"].Success) tokenColor = Color.FromArgb(119, 139, 161);
+                    else if (match.Groups["string"].Success) tokenColor = Color.FromArgb(145, 221, 174);
+                    else if (match.Groups["number"].Success) tokenColor = Color.FromArgb(239, 188, 111);
+                    else if (match.Groups["keyword"].Success) tokenColor = Color.FromArgb(196, 166, 246);
+                    else if (match.Groups["builtin"].Success) tokenColor = Color.FromArgb(134, 187, 255);
+                    else if (match.Groups["type"].Success) tokenColor = Color.FromArgb(104, 218, 224);
                     editor.Select(match.Index, match.Length);
                     editor.SelectionColor = tokenColor;
                 }
@@ -422,10 +452,12 @@ namespace AstraLauncher
                 Height = 31,
                 Margin = new Padding(3, 0, 3, 0),
                 FlatStyle = FlatStyle.Flat,
-                BackColor = Color.White,
-                ForeColor = Color.FromArgb(45, 57, 72)
+                BackColor = Color.FromArgb(25, 41, 61),
+                ForeColor = Color.FromArgb(220, 232, 245),
+                Cursor = Cursors.Hand
             };
-            button.FlatAppearance.BorderColor = Color.FromArgb(210, 218, 228);
+            button.FlatAppearance.BorderColor = Color.FromArgb(46, 64, 86);
+            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(34, 53, 77);
             button.Click += handler;
             panel.Controls.Add(button);
             return button;
@@ -444,7 +476,8 @@ namespace AstraLauncher
         {
             string name = currentFile == null ? "Untitled.astra" : Path.GetFileName(currentFile);
             Text = (dirty ? "* " : "") + name + " - ASTRA IDE";
-            fileLabel.Text = name;
+            fileLabel.Text = (dirty ? "● " : "") + name;
+            fileLabel.ForeColor = dirty ? Color.FromArgb(91, 220, 235) : Color.FromArgb(145, 166, 190);
             saveButton.Enabled = dirty;
         }
 
@@ -561,11 +594,10 @@ namespace AstraLauncher
                     else status.Text = Ui("nodeCheckFailed");
                 }
             }
-            catch (Exception ex)
+            catch
             {
                 status.Text = Ui("nodeNotFound");
                 AppendOutput(Ui("nodeNotFoundOutput"));
-                AppendOutput(ex.Message);
             }
         }
 
@@ -648,9 +680,20 @@ namespace AstraLauncher
             {
                 if (activeProcess != null) { activeProcess.Dispose(); activeProcess = null; }
                 SetBusy(false);
-                status.Text = Ui("couldNotStart");
-                AppendOutput(Ui("launcherError") + ex.Message);
-                MessageBox.Show(this, ex.Message, "ASTRA IDE", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (ex is System.ComponentModel.Win32Exception || ex is FileNotFoundException)
+                {
+                    status.Text = Ui("nodeNotFound");
+                    AppendOutput(Ui("nodeNotFoundOutput"));
+                    MessageBox.Show(this, Ui("nodeNotFoundOutput"), Ui("appTitle"),
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                else
+                {
+                    status.Text = Ui("couldNotStart");
+                    AppendOutput(Ui("launcherError") + ex.Message);
+                    MessageBox.Show(this, ex.Message, Ui("appTitle"),
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
 
@@ -687,6 +730,7 @@ namespace AstraLauncher
                 {
                     case "subtitle": return "A lightweight programming workspace";
                     case "brandMeta": return "EDITOR  /  .ASTRA";
+                    case "shortcuts": return "F5 Run  ·  Ctrl+F5 Check";
                     case "new": return "New";
                     case "open": return "Open";
                     case "save": return "Save";
@@ -731,6 +775,7 @@ namespace AstraLauncher
             {
                 case "subtitle": return "軽量なプログラミングワークスペース";
                 case "brandMeta": return "エディター  /  .ASTRA";
+                case "shortcuts": return "F5 実行  ·  Ctrl+F5 検査";
                 case "new": return "新規";
                 case "open": return "開く";
                 case "save": return "保存";

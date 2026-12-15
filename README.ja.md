@@ -1,6 +1,6 @@
 # ASTRA
 
-![ASTRA アプリケーションアイコン](assets/astra-icon.png)
+![ASTRA アプリケーションアイコン](assets/astra-icon.svg)
 
 **ASTRAはNode.jsで実装された、独自構文を持つインタプリタ型プログラミング言語です。**
 
@@ -28,8 +28,8 @@
 | ファイル／フォルダー | 用途 |
 |---|---|
 | `ASTRA Launcher.exe` | Windows GUIエディター |
-| `ASTRA.ico` | Windowsアプリケーションアイコン |
-| `assets/astra-icon.png` | プロジェクト／アプリのアイコン画像 |
+| `ASTRA.ico` | 16〜256pxを内包したWindowsアプリケーションアイコン |
+| `assets/astra-icon.svg` | プロジェクト／アプリのアイコン画像 |
 | `ASTRA PowerShell.cmd` | ダブルクリックで標準サンプルを実行、またはCLI引数を指定 |
 | `ASTRA.cmd` | コマンドライン用ラッパー |
 | `astra.ps1` | PowerShell CLIエントリーポイント |

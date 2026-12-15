@@ -10,6 +10,7 @@ on:
       - "assets/**"
       - "package.json"
       - "scripts/check-docs.js"
+      - "scripts/build-icon.ps1"
       - "CHANGELOG.md"
       - ".github/workflows/windows-launcher.yml"
       - "ASTRA.cmd"
@@ -52,28 +53,9 @@ jobs:
           $ErrorActionPreference = "Stop"
           $dist = ".\dist\ASTRA"
           New-Item -ItemType Directory -Force -Path "$dist\assets" | Out-Null
-          Add-Type -AssemblyName System.Drawing
-          $bitmap = New-Object System.Drawing.Bitmap(256, 256)
-          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-          $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-          $graphics.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
-          $graphics.Clear([System.Drawing.Color]::FromArgb(20, 32, 54))
-          $accent = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(105, 220, 255))
-          $font = New-Object System.Drawing.Font("Segoe UI", 166, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
-          $format = New-Object System.Drawing.StringFormat
-          $format.Alignment = [System.Drawing.StringAlignment]::Center
-          $format.LineAlignment = [System.Drawing.StringAlignment]::Center
-          $graphics.DrawString("A", $font, $accent, (New-Object System.Drawing.RectangleF(0, -7, 256, 256)), $format)
-          $bitmap.Save("$dist\assets\astra-icon.png", [System.Drawing.Imaging.ImageFormat]::Png)
-          $iconHandle = $bitmap.GetHicon()
-          $icon = [System.Drawing.Icon]::FromHandle($iconHandle)
-          $iconStream = [System.IO.File]::Create("$dist\ASTRA.ico")
-          try { $icon.Save($iconStream) } finally { $iconStream.Dispose() }
-          $graphics.Dispose()
-          $bitmap.Dispose()
-          $accent.Dispose()
-          $font.Dispose()
-          $format.Dispose()
+          & ".\scripts\build-icon.ps1" -OutputDirectory $dist
+          if ($LASTEXITCODE -ne 0) { throw "Icon generation failed." }
+          Copy-Item ".\assets\astra-icon.svg" "$dist\assets\astra-icon.svg"
           & $env:CSC /nologo /codepage:65001 /target:winexe /platform:anycpu /out:"$dist\ASTRA Launcher.exe" /win32icon:"$dist\ASTRA.ico" /win32manifest:".\launcher\app.manifest" /reference:"$env:REFS\System.dll" /reference:"$env:REFS\System.Core.dll" /reference:"$env:REFS\System.Drawing.dll" /reference:"$env:REFS\System.Windows.Forms.dll" ".\launcher\Program.cs"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item ".\ASTRA.cmd" "$dist\ASTRA.cmd"
@@ -90,7 +72,8 @@ jobs:
           Copy-Item ".\CHANGELOG.md" ".\dist\ASTRA\CHANGELOG.md"
           if (-not (Test-Path ".\dist\ASTRA\ASTRA Launcher.exe")) { throw "Launcher EXE missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\ASTRA.ico")) { throw "Windows icon missing from package" }
-          if (-not (Test-Path ".\dist\ASTRA\assets\astra-icon.png")) { throw "Icon artwork missing from package" }
+          if (-not (Test-Path ".\dist\ASTRA\assets\astra-icon.png")) { throw "High-resolution PNG icon missing from package" }
+          if (-not (Test-Path ".\dist\ASTRA\assets\astra-icon.svg")) { throw "Vector icon master missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\README.ja.md")) { throw "Japanese README missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\ASTRA PowerShell.cmd")) { throw "PowerShell launcher missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\astra.ps1")) { throw "PowerShell script missing from package" }
