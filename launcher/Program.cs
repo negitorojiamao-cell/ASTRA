@@ -1252,7 +1252,7 @@ namespace AstraLauncher
                 case "examples": return "サンプル";
                 case "noExamples": return "サンプルファイルが見つかりません。";
                 case "clear": return "出力をクリア";
-                case "clearOutput": return "出力を消去";
+                case "clearOutput": return "出力をクリア";
                 case "outputCleared": return "出力を消去しました";
                 case "brandMeta": return "エディター  /  .ASTRA";
                 case "shortcuts": return "F5 実行  ·  Ctrl+F5 検査";
