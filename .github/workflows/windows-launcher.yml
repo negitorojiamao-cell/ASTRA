@@ -70,6 +70,10 @@ jobs:
           Copy-Item ".\package.json" ".\dist\ASTRA\package.json"
           Copy-Item ".\README.md" ".\dist\ASTRA\README.md"
           Copy-Item ".\CHANGELOG.md" ".\dist\ASTRA\CHANGELOG.md"
+          # Exercise the actual WinForms constructor and window lifecycle on Windows.
+          & "$dist\ASTRA Launcher.exe" --self-test-ui
+          if ($LASTEXITCODE -ne 0) { throw "ASTRA GUI initialization smoke test failed." }
+
           if (-not (Test-Path ".\dist\ASTRA\ASTRA Launcher.exe")) { throw "Launcher EXE missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\ASTRA.ico")) { throw "Windows icon missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\assets\astra-icon.png")) { throw "High-resolution PNG icon missing from package" }
