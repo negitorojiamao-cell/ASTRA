@@ -14,11 +14,75 @@ namespace AstraLauncher
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new LauncherForm());
+            bool selfTest = args != null && Array.Exists(args, delegate(string arg) {
+                return String.Equals(arg, "--self-test-ui", StringComparison.OrdinalIgnoreCase);
+            });
+
+            try
+            {
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+                Application.ThreadException += delegate(object sender, System.Threading.ThreadExceptionEventArgs e) {
+                    ReportStartupException(e.Exception, false);
+                };
+                AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e) {
+                    ReportStartupException(e.ExceptionObject as Exception, false);
+                };
+
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+
+                if (selfTest)
+                {
+                    using (var form = new LauncherForm())
+                    {
+                        form.Show();
+                        Application.DoEvents();
+                        form.Close();
+                    }
+                    return;
+                }
+
+                Application.Run(new LauncherForm());
+            }
+            catch (Exception ex)
+            {
+                ReportStartupException(ex, !selfTest);
+                Environment.ExitCode = 1;
+            }
+        }
+
+        private static void ReportStartupException(Exception exception, bool showDialog)
+        {
+            if (exception == null) return;
+            string message = exception.ToString();
+            try
+            {
+                string directory = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ASTRA");
+                Directory.CreateDirectory(directory);
+                File.AppendAllText(
+                    Path.Combine(directory, "launcher-startup.log"),
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine +
+                    message + Environment.NewLine + new String('-', 72) + Environment.NewLine,
+                    new UTF8Encoding(false));
+            }
+            catch { }
+
+            if (showDialog)
+            {
+                try
+                {
+                    MessageBox.Show(
+                        "ASTRA IDEの起動中にエラーが発生しました。\r\n\r\n" +
+                        exception.Message + "\r\n\r\n" +
+                        "詳細ログ：%LOCALAPPDATA%\\ASTRA\\launcher-startup.log",
+                        "ASTRA IDE - 起動エラー",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                catch { }
+            }
         }
     }
 
