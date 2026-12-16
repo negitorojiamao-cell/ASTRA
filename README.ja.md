@@ -17,11 +17,16 @@
 > **開発状況：2026年12月14日、開発を再開。**  
 > Windowsランチャーの安定性、表示品質、エディター操作性の改善を継続しています。ASTRAは引き続き開発中のプロジェクトであり、本番運用向けに堅牢化された言語処理系ではありません。
 
-## Windows ZIP版
+## Windows版（mainブランチからダウンロード）
 
-[Windows Launcherワークフロー](https://github.com/negitorojiamao-cell/ASTRA/actions/workflows/windows-launcher.yml)から、最新の成功した `ASTRA-Windows-x64` artifactを取得してください。
+このリポジトリでは **`main` ブランチを配布元**として扱います。
 
-ワークフローは配布フォルダーの中身を直接アップロードします。GitHubがZIPを1つ作成するため、**ダウンロード後の展開は1回だけ**です。ZIPの中に別のZIPはありません。
+1. GitHubの [ASTRAリポジトリ](https://github.com/negitorojiamao-cell/ASTRA) を開く。
+2. **Code → Download ZIP** を選択する。
+3. ZIPを展開する。
+4. ルート直下の `ASTRA Launcher.exe` を起動する。
+
+`main` のWindowsビルドが成功すると、GUIランチャー本体と `ASTRA.ico` も同じブランチに自動反映されます。したがって、ActionsのArtifactを別に探す必要はありません。ソース、`bin/`、`src/`、`examples/` は同じ展開フォルダーに置いたまま使用してください。
 
 ### ZIPの内容
 
@@ -49,9 +54,9 @@
 
 ### GUIの起動方法
 
-1. ワークフローの最新成功実行から `ASTRA-Windows-x64` をダウンロード。
-2. ZIPを1回だけ展開。
-3. `ASTRA Launcher.exe` をダブルクリック。
+1. `main` ブランチの **Code → Download ZIP** からダウンロード。
+2. ZIPを展開。
+3. ルート直下の `ASTRA Launcher.exe` をダブルクリック。
 4. **Open**で既存の `.astra` を開くか、**New**で新規作成。
 5. **Run**で実行、**Check**でチェッカーを実行。
 

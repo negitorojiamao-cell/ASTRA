@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -91,3 +91,24 @@ jobs:
           path: dist/ASTRA/
           if-no-files-found: error
           retention-days: 14
+      - name: Commit launcher executable for main-branch downloads
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          Copy-Item ".\\dist\\ASTRA\\ASTRA Launcher.exe" ".\\ASTRA Launcher.exe" -Force
+          Copy-Item ".\\dist\\ASTRA\\ASTRA.ico" ".\\ASTRA.ico" -Force
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "ASTRA Launcher.exe" "ASTRA.ico"
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "The main-branch launcher is already up to date."
+            exit 0
+          }
+
+          git commit -m "Build Windows launcher for main branch downloads"
+          if ($LASTEXITCODE -ne 0) { throw "Could not commit the Windows launcher." }
+          git push origin HEAD:main
+          if ($LASTEXITCODE -ne 0) { throw "Could not update the main branch with the Windows launcher." }
+

@@ -17,11 +17,16 @@
 > **Project status: DEVELOPMENT RESUMED (2026-12-14).**  
 > Work is continuing on Windows launcher reliability and editor usability. ASTRA remains a development project, not a production-hardened language toolchain.
 
-## Windows ZIP application
+## Windows application (download from main)
 
-Download the latest `ASTRA-Windows-x64` artifact from the [Windows Launcher workflow](https://github.com/negitorojiamao-cell/ASTRA/actions/workflows/windows-launcher.yml).
+The `main` branch is the distribution source for this project.
 
-The workflow uploads the contents of the package folder directly. GitHub creates a single ZIP: **download it and extract it once**. There is no ZIP inside the ZIP.
+1. Open the [ASTRA repository](https://github.com/negitorojiamao-cell/ASTRA).
+2. Select **Code → Download ZIP**.
+3. Extract the ZIP.
+4. Launch `ASTRA Launcher.exe` from the repository root.
+
+After a successful Windows build, the launcher executable and `ASTRA.ico` are automatically committed back to `main`. You do not need to find a separate Actions artifact. Keep the source, `bin/`, `src/` and `examples/` together in the extracted folder.
 
 ### Package contents
 
@@ -49,9 +54,9 @@ The launcher executable is currently unsigned. Windows may display a SmartScreen
 
 ### Start the GUI
 
-1. Download `ASTRA-Windows-x64` from the workflow's latest successful run.
-2. Extract the ZIP once.
-3. Double-click `ASTRA Launcher.exe`.
+1. Download the `main` branch using **Code → Download ZIP**.
+2. Extract the ZIP.
+3. Double-click `ASTRA Launcher.exe` in the repository root.
 4. Use **Open** to open an `.astra` file, or **New** to create one.
 5. Click **Run** to execute or **Check** to run the checker.
 
