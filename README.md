@@ -14,8 +14,8 @@
 | Windows GUI | Windows 10/11, .NET Framework 4.8 and Node.js |
 | Runtime packages | No third-party npm packages required for normal execution |
 
-> **Project status: DEVELOPMENT RESUMED (2026-12-14).**  
-> Work is continuing on Windows launcher reliability and editor usability. ASTRA remains a development project, not a production-hardened language toolchain.
+> **Project status: Development temporarily paused as of 2026-12-16.**  
+> No restart date has been set. The current source code and Windows application remain available to download. New features and routine improvement work are paused for now. Development may resume in the future, but no restart date or update schedule is promised. ASTRA remains a development-milestone project, not a production-hardened language toolchain.
 
 ## Windows application (download from main)
 
@@ -214,6 +214,13 @@ npm run check:docs
 
 GitHub Actions validates the configured Node.js 18, 20 and 22 matrix on Linux and Windows. The Windows jobs include PowerShell 5.1 smoke coverage. A passing CI run covers the tests that are present; it does not prove that every possible program is defect-free.
 
-## Development status
+## Development status — temporarily paused
 
-Development resumed on 2026-12-14 with Windows launcher, display-scaling and editor workflow fixes. The current `main` branch is still a development snapshot. Passing CI checks validate the covered paths only; they do not establish that ASTRA is complete or ready for production use.
+**As of 2026-12-16, ASTRA development is temporarily paused.**
+
+- New features and routine improvements are on hold.
+- No date has been set for resuming development.
+- The repository, source code and current Windows application remain publicly available for download.
+- If development resumes, this README and the changelog will be updated.
+
+This pause does not mean the project has been permanently discontinued. However, no restart date or future update schedule is promised. Treat the current `main` branch as a snapshot of the project's development milestone. Passing CI checks validate only the paths covered by the tests; they do not establish that ASTRA is complete or ready for production use.
