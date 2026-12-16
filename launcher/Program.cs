@@ -968,8 +968,8 @@ namespace AstraLauncher
 
                     // Run the exact editor buffer without writing to the user's source file.
                     // Keeping this temporary file beside an opened source preserves relative imports.
-                    File.WriteAllText(executionFile, editor.Text, new UTF8Encoding(false));
                     activeTemporaryRunFile = executionFile;
+                    File.WriteAllText(executionFile, editor.Text, new UTF8Encoding(false));
                 }
 
                 output.Clear();
@@ -1075,22 +1075,22 @@ namespace AstraLauncher
             editor.Text = "speak \"UNSAVED_RUN_OK\"";
             dirty = true;
             UpdateTitle();
+            int temporaryFilesBefore = Directory.GetFiles(
+                AppDomain.CurrentDomain.BaseDirectory, ".untitled.unsaved-*.astra").Length;
 
             StartAstraCommand("run");
+            bool runPassed = WaitForUnsavedCommand("UNSAVED_RUN_OK");
+            bool runKeptBuffer = dirty && currentFile == null &&
+                String.IsNullOrEmpty(activeTemporaryRunFile);
 
-            var stopwatch = Stopwatch.StartNew();
-            while (activeProcess != null && stopwatch.ElapsedMilliseconds < 15000)
+            bool checkPassed = false;
+            if (runPassed && runKeptBuffer)
             {
-                Application.DoEvents();
-                System.Threading.Thread.Sleep(15);
+                StartAstraCommand("check");
+                checkPassed = WaitForUnsavedCommand("Syntax and types OK:");
             }
-            Application.DoEvents();
-
-            bool passed = activeProcess == null &&
-                output.Text.IndexOf("UNSAVED_RUN_OK", StringComparison.Ordinal) >= 0 &&
-                dirty && currentFile == null &&
-                String.IsNullOrEmpty(activeTemporaryRunFile) &&
-                status.Text == Ui("finished");
+            bool checkKeptBuffer = dirty && currentFile == null &&
+                String.IsNullOrEmpty(activeTemporaryRunFile);
 
             if (activeProcess != null)
             {
@@ -1106,11 +1106,33 @@ namespace AstraLauncher
                 SetBusy(false);
             }
 
+            int temporaryFilesAfter = Directory.GetFiles(
+                AppDomain.CurrentDomain.BaseDirectory, ".untitled.unsaved-*.astra").Length;
+            bool passed = runPassed && runKeptBuffer && checkPassed &&
+                checkKeptBuffer && temporaryFilesBefore == temporaryFilesAfter;
+
             // The smoke-test form is closed immediately afterwards; avoid a test-only
-            // unsaved-changes dialog after checking that the buffer was never saved.
+            // unsaved-changes dialog after checking that neither command saved the buffer.
             dirty = false;
             UpdateTitle();
             return passed;
+        }
+
+        private bool WaitForUnsavedCommand(string expectedOutput)
+        {
+            if (activeProcess == null) return false;
+            var stopwatch = Stopwatch.StartNew();
+            while (stopwatch.ElapsedMilliseconds < 15000 &&
+                (activeProcess != null ||
+                 output.Text.IndexOf(expectedOutput, StringComparison.Ordinal) < 0))
+            {
+                Application.DoEvents();
+                System.Threading.Thread.Sleep(15);
+            }
+            Application.DoEvents();
+            return activeProcess == null &&
+                output.Text.IndexOf(expectedOutput, StringComparison.Ordinal) >= 0 &&
+                status.Text == Ui("finished");
         }
 
         private static string QuoteArgument(string value)

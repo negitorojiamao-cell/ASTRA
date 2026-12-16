@@ -80,6 +80,10 @@ The sidebar reads actual examples/*.astra files from the distribution folder. Se
 
 The source editor remains the largest surface. The line-number gutter has a subtle separator; syntax colors use consistent roles. The current file name stays in a dedicated header region and truncates rather than overlapping controls.
 
+### Run and Check
+
+Run and Check execute the latest editor buffer even when it has not been saved. When the buffer is modified or has no file path, the launcher writes a uniquely named temporary .astra file in the current source directory (or the application directory for an untitled buffer). This keeps relative imports anchored to the source folder. The temporary source is deleted after the child process exits; the original file and dirty-state indicator are not changed.
+
 ### Output panel
 
 The output panel is visually subordinate to the editor but remains distinct. Clear is a real action with localized text. Output content retains the process exit code and error output.

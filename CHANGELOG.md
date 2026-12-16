@@ -1,3 +1,11 @@
+## [Unreleased] — run unsaved editor buffers / 未保存コードの実行
+
+### Improved / 改善
+
+- Run and Check operate on the current editor buffer without a save prompt.
+- Modified buffers are written to a uniquely named temporary .astra file beside the source to preserve relative imports; the temporary file is removed when the process exits.
+- The original source remains untouched and retains its unsaved indicator.
+
 ## [Unreleased] — IDE workspace redesign / IDEワークスペース再設計
 
 ### Added / 追加

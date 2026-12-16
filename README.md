@@ -78,7 +78,8 @@ The CMD wrapper launches a child PowerShell process with a process-scoped execut
 - New, Open, Save and Save As for `.astra` files.
 - Open bundled examples directly from the workspace sidebar; unsaved edits are confirmed before switching.
 - English / Japanese interface selector; the selection is remembered for the current Windows user.
-- Save confirmation before discarding edits, closing the window, or running/checking modified source.
+- Save confirmation when discarding edits, switching files or closing the window.
+- Run and Check execute the current unsaved editor buffer without requiring a save. A temporary source copy is removed after the process exits; the original file is left unchanged.
 - DPI-aware Windows rendering, anti-aliased line numbers and a larger editor font for clearer display.
 - Syntax coloring for comments, strings, numbers, keywords, built-ins and type names.
 - Line-number gutter.
