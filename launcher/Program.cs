@@ -332,9 +332,8 @@ namespace AstraLauncher
             root.Controls.Add(toolbar, 0, 1);
 
             var workspaceSplit = new SplitContainer {
-                Dock = DockStyle.Fill, Orientation = Orientation.Vertical, SplitterDistance = 222,
-                SplitterWidth = 6, BackColor = Color.FromArgb(31, 47, 67),
-                Panel1MinSize = 178, Panel2MinSize = 560, Margin = new Padding(0)
+                Dock = DockStyle.Fill, Orientation = Orientation.Vertical,
+                SplitterWidth = 6, BackColor = Color.FromArgb(31, 47, 67), Margin = new Padding(0)
             };
 
             var explorerLayout = new TableLayoutPanel {
@@ -381,9 +380,8 @@ namespace AstraLauncher
             workspaceSplit.Panel1.Controls.Add(explorerLayout);
 
             var split = new SplitContainer {
-                Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 438,
-                SplitterWidth = 6, BackColor = Color.FromArgb(31, 47, 67),
-                Panel1MinSize = 190, Panel2MinSize = 118, Margin = new Padding(0)
+                Dock = DockStyle.Fill, Orientation = Orientation.Horizontal,
+                SplitterWidth = 6, BackColor = Color.FromArgb(31, 47, 67), Margin = new Padding(0)
             };
 
             var editorLayout = new TableLayoutPanel {
@@ -540,6 +538,9 @@ namespace AstraLauncher
             editor.KeyDown += OnEditorKeyDown;
 
             Shown += delegate {
+                // SplitContainer dimensions are valid only after the dock layout is measured.
+                ConfigureSplitter(workspaceSplit, 222, 178, 560);
+                ConfigureSplitter(split, 438, 190, 118);
                 HighlightSyntax();
                 AppendOutput(Ui("readyOutput"));
                 AppendOutput(Ui("helpOutput"));
