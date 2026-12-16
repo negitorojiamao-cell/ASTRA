@@ -550,6 +550,41 @@ namespace AstraLauncher
             KeyDown += OnShortcut;
         }
 
+        private static void ConfigureSplitter(
+            SplitContainer container, int preferredDistance, int preferredFirstMinimum, int preferredSecondMinimum)
+        {
+            if (container == null || container.IsDisposed) return;
+
+            int dimension = container.Orientation == Orientation.Vertical
+                ? container.ClientSize.Width
+                : container.ClientSize.Height;
+            int splitter = Math.Max(1, container.SplitterWidth);
+
+            // SplitContainer is created before its parent lays it out. Its constructor-time
+            // size is not the final docked size, so configure distances only after Shown.
+            int maximumDistance = dimension - splitter - 25;
+            if (maximumDistance < 25)
+            {
+                // Keep the panel constraints feasible on unusually small display areas.
+                container.Panel1MinSize = 1;
+                container.Panel2MinSize = 1;
+                int fallbackMaximum = Math.Max(1, dimension - splitter - 1);
+                container.SplitterDistance = Math.Min(Math.Max(1, dimension / 2), fallbackMaximum);
+                return;
+            }
+
+            int distance = Math.Max(25, Math.Min(preferredDistance, maximumDistance));
+            // Both panels still have the default 25px minimum at this point.
+            container.SplitterDistance = distance;
+
+            // Reduce requested minima when display scaling or screen size leaves less room.
+            int firstMinimum = Math.Max(25, Math.Min(preferredFirstMinimum, distance));
+            int secondCapacity = dimension - distance - splitter;
+            int secondMinimum = Math.Max(25, Math.Min(preferredSecondMinimum, secondCapacity));
+            container.Panel1MinSize = firstMinimum;
+            container.Panel2MinSize = secondMinimum;
+        }
+
         private Button AddButton(FlowLayoutPanel panel, string caption, int width, EventHandler handler)
         {
             var button = new Button {
