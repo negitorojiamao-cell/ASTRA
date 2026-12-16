@@ -1,6 +1,6 @@
 # ASTRA
 
-![ASTRA application icon](assets/astra-icon.svg)
+![ASTRA application icon (generated from the current ICO)](assets/astra-icon.png)
 
 **ASTRA is a custom interpreted programming language built with Node.js.**
 
@@ -34,7 +34,8 @@ After a successful Windows build, the launcher executable and `ASTRA.ico` are au
 |---|---|
 | `ASTRA Launcher.exe` | Windows GUI editor |
 | `ASTRA.ico` | Windows application icon with 16–256 px image sizes |
-| `assets/astra-icon.svg` | Project/application icon artwork |
+| `assets/astra-icon.ico` | Authoritative Windows icon source (multi-size, transparent) |
+| `assets/astra-icon.png` | README preview generated from the ICO during the Windows build |
 | `ASTRA PowerShell.cmd` | Double-click to run the default sample, or pass CLI arguments |
 | `ASTRA.cmd` | Command-line wrapper |
 | `astra.ps1` | PowerShell CLI entry point |
