@@ -217,7 +217,33 @@ namespace AstraLauncher
         public LauncherForm()
         {
             Text = "ASTRA IDE";
-            try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
+            // Prefer the icon embedded in the EXE; fall back to the bundled ICO
+            // so the title bar/taskbar keeps its icon even if shell extraction fails.
+            try
+            {
+                using (var associatedIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath))
+                {
+                    if (associatedIcon != null)
+                        Icon = (System.Drawing.Icon)associatedIcon.Clone();
+                }
+            }
+            catch { }
+
+            if (Icon == null)
+            {
+                string bundledIconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ASTRA.ico");
+                if (File.Exists(bundledIconPath))
+                {
+                    try
+                    {
+                        using (var bundledIcon = new System.Drawing.Icon(bundledIconPath))
+                            Icon = (System.Drawing.Icon)bundledIcon.Clone();
+                    }
+                    catch { }
+                }
+            }
+
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96F, 96F);
