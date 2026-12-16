@@ -29,7 +29,7 @@ The UI should borrow good information hierarchy from well-designed media and uti
 | Output | Flexible lower panel | Runtime stdout/stderr, exit code, Clear |
 | Status bar | 32 px | Current state, shortcut hint, line/column |
 
-The main window has a 980×680 minimum size. The left workspace and editor/output split remain resizable. The toolbar scrolls horizontally on narrow widths. Long names and status text are ellipsized to avoid collisions.
+The main window has a 980×680 minimum size. The header uses a two-column brand block: a mark spanning two rows beside a title and a separate subtitle row. No brand labels are positioned with fixed X/Y coordinates. The language selector occupies its own measured column. The left workspace and editor/output split remain resizable. The toolbar scrolls horizontally on narrow widths; each button width is recalculated from its localized text at the current DPI. The output-clear control has a dedicated 116px column for the full localized label. Long file names and status text are ellipsized to avoid collisions.
 
 ## Color tokens
 
@@ -70,7 +70,7 @@ Text hierarchy is created with weight, contrast and spacing, not a large collect
 
 ### Toolbar
 
-File operations remain grouped together. A single divider separates them from Run and Check. Run is the filled primary action. Check is outlined and secondary. Tooltips expose keyboard shortcuts without keeping extra labels permanently visible.
+File operations remain grouped together. A single divider separates them from Run and Check. Run is the filled primary action. Check is outlined and secondary. Button widths are measured from the final localized label after language changes, with minimum target widths for the file and execution actions. Tooltips expose keyboard shortcuts without keeping extra labels permanently visible.
 
 ### Workspace sidebar
 
@@ -86,11 +86,11 @@ Run and Check execute the latest editor buffer even when it has not been saved. 
 
 ### Output panel
 
-The output panel is visually subordinate to the editor but remains distinct. Clear is a real action with localized text. Output content retains the process exit code and error output.
+The output panel is visually subordinate to the editor but remains distinct. The localized Clear action has enough width for the complete Japanese label rather than a clipped or icon-only control. Output content retains the process exit code and error output.
 
 ### Status
 
-The left side reports the main state. Shortcut guidance is centered, with line/column at the right. Success, warning, error and active execution use distinct semantic tones. Routine details do not create modal popups; blocking conditions still use dialogs.
+The left side reports the main state. Shortcut guidance is centered, with line/column at the right. Success, warning, error and active execution use distinct semantic tones. A missing Node.js runtime is reported once in the status region and once in the output log; the same warning is not repeated in an additional modal dialog. Routine details do not create modal popups; blocking conditions still use dialogs.
 
 ## Localization and accessibility
 
