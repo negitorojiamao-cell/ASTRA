@@ -16,9 +16,12 @@ namespace AstraLauncher
         [STAThread]
         private static void Main(string[] args)
         {
-            bool selfTest = args != null && Array.Exists(args, delegate(string arg) {
-                return String.Equals(arg, "--self-test-ui", StringComparison.OrdinalIgnoreCase);
+            bool selfTestRunUnsaved = args != null && Array.Exists(args, delegate(string arg) {
+                return String.Equals(arg, "--self-test-run-unsaved", StringComparison.OrdinalIgnoreCase);
             });
+            bool selfTest = selfTestRunUnsaved || (args != null && Array.Exists(args, delegate(string arg) {
+                return String.Equals(arg, "--self-test-ui", StringComparison.OrdinalIgnoreCase);
+            }));
 
             try
             {
@@ -39,6 +42,8 @@ namespace AstraLauncher
                     {
                         form.Show();
                         Application.DoEvents();
+                        if (selfTestRunUnsaved && !form.RunUnsavedExecutionSmokeTest())
+                            Environment.ExitCode = 1;
                         form.Close();
                     }
                     return;
@@ -174,6 +179,7 @@ namespace AstraLauncher
         private string currentFile;
         private bool dirty;
         private Process activeProcess;
+        private string activeTemporaryRunFile;
         private bool loading;
         private readonly Timer highlightTimer;
         private readonly ComboBox languageSelector;
@@ -930,18 +936,6 @@ namespace AstraLauncher
                 return;
             }
 
-            if (String.IsNullOrEmpty(currentFile) || dirty)
-            {
-                DialogResult saveAnswer = MessageBox.Show(this, Ui("saveBeforeRun"), Ui("saveTitle"),
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
-                if (saveAnswer != DialogResult.Yes || !SaveFile(this, EventArgs.Empty)) return;
-            }
-            if (String.IsNullOrEmpty(currentFile) || !File.Exists(currentFile))
-            {
-                MessageBox.Show(this, Ui("saveFirst"), Ui("saveTitle"), MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
             string cliPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "astra.js");
             if (!File.Exists(cliPath))
             {
@@ -949,14 +943,44 @@ namespace AstraLauncher
                 return;
             }
 
+            string executionFile = currentFile;
+            string executionDirectory = AppDomain.CurrentDomain.BaseDirectory;
+            bool useTemporaryFile = String.IsNullOrEmpty(currentFile) || dirty ||
+                !File.Exists(currentFile);
+
             try
             {
+                if (!String.IsNullOrEmpty(currentFile))
+                {
+                    string sourceDirectory = Path.GetDirectoryName(Path.GetFullPath(currentFile));
+                    if (!String.IsNullOrEmpty(sourceDirectory) && Directory.Exists(sourceDirectory))
+                        executionDirectory = sourceDirectory;
+                }
+
+                if (useTemporaryFile)
+                {
+                    string sourceName = String.IsNullOrEmpty(currentFile)
+                        ? "untitled"
+                        : Path.GetFileNameWithoutExtension(currentFile);
+                    string temporaryName = "." + sourceName + ".unsaved-" +
+                        Guid.NewGuid().ToString("N") + ".astra";
+                    executionFile = Path.Combine(executionDirectory, temporaryName);
+
+                    // Run the exact editor buffer without writing to the user's source file.
+                    // Keeping this temporary file beside an opened source preserves relative imports.
+                    File.WriteAllText(executionFile, editor.Text, new UTF8Encoding(false));
+                    activeTemporaryRunFile = executionFile;
+                }
+
                 output.Clear();
-                AppendOutput("> astra " + command + " \"" + currentFile + "\"");
+                AppendOutput("> astra " + command + " " +
+                    (useTemporaryFile ? Ui("unsavedBuffer") : QuoteArgument(executionFile)));
+                if (useTemporaryFile) AppendOutput(Ui("temporaryRunInfo"));
+
                 var info = new ProcessStartInfo();
                 info.FileName = "node.exe";
-                info.Arguments = QuoteArgument(cliPath) + " " + command + " " + QuoteArgument(currentFile);
-                info.WorkingDirectory = Path.GetDirectoryName(currentFile);
+                info.Arguments = QuoteArgument(cliPath) + " " + command + " " + QuoteArgument(executionFile);
+                info.WorkingDirectory = executionDirectory;
                 info.UseShellExecute = false;
                 info.CreateNoWindow = true;
                 info.RedirectStandardOutput = true;
@@ -980,14 +1004,24 @@ namespace AstraLauncher
                             BeginInvoke((MethodInvoker)delegate {
                                 activeProcess = null;
                                 SetBusy(false);
-                                SetStatus(exitCode == 0 ? Ui("finished") : Ui("finishedError") + exitCode + ")", exitCode == 0 ? "success" : "error");
+                                SetStatus(exitCode == 0 ? Ui("finished") : Ui("finishedError") + exitCode + ")",
+                                    exitCode == 0 ? "success" : "error");
                                 AppendOutput(Ui("processExited") + exitCode + "]");
+                                CleanupTemporaryRunFile();
                                 process.Dispose();
                             });
                         }
-                        catch (InvalidOperationException) { process.Dispose(); }
+                        catch (InvalidOperationException)
+                        {
+                            CleanupTemporaryRunFile();
+                            process.Dispose();
+                        }
                     }
-                    else process.Dispose();
+                    else
+                    {
+                        CleanupTemporaryRunFile();
+                        process.Dispose();
+                    }
                 };
 
                 activeProcess = process;
@@ -1000,6 +1034,7 @@ namespace AstraLauncher
             catch (Exception ex)
             {
                 if (activeProcess != null) { activeProcess.Dispose(); activeProcess = null; }
+                CleanupTemporaryRunFile();
                 SetBusy(false);
                 if (ex is System.ComponentModel.Win32Exception || ex is FileNotFoundException)
                 {
@@ -1016,6 +1051,66 @@ namespace AstraLauncher
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
+        }
+
+        private void CleanupTemporaryRunFile()
+        {
+            string path = activeTemporaryRunFile;
+            activeTemporaryRunFile = null;
+            if (String.IsNullOrEmpty(path)) return;
+
+            try
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch (Exception ex)
+            {
+                AppendOutput(Ui("temporaryCleanupFailed") + ex.Message);
+            }
+        }
+
+        internal bool RunUnsavedExecutionSmokeTest()
+        {
+            currentFile = null;
+            editor.Text = "speak \"UNSAVED_RUN_OK\"";
+            dirty = true;
+            UpdateTitle();
+
+            StartAstraCommand("run");
+
+            var stopwatch = Stopwatch.StartNew();
+            while (activeProcess != null && stopwatch.ElapsedMilliseconds < 15000)
+            {
+                Application.DoEvents();
+                System.Threading.Thread.Sleep(15);
+            }
+            Application.DoEvents();
+
+            bool passed = activeProcess == null &&
+                output.Text.IndexOf("UNSAVED_RUN_OK", StringComparison.Ordinal) >= 0 &&
+                dirty && currentFile == null &&
+                String.IsNullOrEmpty(activeTemporaryRunFile) &&
+                status.Text == Ui("finished");
+
+            if (activeProcess != null)
+            {
+                try
+                {
+                    if (!activeProcess.HasExited) activeProcess.Kill();
+                    activeProcess.WaitForExit(2000);
+                }
+                catch { }
+                activeProcess.Dispose();
+                activeProcess = null;
+                CleanupTemporaryRunFile();
+                SetBusy(false);
+            }
+
+            // The smoke-test form is closed immediately afterwards; avoid a test-only
+            // unsaved-changes dialog after checking that the buffer was never saved.
+            dirty = false;
+            UpdateTitle();
+            return passed;
         }
 
         private static string QuoteArgument(string value)
@@ -1059,6 +1154,9 @@ namespace AstraLauncher
                     case "brandMeta": return "EDITOR  /  .ASTRA";
                     case "shortcuts": return "F5 Run  ·  Ctrl+F5 Check";
                     case "runtimeLine": return "Runtime: Node.js ";
+                    case "unsavedBuffer": return "(unsaved editor buffer)";
+                    case "temporaryRunInfo": return "[INFO] Running current editor contents without saving the source file.";
+                    case "temporaryCleanupFailed": return "[WARN] Could not remove temporary source: ";
                     case "new": return "New";
                     case "open": return "Open";
                     case "save": return "Save";
@@ -1111,6 +1209,9 @@ namespace AstraLauncher
                 case "brandMeta": return "エディター  /  .ASTRA";
                 case "shortcuts": return "F5 実行  ·  Ctrl+F5 検査";
                 case "runtimeLine": return "実行環境：Node.js ";
+                case "unsavedBuffer": return "（未保存のエディター内容）";
+                case "temporaryRunInfo": return "［情報］現在の編集内容を保存せずに実行します。元のソースファイルは変更しません。";
+                case "temporaryCleanupFailed": return "［警告］一時ソースを削除できませんでした：";
                 case "new": return "新規";
                 case "open": return "開く";
                 case "save": return "保存";
@@ -1196,9 +1297,16 @@ namespace AstraLauncher
             if (!ConfirmDiscard()) { e.Cancel = true; return; }
             if (activeProcess != null)
             {
-                try { if (!activeProcess.HasExited) activeProcess.Kill(); }
+                try
+                {
+                    if (!activeProcess.HasExited) activeProcess.Kill();
+                    activeProcess.WaitForExit(2000);
+                }
                 catch { }
+                activeProcess.Dispose();
+                activeProcess = null;
             }
+            CleanupTemporaryRunFile();
         }
     }
 }
