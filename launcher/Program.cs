@@ -185,7 +185,9 @@ namespace AstraLauncher
         private readonly ComboBox languageSelector;
         private readonly ToolTip shortcutTips;
         private readonly FlowLayoutPanel exampleList;
+        private readonly FlowLayoutPanel toolbar;
         private bool japanese;
+        private bool nodeMissingReported;
         private const int WM_SETREDRAW = 0x000B;
         private const int EM_GETFIRSTVISIBLELINE = 0x00CE;
         private const int EM_LINESCROLL = 0x00B6;
@@ -238,45 +240,45 @@ namespace AstraLauncher
             Controls.Add(root);
 
             var header = new TableLayoutPanel {
-                Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1,
+                Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1,
                 BackColor = Color.FromArgb(15, 25, 41), Margin = new Padding(0),
                 Padding = new Padding(20, 0, 18, 0)
             };
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220F));
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 132F));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 156F));
             header.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-            var brand = new Panel {
-                Dock = DockStyle.Fill, BackColor = Color.FromArgb(15, 25, 41), Margin = new Padding(0)
+            // Brand is a real two-column layout, not overlapping absolute-position labels.
+            var brand = new TableLayoutPanel {
+                Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2,
+                BackColor = Color.FromArgb(15, 25, 41), Margin = new Padding(0),
+                Padding = new Padding(0, 8, 0, 8)
             };
-            brand.Controls.Add(new Label {
+            brand.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 42F));
+            brand.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            brand.RowStyles.Add(new RowStyle(SizeType.Absolute, 25F));
+            brand.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            var brandMark = new Label {
                 Text = "A", Font = new Font("Segoe UI", 25F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(86, 218, 237), AutoSize = true, Location = new Point(0, 7)
-            });
+                ForeColor = Color.FromArgb(86, 218, 237),
+                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0)
+            };
+            brand.Controls.Add(brandMark, 0, 0);
+            brand.SetRowSpan(brandMark, 2);
+
             brand.Controls.Add(new Label {
-                Text = "ASTRA", Font = new Font("Segoe UI Semibold", 19F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(237, 244, 252), AutoSize = true, Location = new Point(38, 7)
-            });
-            brand.Controls.Add(new Label {
-                Text = "IDE", Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(105, 130, 158), AutoSize = true, Location = new Point(126, 17)
-            });
+                Text = "ASTRA IDE", Font = new Font("Segoe UI Semibold", 17F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(237, 244, 252),
+                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0)
+            }, 1, 0);
             brand.Controls.Add(new Label {
                 Text = Ui("subtitle"), Tag = "subtitle",
-                ForeColor = Color.FromArgb(133, 153, 177), Font = new Font("Segoe UI", 8F),
-                AutoSize = true, Location = new Point(40, 39)
-            });
+                ForeColor = Color.FromArgb(133, 153, 177), Font = new Font("Segoe UI", 8.5F),
+                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
+                AutoEllipsis = true, Margin = new Padding(0)
+            }, 1, 1);
             header.Controls.Add(brand, 0, 0);
-
-            var brandMeta = new Label {
-                Text = Ui("brandMeta"), Tag = "brandMeta",
-                ForeColor = Color.FromArgb(142, 163, 187),
-                Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
-                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight,
-                AutoSize = false, Margin = new Padding(4, 0, 12, 0), AutoEllipsis = true
-            };
-            header.Controls.Add(brandMeta, 1, 0);
 
             languageSelector = new ComboBox {
                 DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
@@ -292,14 +294,14 @@ namespace AstraLauncher
                 ApplyLanguage();
                 PopulateExampleList();
             };
-            header.Controls.Add(languageSelector, 2, 0);
+            header.Controls.Add(languageSelector, 1, 0);
             shortcutTips = new ToolTip {
                 AutoPopDelay = 5500, InitialDelay = 450, ReshowDelay = 120, ShowAlways = true
             };
             shortcutTips.SetToolTip(languageSelector, "English / 日本語");
             root.Controls.Add(header, 0, 0);
 
-            var toolbar = new FlowLayoutPanel {
+            toolbar = new FlowLayoutPanel {
                 Dock = DockStyle.Fill, Padding = new Padding(14, 8, 10, 6),
                 BackColor = Color.FromArgb(19, 31, 49), WrapContents = false,
                 AutoScroll = true, Margin = new Padding(0)
@@ -453,7 +455,7 @@ namespace AstraLauncher
                 Padding = new Padding(16, 0, 12, 0)
             };
             outputBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            outputBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 76F));
+            outputBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 116F));
             outputBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             outputBar.Controls.Add(new Label {
                 Text = Ui("output"), Tag = "output",
@@ -589,6 +591,25 @@ namespace AstraLauncher
             int secondMinimum = Math.Max(25, Math.Min(preferredSecondMinimum, secondCapacity));
             container.Panel1MinSize = firstMinimum;
             container.Panel2MinSize = secondMinimum;
+        }
+
+        private void LayoutToolbarButtons()
+        {
+            if (toolbar == null) return;
+            foreach (Control control in toolbar.Controls)
+            {
+                Button button = control as Button;
+                if (button == null) continue;
+
+                string key = button.Tag as string;
+                int minimum = key == "saveAs" ? 112 :
+                    (key == "run" || key == "check" ? 96 : 72);
+                int measured = TextRenderer.MeasureText(
+                    button.Text, button.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
+                button.Width = Math.Max(minimum, measured + 32);
+                button.Height = 36;
+            }
+            toolbar.PerformLayout();
         }
 
         private Button AddButton(FlowLayoutPanel panel, string caption, int width, EventHandler handler)
@@ -915,6 +936,7 @@ namespace AstraLauncher
                     process.WaitForExit();
                     if (process.ExitCode == 0)
                     {
+                        nodeMissingReported = false;
                         SetStatus(Ui("nodeDetected") + version, "success");
                         AppendOutput(Ui("runtimeLine") + version);
                     }
@@ -923,9 +945,16 @@ namespace AstraLauncher
             }
             catch
             {
-                SetStatus(Ui("nodeNotFound"), "warning");
-                AppendOutput(Ui("nodeNotFoundOutput"));
+                ReportNodeRuntimeMissing();
             }
+        }
+
+        private void ReportNodeRuntimeMissing()
+        {
+            SetStatus(Ui("nodeNotFound"), "warning");
+            if (nodeMissingReported) return;
+            AppendOutput(Ui("nodeNotFoundOutput"));
+            nodeMissingReported = true;
         }
 
         private void StartAstraCommand(string command)
@@ -1038,10 +1067,7 @@ namespace AstraLauncher
                 SetBusy(false);
                 if (ex is System.ComponentModel.Win32Exception || ex is FileNotFoundException)
                 {
-                    SetStatus(Ui("nodeNotFound"), "warning");
-                    AppendOutput(Ui("nodeNotFoundOutput"));
-                    MessageBox.Show(this, Ui("nodeNotFoundOutput"), Ui("appTitle"),
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    ReportNodeRuntimeMissing();
                 }
                 else
                 {
@@ -1170,7 +1196,7 @@ namespace AstraLauncher
                     case "workspace": return "WORKSPACE";
                     case "examples": return "EXAMPLES";
                     case "noExamples": return "No .astra examples found.";
-                    case "clear": return "Clear";
+                    case "clear": return "Clear output";
                     case "clearOutput": return "Clear output";
                     case "outputCleared": return "Output cleared";
                     case "brandMeta": return "EDITOR  /  .ASTRA";
@@ -1225,7 +1251,7 @@ namespace AstraLauncher
                 case "workspace": return "ワークスペース";
                 case "examples": return "サンプル";
                 case "noExamples": return "サンプルファイルが見つかりません。";
-                case "clear": return "クリア";
+                case "clear": return "出力をクリア";
                 case "clearOutput": return "出力を消去";
                 case "outputCleared": return "出力を消去しました";
                 case "brandMeta": return "エディター  /  .ASTRA";
@@ -1300,6 +1326,7 @@ namespace AstraLauncher
         private void ApplyLanguage()
         {
             ApplyLanguageToControls(this);
+            LayoutToolbarButtons();
             UpdateTitle();
             UpdateCaretPosition();
         }
