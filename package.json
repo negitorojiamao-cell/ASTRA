@@ -23,6 +23,7 @@
     "./interpreter": "./src/interpreter.js",
     "./typechecker": "./src/typechecker.js",
     "./formatter": "./src/formatter.js",
+    "./lsp": "./src/lsp.js",
     "./bytecode": "./src/bytecode.js",
     "./package-manager": "./src/package-manager.js"
   },

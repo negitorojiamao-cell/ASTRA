@@ -1,0 +1,250 @@
+import { Lexer } from "./lexer.js";
+import { Parser } from "./parser.js";
+import { TypeChecker } from "./typechecker.js";
+
+const KEYWORDS=[
+  "value","const","speak","if","then","else","end","while","do","true","false",
+  "null","and","or","not","fn","return","import","as","export","type","class",
+  "for","in","try","catch","finally","throw","break","continue","extends","super",
+  "async","await","map","new"
+];
+const TYPES=["number","string","boolean","null","array","array<T>","map<K, V>","function","task<T>","any"];
+const MODULES=["std/math","std/text","std/array","std/random","std/sequence","std/json","std/async"];
+const BUILTINS=["abs","floor","ceil","round","sqrt","sin","cos","tan","log","exp","min","max","pow","length","upper","lower","trim","contains","split","join","push","pop","sort","reverse","range","random","integer","sleep","resolve"];
+const WORD_DOCS={
+  value:"Declares a mutable variable. Example: value count: number := 1.",
+  const:"Declares an immutable binding.",
+  fn:"Declares a function. Generic parameters use fn identity<T>(item: T): T.",
+  return:"Returns a value from the current function.",
+  async:"Declares an asynchronous function.",
+  await:"Waits for an asynchronous task and produces its result.",
+  type:"Declares a type alias.",
+  class:"Declares a class.",
+  if:"Starts a conditional block. ASTRA uses if condition then ... else ... end."
+};
+const DECLARATIONS=new Set(["Declare","Function","Class","TypeAlias","Import"]);
+const KIND={Declare:13,Function:12,Class:5,TypeAlias:25,Import:2};
+
+function zeroPosition(node){
+  return {line:Math.max(0,(node.line??1)-1),character:Math.max(0,(node.column??1)-1)};
+}
+function rangeFor(node,name,source){
+  const start=zeroPosition(node);
+  if(typeof source==="string"){
+    const line=source.split("\n")[start.line]??"";
+    const found=line.indexOf(String(name??""),start.character);
+    if(found>=0)start.character=found;
+  }
+  return {start,end:{line:start.line,character:start.character+String(name??"").length}};
+}
+function collectSymbols(ast,uri,source){
+  const symbols=[],seen=new Set();
+  function visit(value){
+    if(!value||typeof value!=="object"||seen.has(value))return;
+    seen.add(value);
+    if(DECLARATIONS.has(value.type)&&typeof value.name==="string"){
+      const range=rangeFor(value,value.name,source);
+      let detail="";
+      if(value.type==="Declare")detail="value "+value.name+(value.annotation?": "+value.annotation:"");
+      else if(value.type==="Function"){
+        const params=(value.params??[]).map(p=>p.name+(p.annotation?": "+p.annotation:"")+(p.hasDefault?" = ...":"")).join(", ");
+        detail=(value.async?"async ":"")+"fn "+value.name+"("+params+")"+(value.returnType?": "+value.returnType:"");
+      }else if(value.type==="Class")detail="class "+value.name+(value.parent?" extends "+value.parent:"");
+      else if(value.type==="TypeAlias")detail="type "+value.name+" = "+value.target;
+      else if(value.type==="Import")detail="import "+value.source+" as "+value.name;
+      symbols.push({name:value.name,type:value.type,detail,uri,range,selectionRange:range,node:value});
+    }
+    for(const [key,child] of Object.entries(value)){
+      if(key==="line"||key==="column"||key==="token")continue;
+      if(Array.isArray(child)){for(const item of child)visit(item);}
+      else if(child&&typeof child==="object")visit(child);
+    }
+  }
+  visit(ast);
+  return symbols;
+}
+function sourcePosition(text,position){
+  const lines=text.split("\n"),line=Math.max(0,Math.min(position?.line??0,lines.length-1));
+  const character=Math.max(0,Math.min(position?.character??0,lines[line].length));
+  let offset=0;for(let i=0;i<line;i++)offset+=lines[i].length+1;
+  return offset+character;
+}
+function currentWord(text,position){
+  const lines=text.split("\n"),line=lines[position?.line??0]??"";
+  let character=Math.max(0,Math.min(position?.character??0,line.length));
+  let start=character,end=character;
+  while(start>0&&/[A-Za-z0-9_]/.test(line[start-1]))start--;
+  while(end<line.length&&/[A-Za-z0-9_]/.test(line[end]))end++;
+  return {word:line.slice(start,end),line,start,end};
+}
+function diagnostic(message,code){
+  let line=1,column=1,text=String(message);
+  let match=text.match(/ASTRA\s+(\d+):(\d+):\s*([\s\S]*)/);
+  if(match){line=Number(match[1]);column=Number(match[2]);text=match[3];}
+  else{
+    match=text.match(/^line\s+(\d+)(?:,\s*column\s+(\d+))?:\s*([\s\S]*)$/);
+    if(match){line=Number(match[1]);column=Number(match[2]??1);text=match[3];}
+  }
+  return {
+    range:{start:{line:Math.max(0,line-1),character:Math.max(0,column-1)},end:{line:Math.max(0,line-1),character:Math.max(0,column)}},
+    severity:1,code,source:"ASTRA",message:text
+  };
+}
+function analyzeDocument(doc){
+  const diagnostics=[];
+  let ast=null,symbols=[];
+  try{
+    ast=new Parser(new Lexer(doc.text).scan()).parse();
+    symbols=collectSymbols(ast,doc.uri,doc.text);
+    try{new TypeChecker().check(ast);}
+    catch(error){
+      if(Array.isArray(error.diagnostics))for(const item of error.diagnostics)diagnostics.push(diagnostic(item,"ASTRA_TYPE"));
+      else diagnostics.push(diagnostic(error.message,"ASTRA_TYPE"));
+    }
+  }catch(error){
+    diagnostics.push(diagnostic(error.message,"ASTRA_SYNTAX"));
+  }
+  doc.ast=ast;doc.symbols=symbols;doc.diagnostics=diagnostics;
+  return diagnostics;
+}
+function completionItems(doc,position){
+  const offset=sourcePosition(doc.text,position),before=doc.text.slice(0,offset);
+  const match=before.match(/[A-Za-z_][A-Za-z0-9_]*$/),prefix=match?match[0]:"";
+  const candidates=[
+    ...KEYWORDS.map(label=>({label,kind:14,detail:"ASTRA keyword"})),
+    ...TYPES.map(label=>({label,kind:25,detail:"ASTRA type"})),
+    ...MODULES.map(label=>({label,kind:9,detail:"Standard module"})),
+    ...BUILTINS.map(label=>({label,kind:3,detail:"Standard library function"})),
+    ...doc.symbols.map(symbol=>({label:symbol.name,kind:KIND[symbol.type]??6,detail:symbol.detail}))
+  ];
+  const unique=new Map();
+  for(const item of candidates)if(item.label.toLowerCase().startsWith(prefix.toLowerCase())&&!unique.has(item.label))unique.set(item.label,item);
+  return [...unique.values()].slice(0,200);
+}
+function hoverInfo(doc,position){
+  const {word}=currentWord(doc.text,position);
+  if(!word)return null;
+  const symbol=[...doc.symbols].reverse().find(item=>item.name===word);
+  if(symbol)return {contents:{kind:"markdown",value:"**"+symbol.detail+"**\n\nDefined in this document."},range:symbol.range};
+  if(WORD_DOCS[word])return {contents:{kind:"markdown",value:"**"+word+"**\n\n"+WORD_DOCS[word]}};
+  if(TYPES.includes(word))return {contents:{kind:"markdown",value:"ASTRA type: "+word}};
+  return null;
+}
+function definitionLocation(doc,position){
+  const {word}=currentWord(doc.text,position);
+  if(!word)return null;
+  const symbol=[...doc.symbols].reverse().find(item=>item.name===word);
+  if(!symbol)return null;
+  return {uri:doc.uri,range:symbol.selectionRange};
+}
+function documentSymbols(doc){
+  return doc.symbols.map(symbol=>({
+    name:symbol.name,detail:symbol.detail,kind:KIND[symbol.type]??13,
+    range:symbol.range,selectionRange:symbol.selectionRange
+  }));
+}
+
+export function createLanguageServer(input,output){
+  const documents=new Map();
+  let buffer=Buffer.alloc(0),expectedLength=null,shutdown=false,disposed=false;
+  function send(message){
+    const body=Buffer.from(JSON.stringify(message),"utf8");
+    output.write(Buffer.from("Content-Length: "+body.length+"\r\n\r\n","ascii"));
+    output.write(body);
+  }
+  function response(id,result){send({jsonrpc:"2.0",id,result});}
+  function errorResponse(id,code,message){send({jsonrpc:"2.0",id,error:{code,message}});}
+  function notify(method,params){send({jsonrpc:"2.0",method,params});}
+  function publish(doc){
+    notify("textDocument/publishDiagnostics",{uri:doc.uri,version:doc.version,diagnostics:analyzeDocument(doc)});
+  }
+  function document(uri){
+    return documents.get(uri)??{uri,text:"",version:0,ast:null,symbols:[],diagnostics:[]};
+  }
+  function handle(message){
+    const method=message.method,params=message.params??{},id=message.id;
+    if(method==="initialize"){
+      response(id,{
+        capabilities:{
+          textDocumentSync:1,
+          completionProvider:{resolveProvider:false,triggerCharacters:["."]},
+          hoverProvider:true,
+          definitionProvider:true,
+          documentSymbolProvider:true
+        },
+        serverInfo:{name:"ASTRA Language Server",version:"1.0.0"}
+      });
+      return;
+    }
+    if(method==="initialized"||method==="$/setTrace")return;
+    if(method==="shutdown"){shutdown=true;response(id,null);return;}
+    if(method==="exit"){disposed=true;return;}
+    if(method==="textDocument/didOpen"){
+      const item=params.textDocument??{},doc={uri:item.uri,text:String(item.text??""),version:item.version??0,ast:null,symbols:[],diagnostics:[]};
+      documents.set(doc.uri,doc);publish(doc);return;
+    }
+    if(method==="textDocument/didChange"){
+      const item=params.textDocument??{},doc=documents.get(item.uri);
+      if(doc){
+        const changes=params.contentChanges??[];
+        if(changes.length)doc.text=String(changes[changes.length-1].text??"");
+        doc.version=item.version??doc.version+1;publish(doc);
+      }
+      return;
+    }
+    if(method==="textDocument/didClose"){
+      const uri=params.textDocument?.uri;
+      if(uri){documents.delete(uri);notify("textDocument/publishDiagnostics",{uri,diagnostics:[]});}
+      return;
+    }
+    if(method==="textDocument/completion"){
+      const doc=document(params.textDocument?.uri);
+      response(id,{isIncomplete:false,items:completionItems(doc,params.position??{})});return;
+    }
+    if(method==="textDocument/hover"){
+      const doc=document(params.textDocument?.uri);
+      response(id,hoverInfo(doc,params.position??{}));return;
+    }
+    if(method==="textDocument/definition"){
+      const doc=document(params.textDocument?.uri);
+      response(id,definitionLocation(doc,params.position??{}));return;
+    }
+    if(method==="textDocument/documentSymbol"){
+      const doc=document(params.textDocument?.uri);
+      response(id,documentSymbols(doc));return;
+    }
+    if(id!==undefined)errorResponse(id,-32601,"Method not found: "+method);
+  }
+  function onData(chunk){
+    if(disposed)return;
+    buffer=Buffer.concat([buffer,Buffer.from(chunk)]);
+    while(true){
+      if(expectedLength===null){
+        const separator=buffer.indexOf("\r\n\r\n");
+        if(separator<0)return;
+        const header=buffer.subarray(0,separator).toString("ascii");
+        const match=header.match(/Content-Length:\s*(\d+)/i);
+        if(!match){buffer=buffer.subarray(separator+4);continue;}
+        expectedLength=Number(match[1]);
+        buffer=buffer.subarray(separator+4);
+        if(!Number.isSafeInteger(expectedLength)||expectedLength<0||expectedLength>8*1024*1024){
+          expectedLength=null;buffer=Buffer.alloc(0);return;
+        }
+      }
+      if(buffer.length<expectedLength)return;
+      const body=buffer.subarray(0,expectedLength).toString("utf8");
+      buffer=buffer.subarray(expectedLength);expectedLength=null;
+      try{handle(JSON.parse(body));}
+      catch(error){errorResponse(null,-32603,"ASTRA language server error: "+error.message);}
+    }
+  }
+  input.on("data",onData);
+  return {
+    dispose(){disposed=true;input.off("data",onData);documents.clear();},
+    get isShutdown(){return shutdown;},
+    get documentCount(){return documents.size;}
+  };
+}
+export function startLanguageServer(){
+  return createLanguageServer(process.stdin,process.stdout);
+}

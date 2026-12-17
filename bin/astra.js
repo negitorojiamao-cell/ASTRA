@@ -10,6 +10,7 @@ import { TypeChecker } from "../src/typechecker.js";
 import { BytecodeCompiler, VirtualMachine, validateBytecode } from "../src/bytecode.js";
 import { PackageManager } from "../src/package-manager.js";
 import { formatSource } from "../src/formatter.js";
+import { startLanguageServer } from "../src/lsp.js";
 
 const VERSION="1.0.0";
 const HELP=`ASTRA ${VERSION} - interpreted language with a bytecode VM
@@ -21,6 +22,7 @@ Usage:
   astra vm <file.astra>        Compile and execute using the stack VM
   astra vm-file <file.ab.json> Execute a validated bytecode file
   astra debug <file.astra>     Step through interpreter execution
+  astra lsp                    Start the Language Server Protocol server
   astra format <file.astra>    Normalize two-space block indentation
     --write                    Rewrite the source file
     --check                    Fail if formatting changes are needed
@@ -120,6 +122,7 @@ async function main(){
   const args=process.argv.slice(2),command=args.shift();
   if(command==="--version"||command==="-v"){console.log("ASTRA "+VERSION);return;}
   if(command==="--help"||command==="-h"||!command){console.log(HELP);return;}
+  if(command==="lsp"){startLanguageServer();return;}
   if(command==="pkg"){try{await packageCommand(args);}catch(error){throw fileDiagnostic(error,resolve("astra.json"));}return;}
   const file=args[0];
   if(!["run","check","compile","vm","vm-file","debug","format"].includes(command)||!file){console.error(HELP);process.exitCode=1;return;}
