@@ -45,7 +45,7 @@ test("debugger supports breakpoints, watches, call-stack inspection and step-ove
       "speak 4"
     ].join("\n"),"utf8");
     const result=await runInteractive(file,["b 4","c","w answer","stack","n","c"]);
-    assert.equal(result.status,0,result.stderr);
+    assert.equal(result.status,0,"signal="+result.signal+" sent="+result.sent+"\nSTDOUT:\n"+result.stdout+"\nSTDERR:\n"+result.stderr);
     assert.equal(result.sent,6,result.stdout+"\n"+result.stderr);
     assert.match(result.stdout,/Added breakpoint at line 4/);
     assert.match(result.stdout,/Watching: answer/);
