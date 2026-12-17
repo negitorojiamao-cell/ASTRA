@@ -135,13 +135,13 @@ A package directory contains `astra-package.json`:
 }
 ```
 
-Package versions use exact semantic-version pins (`major.minor.patch`, with optional prerelease/build metadata). Local transitive dependencies are resolved from folders declared by each package. The version 2 lockfile records SHA-256 content integrity and is checked against the project manifest and installed package metadata.
+Package versions use semantic-version ranges (`1.2.3`, `^1.2.0`, `~1.2.0`, comparator sets such as `>=1.0.0 <2.0.0`, and `1.x` wildcards). Resolved local package versions are written as exact pins in the manifest and version 2 lockfile. Local transitive dependencies are resolved from folders declared by each package; the lockfile records SHA-256 content integrity and is checked against the project manifest and installed package metadata.
 
-パッケージのバージョンは完全一致のsemver pin（`major.minor.patch`。任意のprerelease/build metadata付き）を使います。ローカル推移依存は各パッケージが指定したフォルダから解決します。lockfile version 2にはSHA-256内容整合性を記録し、プロジェクトmanifestと導入済みパッケージメタデータに照合します。
+パッケージの依存指定はsemver範囲に対応します（`1.2.3`、`^1.2.0`、`~1.2.0`、`>=1.0.0 <2.0.0`、`1.x`など）。解決された導入バージョンはmanifestとlockfileに完全一致のバージョンとして固定します。ローカル推移依存は各パッケージが指定したフォルダから解決し、lockfile version 2ではSHA-256内容整合性を検証します。
 
-Version ranges, remote URLs, a public registry, signature verification and automatic network fetching are not implemented. A package dependency must resolve to a local folder.
+Remote URLs, a public registry, signature verification and automatic network fetching are not implemented. A package dependency must resolve to a local folder.
 
-バージョン範囲指定・リモートURL・公開レジストリ・署名検証・ネットワークからの自動取得は未実装です。依存パッケージはローカルフォルダに解決する必要があります。
+リモートURL・公開レジストリ・署名検証・ネットワークからの自動取得は未実装です。依存パッケージはローカルフォルダに解決する必要があります。
 
 ## Formatting / フォーマット
 

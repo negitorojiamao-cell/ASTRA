@@ -204,7 +204,7 @@ For the Windows ZIP wrapper, replace `node .\bin\astra.js` with ` .\ASTRA PowerS
 - Exception and iterator behavior have targeted regression tests, not a proof of every possible control-flow path.
 - The VM does not provide complete runtime type checking for every dynamic operation.
 - Async execution uses JavaScript promises; it does not provide worker-thread parallelism, cancellation or structured-concurrency guarantees. HTTP calls have per-request timeouts, but ASTRA tasks cannot yet be cancelled.
-- Package management is local-folder based. There is no public package registry, remote resolver or semantic-version range solver.
+- Package management is local-folder based and supports semver ranges with exact resolved versions pinned in the lockfile. There is no public package registry or remote resolver.
 - The LSP is an initial single-document implementation; workspace indexing, cross-file navigation, rename/refactoring and code actions remain open.
 - The CLI debugger supports line breakpoints, step-into, step-over, variable inspection, watches and call-stack display; conditional breakpoints and a graphical debugger remain open.
 - Native code generation, bytecode optimization, worker-thread parallelism, task cancellation and a full IDE debugger are not implemented.
