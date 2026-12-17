@@ -11,7 +11,7 @@ export class Lexer {
       if(/[A-Za-z_]/.test(c)){this.identifier();continue;}
       const two=c+this.peek(1);
       if(["==","!=","<=",">=","+=","-=","*=","/=",":=","=>",".."].includes(two)){this.add("OP",two);this.advance();this.advance();continue;}
-      if("+-*/%^=<>!()[],.:{}?".includes(c)){this.add("OP",c);this.advance();continue;}
+      if("+-*/%^=<>!()[],.:{}?|".includes(c)){this.add("OP",c);this.advance();continue;}
       throw this.error("Unexpected character "+JSON.stringify(c));
     }
     this.tokens.push({type:"EOF",value:null,line:this.line,column:this.column});return this.tokens;

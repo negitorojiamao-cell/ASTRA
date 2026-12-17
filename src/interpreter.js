@@ -17,6 +17,7 @@ class ContinueSignal extends Error{}
 class AstraThrown extends Error{constructor(value){super(String(value));this.name="AstraThrown";this.value=value;}}
 const isControl=e=>e instanceof ReturnSignal||e instanceof BreakSignal||e instanceof ContinueSignal;
 const splitTypeArgs=source=>{const out=[];let depth=0,start=0;for(let i=0;i<source.length;i++){if(source[i]==="<")depth++;else if(source[i]===">")depth--;else if(source[i]===","&&depth===0){out.push(source.slice(start,i).trim());start=i+1;}}out.push(source.slice(start).trim());return out;};
+const splitUnionTypes=source=>{const out=[];let angle=0,round=0,start=0;for(let i=0;i<source.length;i++){const c=source[i];if(c==="<")angle++;else if(c===">")angle--;else if(c==="(")round++;else if(c===")")round--;else if(c==="|"&&angle===0&&round===0){out.push(source.slice(start,i).trim());start=i+1;}}out.push(source.slice(start).trim());return out;};
 const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));return rel===""||(!rel.startsWith(".."+sep)&&rel!==".."&&!isAbsolute(rel));};
 
 export class Interpreter {
@@ -301,6 +302,8 @@ export class Interpreter {
     if(typeof annotation!=="string"||seen.has(annotation))return annotation;
     seen.add(annotation);
     if(this.genericBindings.has(annotation))return this.resolveCollectionType(this.genericBindings.get(annotation),seen);
+    const union=splitUnionTypes(annotation);
+    if(union.length>1)return union.map(part=>this.resolveCollectionType(part,new Set(seen))).join(" | ");
     const alias=this.types.get(annotation);
     if(typeof alias==="string"&&alias!==annotation)return this.resolveCollectionType(alias,seen);
     const match=annotation.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
@@ -317,6 +320,8 @@ export class Interpreter {
   }
   validateTypeAnnotation(annotation){
     if(typeof annotation!=="string"||!annotation)throw new Error("Invalid type annotation");
+    const union=splitUnionTypes(annotation);
+    if(union.length>1){if(union.some(part=>!part)||new Set(union).size!==union.length)throw new Error("Invalid or duplicate union member in "+annotation);for(const part of union)this.validateTypeAnnotation(part);return;}
     const match=annotation.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:<(.+)>)?$/);
     if(!match)throw new Error("Invalid type annotation "+annotation);
     const base=match[1],generic=match[2],builtins=["number","string","boolean","null","array","list","map","Map","function","any","task","promise"];
@@ -331,6 +336,8 @@ export class Interpreter {
   checkType(value,annotation){
     if(!annotation)return;
     if(this.genericBindings.has(annotation))return this.checkType(value,this.genericBindings.get(annotation));
+    const union=typeof annotation==="string"?splitUnionTypes(annotation):[];
+    if(union.length>1){for(const member of union){try{this.checkType(value,member);return;}catch{}}throw new Error("Type error: expected "+annotation);}
     const match=typeof annotation==="string"?annotation.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/):null;
     if(match){
       const base=match[1].toLowerCase(),args=splitTypeArgs(match[2]);

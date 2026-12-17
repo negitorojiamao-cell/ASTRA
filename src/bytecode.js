@@ -4,6 +4,7 @@ import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
 
 const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));return rel===""||(!rel.startsWith(".."+sep)&&rel!==".."&&!isAbsolute(rel));};
+const splitVMUnionTypes=source=>{const out=[];let angle=0,round=0,start=0;for(let i=0;i<source.length;i++){const c=source[i];if(c==="<")angle++;else if(c===">")angle--;else if(c==="(")round++;else if(c===")")round--;else if(c==="|"&&angle===0&&round===0){out.push(source.slice(start,i).trim());start=i+1;}}out.push(source.slice(start).trim());return out;};
 
 export class BytecodeCompiler {
   constructor(){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.activeTryDepth=0;this.tryStack=[];this.currentLocation=null;}
@@ -507,6 +508,13 @@ export class VirtualMachine {
   }
   inferRuntimeGeneric(pattern,value,bindings,typeParams){
     if(typeof pattern!=="string")return;
+    const union=splitVMUnionTypes(pattern);
+    if(union.length>1){
+      const actual=value?.kind==="bytecode-instance"?value.klass.name:value instanceof Map?"Map":Array.isArray(value)?"array":value?.kind==="bytecode-task"?"task":value===null?"null":typeof value;
+      const selected=union.find(part=>typeParams.has(part))??union.find(part=>part===actual||part.startsWith(actual+"<"));
+      if(selected)this.inferRuntimeGeneric(selected,value,bindings,typeParams);
+      return;
+    }
     if(typeParams.has(pattern)){
       const actual=value?.kind==="bytecode-instance"?value.klass.name:value instanceof Map?"Map":Array.isArray(value)?"array":value?.kind==="bytecode-task"?"task":value===null?"null":typeof value;
       const previous=bindings.get(pattern);
@@ -528,6 +536,8 @@ export class VirtualMachine {
     seen.add(annotation);
     if(bindings.has(annotation))return this.resolveRuntimeAnnotation(bindings.get(annotation),new Map(),seen);
     if(this.typeAliases.has(annotation))return this.resolveRuntimeAnnotation(this.typeAliases.get(annotation),bindings,seen);
+    const union=splitVMUnionTypes(annotation);
+    if(union.length>1)return union.map(part=>this.resolveRuntimeAnnotation(part,bindings,new Set(seen))).join(" | ");
     const match=annotation.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
     if(!match)return annotation;
     return match[1]+"<"+splitVMTypeArgs(match[2]).map(part=>this.resolveRuntimeAnnotation(part,bindings,new Set(seen))).join(",")+">";
@@ -557,6 +567,8 @@ export class VirtualMachine {
       if(seen.has(resolved))throw new Error("ASTRA VM: circular type alias "+resolved);
       seen.add(resolved);resolved=this.typeAliases.get(resolved);
     }
+    const union=splitVMUnionTypes(resolved);
+    if(union.length>1){for(const member of union){try{this.checkRuntimeType(value,member,bindings,typeParams,new Set(seen));return;}catch{}}throw new Error("ASTRA VM: type error, expected "+annotation);}
     const generic=resolved.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
     if(generic){
       const base=generic[1].toLowerCase(),args=splitVMTypeArgs(generic[2]);

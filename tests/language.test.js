@@ -1518,3 +1518,49 @@ test("VM releases synchronous call-depth budget when an exception is caught",()=
   assert.deepEqual(output,["failure"]);
   assert.equal(vm.budget.callDepth,0);
 });
+
+
+test("supports union types in aliases, parameters, returns and generic collections",async()=>{
+  const source=[
+    "type Scalar = number | string",
+    "fn echo<T>(item: T | null): T | null",
+    "return item",
+    "end",
+    "value numeric: Scalar := 42",
+    'value textual: Scalar := "ASTRA"',
+    'value items: array<number | string> := [1, "two"]',
+    "items.push(3)",
+    "speak echo(textual)",
+    "speak echo(null)",
+    "speak items.length",
+    "speak numeric"
+  ].join("\\n");
+  const ast=parse(source),interpreterOutput=[],vmOutput=[];
+  assert.equal(new TypeChecker().check(ast).ok,true);
+  await new Interpreter(value=>interpreterOutput.push(value)).run(ast);
+  await new VirtualMachine(value=>vmOutput.push(value)).runAsync(new BytecodeCompiler().compile(ast));
+  assert.deepEqual(interpreterOutput,["ASTRA",null,3,42]);
+  assert.deepEqual(vmOutput,interpreterOutput);
+});
+
+test("rejects values outside declared union types in checker and runtimes",async()=>{
+  const source='value item: number | string := true';
+  assert.throws(()=>new TypeChecker().check(parse(source)),/Cannot assign boolean to number \\| string/);
+  await assert.rejects(execute(source),/Type error: expected number \\| string/);
+  assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/type error, expected number \\| string/i);
+});
+
+test("union collection constraints survive dynamic aliases in interpreter and VM",async()=>{
+  const source=[
+    'value items: array<number | string> := [1, "two"]',
+    "value dynamic: any := items",
+    "dynamic.push(true)"
+  ].join("\\n");
+  await assert.rejects(execute(source),/Type error: expected number \\| string/);
+  assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/type error, expected number \\| string/i);
+});
+
+test("type checker detects circular aliases through union members",()=>{
+  const source="type First = Second | null\\ntype Second = First";
+  assert.throws(()=>new TypeChecker().check(parse(source)),/Circular type alias/);
+});

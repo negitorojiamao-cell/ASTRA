@@ -4,6 +4,15 @@ function splitTypes(source){
   for(let i=0;i<source.length;i++){if(source[i]==="<")depth++;else if(source[i]===">")depth--;else if(source[i]===","&&depth===0){out.push(source.slice(start,i).trim());start=i+1;}}
   out.push(source.slice(start).trim());return out;
 }
+function splitUnionTypes(source){
+  const out=[];let angle=0,round=0,start=0;
+  for(let i=0;i<source.length;i++){
+    const c=source[i];
+    if(c==="<")angle++;else if(c===">")angle--;else if(c==="(")round++;else if(c===")")round--;
+    else if(c==="|"&&angle===0&&round===0){out.push(source.slice(start,i).trim());start=i+1;}
+  }
+  out.push(source.slice(start).trim());return out;
+}
 export class TypeChecker {
   constructor(){this.errors=[];this.global=new Map();this.aliases=new Map();this.aliasNodes=new Map();this.classes=new Map();this.functionReturns=new Map();}
   cloneScope(scope){
@@ -50,7 +59,10 @@ export class TypeChecker {
   validateAliasCycles(){
     const state=new Map();
     const visitType=type=>{
-      const match=typeof type==="string"?type.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:<(.+)>)?$/):null;
+      if(typeof type!=="string")return;
+      const union=splitUnionTypes(type);
+      if(union.length>1){for(const part of union)visitType(part);return;}
+      const match=type.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:<(.+)>)?$/);
       if(!match)return;
       if(this.aliases.has(match[1]))visitAlias(match[1]);
       if(match[2])for(const part of splitTypes(match[2]))visitType(part);
@@ -77,6 +89,11 @@ export class TypeChecker {
     left=normalize(left);right=normalize(right);
     if(left===right)return true;
     if(typeof left!=="string"||typeof right!=="string")return false;
+    const leftUnion=splitUnionTypes(left),rightUnion=splitUnionTypes(right);
+    if(leftUnion.length>1||rightUnion.length>1){
+      if(leftUnion.length!==rightUnion.length)return false;
+      return leftUnion.every(part=>rightUnion.some(other=>this.sameType(part,other)));
+    }
     const a=left.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/),b=right.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
     if(!a||!b||normalize(a[1])!==normalize(b[1]))return false;
     const aa=splitTypes(a[2]),bb=splitTypes(b[2]);
@@ -84,6 +101,12 @@ export class TypeChecker {
   }
   validateTypeAnnotation(annotation,generics=new Set(),node=null){
     if(typeof annotation!=="string"||!annotation){this.error(node,"Invalid type annotation");return false;}
+    const union=splitUnionTypes(annotation);
+    if(union.length>1){
+      if(union.some(part=>!part)||new Set(union).size!==union.length){this.error(node,"Invalid or duplicate union member in "+annotation);return false;}
+      for(const part of union)this.validateTypeAnnotation(part,generics,node);
+      return true;
+    }
     const match=annotation.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:<(.+)>)?$/);
     if(!match){this.error(node,"Invalid type annotation "+annotation);return false;}
     const base=match[1],generic=match[2];
@@ -104,15 +127,17 @@ export class TypeChecker {
   }
   commonType(types){
     if(!types.length)return "any";
-    let result=types[0];
-    for(let i=1;i<types.length;i++){
-      const next=types[i];
-      if(result==="any"||next==="any"){result="any";continue;}
-      if(this.compatible(next,result))continue;
-      if(this.compatible(result,next)){result=next;continue;}
-      result="any";
+    const members=[];
+    for(const type of types){
+      if(type==="any")return "any";
+      for(const raw of splitUnionTypes(this.typeName(type))){
+        const next=this.canonical(raw);
+        if(members.some(existing=>this.compatible(next,existing)))continue;
+        for(let i=members.length-1;i>=0;i--)if(this.compatible(members[i],next))members.splice(i,1);
+        members.push(next);
+      }
     }
-    return result;
+    return members.length?members.join(" | "):"any";
   }
   builtinMethod(receiver,name){
     const method=(owner,params,returnType)=>({kind:"builtin",node:{name:owner+"."+name,params:[{name:"self"},...params],returnType,typeParams:[]}});
@@ -157,6 +182,9 @@ export class TypeChecker {
     const normalize=type=>typeof type==="string"?type.replace(/^(list|array)(?=<|$)/,"array").replace(/^(promise|task)(?=<|$)/,"task").replace(/^(Map|map)(?=<|$)/,"map"):type;
     actual=normalize(actual);expected=normalize(expected);
     if(!actual||!expected||actual==="any"||expected==="any"||actual===expected)return true;
+    const actualUnion=splitUnionTypes(actual),expectedUnion=splitUnionTypes(expected);
+    if(actualUnion.length>1)return actualUnion.every(part=>this.compatible(part,expected));
+    if(expectedUnion.length>1)return expectedUnion.some(part=>this.compatible(actual,part));
     const ag=actual.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/),eg=expected.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
     if(ag&&eg&&ag[1].toLowerCase()===eg[1].toLowerCase()){
       const aa=splitTypes(ag[2]),ea=splitTypes(eg[2]);
@@ -201,6 +229,12 @@ export class TypeChecker {
   unifyGeneric(pattern,actual,generics,bindings,node){
     actual=this.typeName(actual);
     if(typeof pattern!=="string"||typeof actual!=="string")return;
+    const union=splitUnionTypes(pattern);
+    if(union.length>1){
+      const matching=union.find(part=>generics.has(part))??union.find(part=>this.compatible(actual,part));
+      if(matching)this.unifyGeneric(matching,actual,generics,bindings,node);
+      return;
+    }
     if(generics.has(pattern)){
       const previous=bindings.get(pattern);
       if(previous&&!this.compatible(actual,previous)&&!this.compatible(previous,actual)){
@@ -218,6 +252,8 @@ export class TypeChecker {
   substituteGenerics(type,bindings){
     if(typeof type!=="string")return"any";
     if(bindings.has(type))return this.substituteGenerics(bindings.get(type),new Map());
+    const union=splitUnionTypes(type);
+    if(union.length>1)return union.map(part=>this.substituteGenerics(part,bindings)).join(" | ");
     const generic=type.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
     if(!generic)return type;
     return generic[1]+"<"+splitTypes(generic[2]).map(part=>this.substituteGenerics(part,bindings)).join(",")+">";

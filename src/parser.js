@@ -40,7 +40,8 @@ export class Parser {
     this.consumeOp("(");const params=[];let optionalSeen=false;if(!this.checkOp(")")){do{const p=this.consume("IDENT","Expected parameter name").value;let annotation=null;if(this.matchOp(":"))annotation=this.parseType();const hasDefault=this.matchOp("=");let defaultValue=null;if(hasDefault){optionalSeen=true;defaultValue=this.expression();}else if(optionalSeen)throw this.error("Required parameters cannot follow default parameters");params.push({name:p,annotation,hasDefault,defaultValue});}while(this.matchOp(","));}
     this.consumeOp(")");let returnType=null;if(this.matchOp(":"))returnType=this.parseType();this.skipLines();const body=this.block(["end"]);this.consumeKeyword("end");return{type:"Function",name,params,returnType,typeParams,async:Boolean(isAsync),body};
   }
-  parseType(){let name=this.consumeTypeName();if(this.matchOp("<")){const args=[];do{args.push(this.parseType());}while(this.matchOp(","));this.consumeOp(">");name+="<"+args.join(",")+">";}return name;}
+  parseType(){const members=[this.parsePrimaryType()];while(this.matchOp("|"))members.push(this.parsePrimaryType());return [...new Set(members)].join(" | ");}
+  parsePrimaryType(){let name=this.consumeTypeName();if(this.matchOp("<")){const args=[];do{args.push(this.parseType());}while(this.matchOp(","));this.consumeOp(">");name+="<"+args.join(",")+">";}return name;}
   isTerminator(){return this.check("NEWLINE")||this.check("EOF")||["end","catch","finally","else"].some(v=>this.checkKeyword(v));}
   block(stops){const body=[];while(!this.check("EOF")&&!(this.check("KEYWORD")&&stops.includes(this.peek().value))){body.push(this.statement());this.skipLines();}return body;}
   expression(min=0){
