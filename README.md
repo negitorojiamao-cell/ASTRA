@@ -169,7 +169,7 @@ The interpreter currently implements:
 - Async functions, task values and `await`.
 - File modules, local packages and standard modules (`std/fs`, `std/path`, `std/time`, `std/csv`, `std/http`, `std/test`, plus math/text/array/JSON/async utilities).
 - An ASTRA test runner: `astra test file.astra` runs top-level `test_<name>` functions.
-- A best-effort static checker with union annotations, source formatter and AST step debugger.
+- A best-effort static checker with union annotations, source formatter and interactive AST debugger (breakpoints, step-over/in, watch expressions and call stack).
 
 The stack bytecode VM has a separate compiler, validator and runtime. It supports a documented subset of the language. See the [language specification](docs/LANGUAGE_SPEC.md) for exact syntax and VM coverage.
 
@@ -206,6 +206,7 @@ For the Windows ZIP wrapper, replace `node .\bin\astra.js` with ` .\ASTRA PowerS
 - Async execution uses JavaScript promises; it does not provide worker-thread parallelism, cancellation or structured-concurrency guarantees. HTTP calls have per-request timeouts, but ASTRA tasks cannot yet be cancelled.
 - Package management is local-folder based. There is no public package registry, remote resolver or semantic-version range solver.
 - The LSP is an initial single-document implementation; workspace indexing, cross-file navigation, rename/refactoring and code actions remain open.
+- The CLI debugger supports line breakpoints, step-into, step-over, variable inspection, watches and call-stack display; conditional breakpoints and a graphical debugger remain open.
 - Native code generation, bytecode optimization, worker-thread parallelism, task cancellation and a full IDE debugger are not implemented.
 - `std/fs` is project-contained; `std/http` supports HTTP/HTTPS with bounded timeouts.
 - The GUI launcher requires Node.js installed separately and is not digitally signed.

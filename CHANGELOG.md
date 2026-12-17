@@ -1,3 +1,11 @@
+## [Unreleased] — interactive debugger
+
+### Added
+
+- Add runtime call-stack frames to interpreter debug events, preserving independent parent stacks for async calls.
+- Add line breakpoints, step-over and step-into commands, scope variable inspection, named watches and call-stack display to the CLI debugger.
+- Add an interactive end-to-end debugger regression test.
+
 ## [Unreleased] — standard library and ASTRA test runner
 
 ### Added

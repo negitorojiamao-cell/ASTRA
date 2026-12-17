@@ -35,7 +35,7 @@ On Windows, the repository also includes a PowerShell 5.1 launcher / Windowsで�
 | `astra compile <file.astra> [output.ab.json]` | Compile VM-supported syntax to validated JSON bytecode. / VM対応構文をJSONバイトコードへ変換します。 |
 | `astra vm <file.astra>` | Compile and execute on the stack VM. The CLI uses the async-capable VM API. / スタックVMでコンパイル・実行します。非同期対応APIを利用します。 |
 | `astra vm-file <file.ab.json>` | Validate and execute saved bytecode. / 保存済みバイトコードを検証して実行します。 |
-| `astra debug <file.astra>` | Step through interpreter execution. / インタプリタをステップ実行します。 |
+| `astra debug <file.astra>` | Interactive AST debugger with breakpoints, step-over, watches and call stack. / ブレークポイント・ステップオーバー・ウォッチ・コールスタックに対応したASTデバッガー。 |
 | `astra lsp` | Start the stdio Language Server Protocol service. / 標準入出力でLSPサーバーを起動します。 |
 | `astra test <file.astra>` | Run top-level `test_<name>` functions and return a failing exit code if any test fails. / トップレベルの `test_<名前>` 関数を実行し、失敗があれば非ゼロ終了コードを返します。 |
 | `astra format <file.astra>` | Write formatted source to standard output. / 整形結果を標準出力へ出します。 |

@@ -282,7 +282,7 @@ speak helpers.double(21)
 - `astra compile file.astra [output.ab.json]`：VM対応構文をJSONバイトコードへ変換
 - `astra vm file.astra`：VMでコンパイルして実行
 - `astra vm-file output.ab.json`：保存済みバイトコードを検証して実行
-- `astra debug file.astra`：ASTをステップ実行し、ソース位置を表示。`v` で可視スコープの変数を確認
+- `astra debug file.astra`：対話型ASTデバッガー。Enter/`s`でステップイン、`n`でステップオーバー、`b <行>`で行ブレークポイント切替、`c`で続行、`v`で変数表示、`w <名前>`で変数監視、`stack`でコールスタック表示、`q`で終了。
 - `astra test file.astra`：トップレベルの引数なし `test_<名前>` 関数を名前順で実行。失敗後も続行し、失敗またはテストなしなら非ゼロ終了
 - `astra pkg init|add|install|remove`：ローカルパッケージを管理
 - `astra format file.astra [--write|--check]`：2スペースのブロック字下げを整形・検査（式の配置は維持）

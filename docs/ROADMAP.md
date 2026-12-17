@@ -22,7 +22,7 @@ This roadmap separates verified current capabilities from proposed next work. A 
 - VM functions, calls, recursion, closures, default parameters, returns, classes, constructors, instance fields, single inheritance, `super`, project-local file modules, cross-module calls, synchronous standard modules, `std/async`, `async fn`, `await`, `throw`, `try/catch/finally`, immutable declarations and reachable stack/control-flow validation.
 - CLI parse/type/runtime/VM/package errors use a file:line:column diagnostic prefix where a source position is available; unknown-location CLI errors use line 1, column 1. BOM handling is supported for source and bytecode files.
 - Local transitive package installation with exact semantic-version pins, cycle/conflict checks, lockfile dependency-set verification and SHA-256 package content integrity in lockfile version 2.
-- Windows PowerShell 5.1 ZIP launcher and debugger variable inspection.
+- Windows PowerShell 5.1 ZIP launcher and interactive CLI debugger with line breakpoints, step-into/over, variable watches and call-stack inspection.
 - A syntax-validating formatter for two-space block indentation; expression spacing and line wrapping are intentionally unchanged.
 - Package mutation checks verify lockfile integrity before add/remove and prevent removal of a package required by another installed package.
 - A stdio LSP server provides syntax/type diagnostics, basic completion, hover, same-document definition lookup and document symbols.
@@ -35,6 +35,7 @@ This roadmap separates verified current capabilities from proposed next work. A 
 - The ASTRA test runner is an initial function-based harness; fixtures, mocks, coverage and snapshot testing remain open.
 - The formatter validates syntax and normalizes block indentation only; full expression formatting and formatter-driven editor actions remain open.
 - The LSP is an initial single-document implementation; workspace indexing, import-aware cross-file navigation, rename/refactoring, code actions and editor extension packaging remain open.
+- Debugger conditional breakpoints, expression evaluation/watches and a graphical IDE debugger remain open.
 - The static checker remains best-effort and is not a formally sound type system; basic union annotations are implemented, while flow-sensitive narrowing and complete definite-assignment analysis remain open.
 - Package resolution is local-folder based and requires exact version pins. Semantic-version ranges, remote registry access, package signing and reproducible remote fetches are not implemented.
 - Native compilation, optimization, worker-thread parallelism, cancellation, a language server and a full IDE debugger remain outside this milestone.
