@@ -366,23 +366,28 @@ export class Interpreter {
       for(const arg of args)this.validateTypeAnnotation(arg);
     }
   }
-  checkType(value,annotation){
+  checkType(value,annotation,validateOnly=false){
     if(!annotation)return;
-    if(this.genericBindings.has(annotation))return this.checkType(value,this.genericBindings.get(annotation));
+    if(this.genericBindings.has(annotation))return this.checkType(value,this.genericBindings.get(annotation),validateOnly);
     const union=typeof annotation==="string"?splitUnionTypes(annotation):[];
-    if(union.length>1){for(const member of union){try{this.checkType(value,member);return;}catch{}}throw new Error("Type error: expected "+annotation);}
+    if(union.length>1){
+      let selected=null,matched=false;
+      for(const member of union){try{this.checkType(value,member,true);selected=member;matched=true;break;}catch{}}
+      if(!matched)throw new Error("Type error: expected "+annotation);
+      return this.checkType(value,selected,validateOnly);
+    }
     const match=typeof annotation==="string"?annotation.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/):null;
     if(match){
       const base=match[1].toLowerCase(),args=splitTypeArgs(match[2]);
       if(base==="array"||base==="list"){
         if(!Array.isArray(value))throw new Error("Type error: expected "+annotation);
-        this.rememberCollectionConstraint(value,{kind:"array",itemType:args[0]});
-        for(const item of value)this.checkType(item,args[0]);return;
+        if(!validateOnly)this.rememberCollectionConstraint(value,{kind:"array",itemType:args[0]});
+        for(const item of value)this.checkType(item,args[0],validateOnly);return;
       }
       if(base==="map"){
         if(!(value instanceof Map))throw new Error("Type error: expected "+annotation);
-        this.rememberCollectionConstraint(value,{kind:"map",keyType:args[0],valueType:args[1]??"any"});
-        for(const [key,item] of value){this.checkType(key,args[0]);this.checkType(item,args[1]??"any");}return;
+        if(!validateOnly)this.rememberCollectionConstraint(value,{kind:"map",keyType:args[0],valueType:args[1]??"any"});
+        for(const [key,item] of value){this.checkType(key,args[0],validateOnly);this.checkType(item,args[1]??"any",validateOnly);}return;
       }
       if(base==="task"||base==="promise"){
         if(value?.kind!=="task")throw new Error("Type error: expected "+annotation);return;
@@ -394,7 +399,7 @@ export class Interpreter {
     if(expected&&typeof expected==="object"&&expected.classType){
       if(value?.kind!=="instance"||!this.isSubclass(value.klass,expected.classType))throw new Error("Type error: expected "+annotation);return;
     }
-    if(typeof expected==="string"&&expected!==annotation)return this.checkType(value,expected);
+    if(typeof expected==="string"&&expected!==annotation)return this.checkType(value,expected,validateOnly);
     const actual=value instanceof Map?"map":Array.isArray(value)?"array":value?.kind==="task"?"task":value===null?"null":typeof value==="boolean"?"boolean":typeof value==="number"?"number":typeof value==="string"?"string":value?.kind?.includes("function")?"function":value?.kind==="instance"?"object":"object";
     if(actual==="number"&&!Number.isFinite(value))throw new Error("Type error: number must be finite");
     if(expected!=="any"&&actual!==expected)throw new Error("Type error: expected "+annotation+", got "+actual);

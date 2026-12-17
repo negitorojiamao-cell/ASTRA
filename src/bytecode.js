@@ -560,31 +560,36 @@ export class VirtualMachine {
       }
     }
   }
-  checkRuntimeType(value,annotation,bindings=new Map(),typeParams=new Set(),seen=new Set()){
+  checkRuntimeType(value,annotation,bindings=new Map(),typeParams=new Set(),seen=new Set(),validateOnly=false){
     if(!annotation||annotation==="any")return;
-    if(bindings.has(annotation))return this.checkRuntimeType(value,bindings.get(annotation),new Map(),new Set(),seen);
+    if(bindings.has(annotation))return this.checkRuntimeType(value,bindings.get(annotation),new Map(),new Set(),seen,validateOnly);
     let resolved=annotation;
     while(this.typeAliases.has(resolved)){
       if(seen.has(resolved))throw new Error("ASTRA VM: circular type alias "+resolved);
       seen.add(resolved);resolved=this.typeAliases.get(resolved);
     }
     const union=splitVMUnionTypes(resolved);
-    if(union.length>1){for(const member of union){try{this.checkRuntimeType(value,member,bindings,typeParams,new Set(seen));return;}catch{}}throw new Error("ASTRA VM: type error, expected "+annotation);}
+    if(union.length>1){
+      let selected=null,matched=false;
+      for(const member of union){try{this.checkRuntimeType(value,member,bindings,typeParams,new Set(seen),true);selected=member;matched=true;break;}catch{}}
+      if(!matched)throw new Error("ASTRA VM: type error, expected "+annotation);
+      return this.checkRuntimeType(value,selected,bindings,typeParams,new Set(seen),validateOnly);
+    }
     const generic=resolved.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
     if(generic){
       const base=generic[1].toLowerCase(),args=splitVMTypeArgs(generic[2]);
       if(base==="array"||base==="list"){
         if(!Array.isArray(value))throw new Error("ASTRA VM: type error, expected "+annotation);
-        this.rememberCollectionConstraint(value,{kind:"array",itemType:args[0]},bindings);
-        for(const item of value)this.checkRuntimeType(item,args[0],bindings,typeParams,new Set(seen));
+        if(!validateOnly)this.rememberCollectionConstraint(value,{kind:"array",itemType:args[0]},bindings);
+        for(const item of value)this.checkRuntimeType(item,args[0],bindings,typeParams,new Set(seen),validateOnly);
         return;
       }
       if(base==="map"){
         if(!(value instanceof Map))throw new Error("ASTRA VM: type error, expected "+annotation);
-        this.rememberCollectionConstraint(value,{kind:"map",keyType:args[0],valueType:args[1]},bindings);
+        if(!validateOnly)this.rememberCollectionConstraint(value,{kind:"map",keyType:args[0],valueType:args[1]},bindings);
         for(const [key,item] of value){
-          this.checkRuntimeType(key,args[0],bindings,typeParams,new Set(seen));
-          this.checkRuntimeType(item,args[1],bindings,typeParams,new Set(seen));
+          this.checkRuntimeType(key,args[0],bindings,typeParams,new Set(seen),validateOnly);
+          this.checkRuntimeType(item,args[1],bindings,typeParams,new Set(seen),validateOnly);
         }
         return;
       }

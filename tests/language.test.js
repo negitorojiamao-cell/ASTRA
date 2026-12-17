@@ -1608,3 +1608,17 @@ test("std/test reports assertion failures in both runtimes",async()=>{
   const ast=parse(source);
   assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(ast)),/expected mismatch/);
 });
+
+
+test("union validation does not retain constraints from rejected union branches",async()=>{
+  const source=[
+    'value values: array<number> | array<string> := ["first"]',
+    "value dynamic: any := values",
+    'dynamic.push("second")',
+    "speak values.length",
+    "dynamic.push(3)"
+  ].join("\n");
+  await assert.rejects(execute(source),/Type error: expected string/);
+  const ast=parse(source);
+  assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(ast)),/type error, expected string/i);
+});
