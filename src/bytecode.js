@@ -1,8 +1,9 @@
-import { readFileSync, realpathSync, lstatSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, readdirSync, realpathSync, lstatSync } from "node:fs";
 import { isDeepStrictEqual, inspect } from "node:util";
-import { dirname, resolve, relative, isAbsolute, sep } from "node:path";
+import { dirname, resolve, relative, isAbsolute, sep, join, normalize, basename, extname } from "node:path";
 import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
+import { resolveProjectFile, parseCSV, stringifyCSV, httpRequest } from "./stdlib.js";
 
 const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));return rel===""||(!rel.startsWith(".."+sep)&&rel!==".."&&!isAbsolute(rel));};
 const splitVMUnionTypes=source=>{const out=[];let angle=0,round=0,start=0;for(let i=0;i<source.length;i++){const c=source[i];if(c==="<")angle++;else if(c===">")angle--;else if(c==="(")round++;else if(c===")")round--;else if(c==="|"&&angle===0&&round===0){out.push(source.slice(start,i).trim());start=i+1;}}out.push(source.slice(start).trim());return out;};
@@ -900,6 +901,43 @@ export class VirtualMachine {
         if(!(typeof space==="number"&&Number.isInteger(space)&&space>=0&&space<=10)&&!(typeof space==="string"&&space.length<=10))throw new Error("ASTRA VM: invalid json.stringify indentation");
         return JSON.stringify(fromAstra(args[0]),null,space);
       });
+      return module;
+    }
+    if(source==="std/path"){
+      add("join",1,8,args=>join(...args.map(String)));
+      add("resolve",1,8,args=>resolve(this.baseDir,...args.map(String)));
+      add("normalize",1,1,args=>normalize(String(args[0])));
+      add("basename",1,2,args=>basename(String(args[0]),args[1]===undefined?undefined:String(args[1])));
+      add("dirname",1,1,args=>dirname(String(args[0])));
+      add("extname",1,1,args=>extname(String(args[0])));
+      add("isAbsolute",1,1,args=>isAbsolute(String(args[0])));
+      add("relative",2,2,args=>relative(String(args[0]),String(args[1])));
+      return module;
+    }
+    if(source==="std/time"){
+      add("now",0,0,()=>Date.now());
+      add("unix",0,0,()=>Math.floor(Date.now()/1000));
+      add("iso",0,1,args=>{const date=new Date(args.length?number(args[0]):Date.now());if(!Number.isFinite(date.getTime()))throw new Error("ASTRA VM: time.iso received an invalid timestamp");return date.toISOString();});
+      add("parse",1,1,args=>{const value=Date.parse(String(args[0]));if(!Number.isFinite(value))throw new Error("ASTRA VM: time.parse received an invalid date string");return value;});
+      return module;
+    }
+    if(source==="std/csv"){
+      add("parse",1,2,args=>parseCSV(args[0],args[1]??","));
+      add("stringify",1,2,args=>stringifyCSV(args[0],args[1]??","));
+      return module;
+    }
+    if(source==="std/fs"){
+      const file=args=>resolveProjectFile(this.projectDir,this.baseDir,args[0],true);
+      add("readText",1,1,args=>readFileSync(file(args),"utf8"));
+      add("writeText",2,2,args=>{const target=resolveProjectFile(this.projectDir,this.baseDir,args[0],false);writeFileSync(target,String(args[1]),"utf8");return null;});
+      add("exists",1,1,args=>existsSync(resolveProjectFile(this.projectDir,this.baseDir,args[0],false)));
+      add("list",1,1,args=>readdirSync(file(args)).sort());
+      return module;
+    }
+    if(source==="std/http"){
+      const asyncAdd=(name,min,max,fn)=>module.exports.set(name,{kind:"bytecode-async-native-function",name:"http."+name,min,max,fn});
+      asyncAdd("get",1,2,args=>httpRequest(args[0],"GET",null,"text/plain",args[1]??10000));
+      asyncAdd("post",2,4,args=>httpRequest(args[0],"POST",args[1],args[2]??"text/plain",args[3]??10000));
       return module;
     }
     if(source==="std/test"){

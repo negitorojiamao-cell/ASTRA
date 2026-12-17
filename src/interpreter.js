@@ -1,8 +1,9 @@
-import { readFileSync, realpathSync, lstatSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, readdirSync, realpathSync, lstatSync } from "node:fs";
 import { isDeepStrictEqual, inspect } from "node:util";
-import { dirname, resolve, relative, isAbsolute, sep } from "node:path";
+import { dirname, resolve, relative, isAbsolute, sep, join, normalize, basename, extname } from "node:path";
 import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
+import { resolveProjectFile, parseCSV, stringifyCSV, httpRequest } from "./stdlib.js";
 
 class Environment {
   constructor(parent=null){this.parent=parent;this.values=new Map();this.types=new Map();this.constants=new Set();}
@@ -304,6 +305,43 @@ export class Interpreter {
       return mod;
     }
     if(source==="std/sequence"){add("range",1,3,a=>{const start=a.length===1?0:this.number(a[0]),end=this.number(a.length===1?a[0]:a[1]),step=a.length===3?this.number(a[2]):1;if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||!Number.isSafeInteger(step)||step===0)throw new Error("range expects safe integer bounds and a non-zero safe integer step");const length=Math.max(0,Math.ceil((end-start)/step));if(length>50000)throw new Error("range length exceeds 50000");const out=[];for(let i=start;step>0?i<end:i>end;i+=step)out.push(i);return out;});return mod;}
+    if(source==="std/path"){
+      add("join",1,8,a=>join(...a.map(String)));
+      add("resolve",1,8,a=>resolve(this.baseDir,...a.map(String)));
+      add("normalize",1,1,a=>normalize(String(a[0])));
+      add("basename",1,2,a=>basename(String(a[0]),a[1]===undefined?undefined:String(a[1])));
+      add("dirname",1,1,a=>dirname(String(a[0])));
+      add("extname",1,1,a=>extname(String(a[0])));
+      add("isAbsolute",1,1,a=>isAbsolute(String(a[0])));
+      add("relative",2,2,a=>relative(String(a[0]),String(a[1])));
+      return mod;
+    }
+    if(source==="std/time"){
+      add("now",0,0,()=>Date.now());
+      add("unix",0,0,()=>Math.floor(Date.now()/1000));
+      add("iso",0,1,a=>{const date=new Date(a.length?this.number(a[0]):Date.now());if(!Number.isFinite(date.getTime()))throw new Error("time.iso received an invalid timestamp");return date.toISOString();});
+      add("parse",1,1,a=>{const value=Date.parse(String(a[0]));if(!Number.isFinite(value))throw new Error("time.parse received an invalid date string");return value;});
+      return mod;
+    }
+    if(source==="std/csv"){
+      add("parse",1,2,a=>parseCSV(a[0],a[1]??","));
+      add("stringify",1,2,a=>stringifyCSV(a[0],a[1]??","));
+      return mod;
+    }
+    if(source==="std/fs"){
+      const file=a=>resolveProjectFile(this.projectDir,this.baseDir,a,true);
+      add("readText",1,1,a=>readFileSync(file(a[0]),"utf8"));
+      add("writeText",2,2,a=>{const target=resolveProjectFile(this.projectDir,this.baseDir,a[0],false);writeFileSync(target,String(a[1]),"utf8");return null;});
+      add("exists",1,1,a=>existsSync(resolveProjectFile(this.projectDir,this.baseDir,a[0],false)));
+      add("list",1,1,a=>readdirSync(file(a[0])).sort());
+      return mod;
+    }
+    if(source==="std/http"){
+      const asyncAdd=(name,min,max,fn)=>mod.exports[name]={kind:"async-native-function",name:"http."+name,min,max,fn};
+      asyncAdd("get",1,2,a=>httpRequest(a[0],"GET",null,"text/plain",a[1]??10000));
+      asyncAdd("post",2,4,a=>httpRequest(a[0],"POST",a[1],a[2]??"text/plain",a[3]??10000));
+      return mod;
+    }
     if(source==="std/test"){
       const format=value=>inspect(value,{depth:4,colors:false,breakLength:100});
       add("assert",1,2,a=>{if(!this.truthy(a[0]))throw new Error(a[1]===undefined?"Assertion failed":String(a[1]));return true;});

@@ -9,7 +9,7 @@ const KEYWORDS=[
   "async","await","map","new"
 ];
 const TYPES=["number","string","boolean","null","array","array<T>","map<K, V>","function","task<T>","any"];
-const MODULES=["std/math","std/text","std/array","std/random","std/sequence","std/json","std/async","std/test"];
+const MODULES=["std/math","std/text","std/array","std/random","std/sequence","std/json","std/async","std/test","std/fs","std/path","std/time","std/http","std/csv"];
 const BUILTINS=["abs","floor","ceil","round","sqrt","sin","cos","tan","log","exp","min","max","pow","length","upper","lower","trim","contains","split","join","push","pop","sort","reverse","range","random","integer","sleep","resolve","assert","equal","notEqual","deepEqual","fail"];
 const WORD_DOCS={
   value:"Declares a mutable variable. Example: value count: number := 1.",
