@@ -1,3 +1,15 @@
+## [Unreleased] — union type annotations
+
+### Added
+
+- Add `A | B` annotations for declarations, function parameters and returns, type aliases, and generic collection members.
+- Infer union types for mixed values and collections; enforce union membership in the interpreter and VM.
+- Preserve generic bindings through union annotations and retain runtime collection constraints through dynamic aliases.
+
+### Tests
+
+- Add interpreter/VM parity, invalid union member, circular alias, and dynamic collection regression tests.
+
 ## [Unreleased] — type-safety and checker correctness
 
 ### Fixed

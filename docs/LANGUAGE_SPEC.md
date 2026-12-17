@@ -38,8 +38,25 @@ Built-in type annotations:
 | `function` | Callable value |
 | `task<T>` | Asynchronous task returning T |
 | `any` | Dynamic value; skips strict type comparison |
+| `A | B` | Union type; accepts a value matching either member |
 
 `list<T>` is an alias for `array<T>`. `Map` and `map` refer to the map type.
+
+### Union types
+
+A type annotation can accept one of multiple member types by separating them with `|`. Union members can be nested inside generic collection types.
+
+```astra
+value id: number | string := 42
+id = "ASTRA"
+value items: array<number | string> := [1, "two"]
+
+fn display(value: number | string): number | string
+  return value
+end
+```
+
+The static checker checks assignment and argument compatibility against union members. Both the interpreter and VM enforce union membership at runtime, including typed collection mutations through dynamic aliases. Flow-sensitive narrowing (for example, proving a value is a string inside a branch) is not implemented yet.
 
 ### Type aliases
 
@@ -286,7 +303,7 @@ The package manager supports local folder copying, recursive local dependencies 
 - `astra pkg init|add|install|remove`: manage local packages.
 - `npm test`: run the automated regression suite.
 
-The static checker infers function and method return types from reachable `return` statements and checks their consistency; explicit return annotations are checked against each return. It remains best-effort and does not implement union types or full control-flow proof. It can miss errors or report false positives in unsupported or dynamic code. Runtime checks remain authoritative.
+The static checker infers function and method return types from reachable `return` statements and checks their consistency; explicit return annotations are checked against each return. It remains best-effort. Union annotations are supported, but flow-sensitive narrowing and full control-flow proof are not implemented. It can miss errors or report false positives in unsupported or dynamic code. Runtime checks remain authoritative.
 
 ## 9. Bytecode VM compatibility
 

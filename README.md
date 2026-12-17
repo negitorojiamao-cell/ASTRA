@@ -14,8 +14,8 @@
 | Windows GUI | Windows 10/11, .NET Framework 4.8 and Node.js |
 | Runtime packages | No third-party npm packages required for normal execution |
 
-> **Project status: Development temporarily paused as of 2026-12-16.**  
-> No restart date has been set. The current source code and Windows application remain available to download. New features and routine improvement work are paused for now. Development may resume in the future, but no restart date or update schedule is promised. ASTRA remains a development-milestone project, not a production-hardened language toolchain.
+> **Project status: Development resumed on 2026-12-17.**  
+> Work is proceeding incrementally, beginning with type-system reliability and interpreter/VM consistency. This is still a development-milestone project, not a stable release or production-hardened language toolchain; no release schedule is promised.
 
 ## Windows application (download from main)
 
@@ -160,7 +160,7 @@ ASTRA
 The interpreter currently implements:
 
 - Numbers, strings, booleans, null, arrays and maps.
-- Variables, constants, type annotations and type aliases.
+- Variables, constants, type annotations, basic union types (`number | string`) and type aliases.
 - Arithmetic, comparisons and short-circuit boolean operators.
 - `if / else`, `while`, `for ... in`, `break` and `continue`.
 - Functions, recursion, lexical closures, default parameters and generic functions.
@@ -168,7 +168,7 @@ The interpreter currently implements:
 - `throw`, `try`, `catch` and `finally`.
 - Async functions, task values and `await`.
 - File modules, local packages and standard modules.
-- A best-effort static checker, source formatter and AST step debugger.
+- A best-effort static checker with union annotations, source formatter and AST step debugger.
 
 The stack bytecode VM has a separate compiler, validator and runtime. It supports a documented subset of the language. See the [language specification](docs/LANGUAGE_SPEC.md) for exact syntax and VM coverage.
 
@@ -194,7 +194,7 @@ For the Windows ZIP wrapper, replace `node .\bin\astra.js` with ` .\ASTRA PowerS
 
 ## Known limitations
 
-- The static checker is best-effort; it is not a formally complete or sound type system.
+- The static checker is best-effort; union annotations are supported, but flow-sensitive narrowing and complete control-flow proofs are not implemented.
 - The interpreter and VM are not yet guaranteed to have complete semantic parity. The VM intentionally rejects syntax outside its supported subset.
 - Exception and iterator behavior have targeted regression tests, not a proof of every possible control-flow path.
 - The VM does not provide complete runtime type checking for every dynamic operation.
@@ -215,13 +215,13 @@ npm run check:docs
 
 GitHub Actions validates the configured Node.js 18, 20 and 22 matrix on Linux and Windows. The Windows jobs include PowerShell 5.1 smoke coverage. A passing CI run covers the tests that are present; it does not prove that every possible program is defect-free.
 
-## Development status — temporarily paused
+## Development status — resumed
 
-**As of 2026-12-16, ASTRA development is temporarily paused.**
+**Development resumed on 2026-12-17.** The current work starts with the reliability foundations: union type annotations, static-checker correctness, interpreter/VM parity and stronger regression tests.
 
-- New features and routine improvements are on hold.
-- No date has been set for resuming development.
-- The repository, source code and current Windows application remain publicly available for download.
-- If development resumes, this README and the changelog will be updated.
+- Features are being implemented in small, verified increments.
+- The current milestone is still not a stable language release.
+- The repository, source code and Windows application remain publicly available.
+- No release date or future update schedule is promised.
 
-This pause does not mean the project has been permanently discontinued. However, no restart date or future update schedule is promised. Treat the current `main` branch as a snapshot of the project's development milestone. Passing CI checks validate only the paths covered by the tests; they do not establish that ASTRA is complete or ready for production use.
+Passing CI validates only the paths covered by the tests; it does not establish that ASTRA is complete or ready for production use.

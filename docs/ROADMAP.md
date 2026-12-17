@@ -12,8 +12,8 @@ This roadmap separates verified current capabilities from proposed next work. A 
   実行時型注釈、ジェネリック関数、クラス、例外、非同期タスク。
 - Local file modules and local-folder package management.  
   ローカルファイルモジュールとローカルフォルダ方式のパッケージ管理。
-- Best-effort static checker, AST step debugger and subset bytecode VM.  
-  補助的な静的チェッカー、ASTステップデバッガ、一部構文対応のバイトコードVM。
+- Best-effort static checker with union annotations, AST step debugger and subset bytecode VM.  
+  Union型注釈に対応した補助的な静的チェッカー、ASTステップデバッガ、一部構文対応のバイトコードVM。
 - CI: Node.js 18/20/22 on both Linux and Windows.  
   CI：LinuxとWindows双方のNode.js 18/20/22。
 
@@ -30,7 +30,7 @@ This roadmap separates verified current capabilities from proposed next work. A 
 
 - Property-based/fuzz testing, stable machine-readable error codes and broader hostile-bytecode validation remain open.
 - The formatter validates syntax and normalizes block indentation only; full expression formatting and editor integration remain open.
-- The static checker remains best-effort and is not a formally sound type system; union types, flow-sensitive narrowing and complete definite-assignment analysis are not implemented.
+- The static checker remains best-effort and is not a formally sound type system; basic union annotations are implemented, while flow-sensitive narrowing and complete definite-assignment analysis remain open.
 - Package resolution is local-folder based and requires exact version pins. Semantic-version ranges, remote registry access, package signing and reproducible remote fetches are not implemented.
 - Native compilation, optimization, worker-thread parallelism, cancellation, a language server and a full IDE debugger remain outside this milestone.
 
