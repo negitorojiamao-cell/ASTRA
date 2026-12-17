@@ -1185,6 +1185,55 @@ test("type checker rejects incompatible comparison operand types",()=>{
   assert.throws(()=>new TypeChecker().check(parse('speak 1 < "one"')),/Cannot compare different types/);
 });
 
+test("package manager supports semver ranges and locks resolved exact versions",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-semver-ranges-"));
+  try{
+    const project=join(dir,"project"),root=join(dir,"root"),vendor=join(root,"vendor");
+    mkdirSync(project);mkdirSync(vendor,{recursive:true});
+    const dependencies=[
+      ["caret","1.8.0","^1.2.0"],
+      ["tilde","1.2.9","~1.2.0"],
+      ["bounded","1.9.0",">=1.0.0 <2.0.0"],
+      ["wildcard","1.2.3","1.2.x"],
+      ["partial","1.2.7","1.2"]
+    ];
+    for(const [name,version] of dependencies){
+      const folder=join(vendor,name);mkdirSync(folder);
+      writeFileSync(join(folder,"astra-package.json"),JSON.stringify({name,version,entry:"main.astra"}));
+      writeFileSync(join(folder,"main.astra"),"speak 1\n");
+    }
+    writeFileSync(join(root,"astra-package.json"),JSON.stringify({
+      name:"root",version:"1.0.0",entry:"main.astra",
+      dependencies:Object.fromEntries(dependencies.map(([name,,range])=>[name,{path:"vendor/"+name,version:range}]))
+    }));
+    writeFileSync(join(root,"main.astra"),"speak 1\n");
+    const manager=new PackageManager(project);
+    await manager.init("demo");
+    await manager.add("root",root);
+    const manifest=await manager.readManifest();
+    for(const [name,version] of dependencies)assert.equal(manifest.dependencies[name].version,version);
+    const lock=await manager.install();
+    for(const [name,version] of dependencies)assert.equal(lock.packages[name].version,version);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("package manager rejects semantic version ranges that do not match",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-semver-reject-"));
+  try{
+    const project=join(dir,"project"),root=join(dir,"root"),dependency=join(root,"vendor","library");
+    mkdirSync(project);mkdirSync(dependency,{recursive:true});
+    writeFileSync(join(dependency,"astra-package.json"),JSON.stringify({name:"library",version:"2.1.0",entry:"main.astra"}));
+    writeFileSync(join(dependency,"main.astra"),"speak 1\n");
+    writeFileSync(join(root,"astra-package.json"),JSON.stringify({
+      name:"root",version:"1.0.0",entry:"main.astra",
+      dependencies:{library:{path:"vendor/library",version:"^1.0.0"}}
+    }));
+    writeFileSync(join(root,"main.astra"),"speak 1\n");
+    const manager=new PackageManager(project);await manager.init("demo");
+    await assert.rejects(manager.add("root",root),/requires version \\^1\\.0\\.0 but found 2\\.1\\.0/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
 test("package manager validates exact semantic version pins and transitive dependencies",async()=>{
   const dir=mkdtempSync(join(tmpdir(),"astra-pkg-version-pins-"));
   try{

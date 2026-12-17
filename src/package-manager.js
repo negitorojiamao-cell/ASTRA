@@ -71,7 +71,7 @@ function satisfiesVersion(actual,range){
         else upper={major:0,minor:0,patch:lower.patch+1};
         return compareVersion(actual,upper.major+"."+upper.minor+"."+upper.patch)<0;
       }
-      if(token.includes("*")||/[xX]/.test(token)){
+      if(token.includes("*")||/[xX]/.test(token)||/^\d+(?:\.\d+)?$/.test(token)){
         if(version.prerelease!==null)return false;
         const parts=token.split(".");
         const values=[version.major,version.minor,version.patch];
