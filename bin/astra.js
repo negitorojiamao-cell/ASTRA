@@ -23,6 +23,7 @@ Usage:
   astra vm-file <file.ab.json> Execute a validated bytecode file
   astra debug <file.astra>     Step through interpreter execution
   astra lsp                    Start the Language Server Protocol server
+  astra test <file.astra>      Run top-level test_<name> functions
   astra format <file.astra>    Normalize two-space block indentation
     --write                    Rewrite the source file
     --check                    Fail if formatting changes are needed
@@ -125,7 +126,7 @@ async function main(){
   if(command==="lsp"){startLanguageServer();return;}
   if(command==="pkg"){try{await packageCommand(args);}catch(error){throw fileDiagnostic(error,resolve("astra.json"));}return;}
   const file=args[0];
-  if(!["run","check","compile","vm","vm-file","debug","format"].includes(command)||!file){console.error(HELP);process.exitCode=1;return;}
+  if(!["run","check","compile","vm","vm-file","debug","format","test"].includes(command)||!file){console.error(HELP);process.exitCode=1;return;}
   if(command==="format"){
     const absolute=resolve(file);
     try{
@@ -154,6 +155,35 @@ async function main(){
     return;
   }
   const {absolute,program}=await load(file);
+  if(command==="test"){
+    const context=await projectContext(dirname(absolute));
+    try{new TypeChecker().check(program);}catch(error){throw fileDiagnostic(error,absolute);}
+    const interpreter=new Interpreter(()=>{},{...context,baseDir:dirname(absolute),sourceFile:absolute});
+    await interpreter.run(program);
+    const cases=[...interpreter.env.values.entries()]
+      .filter(([name,fn])=>/^test_[A-Za-z0-9_]+$/.test(name)&&fn?.kind==="user-function")
+      .sort(([left],[right])=>left.localeCompare(right));
+    if(!cases.length){
+      console.error("No test functions found. Add top-level functions named test_<name>().");
+      process.exitCode=1;
+      return;
+    }
+    let passed=0,failed=0;
+    for(const [name,fn] of cases){
+      try{
+        const result=await interpreter.callUser(fn,[]);
+        if(result?.kind==="task")await result.promise;
+        console.log("PASS",name);
+        passed++;
+      }catch(error){
+        console.error("FAIL",name+": "+String(error?.message??error));
+        failed++;
+      }
+    }
+    console.log("Tests: "+cases.length+" | passed: "+passed+" | failed: "+failed);
+    if(failed)process.exitCode=1;
+    return;
+  }
   if(command==="check"){
     let report;
     try{report=new TypeChecker().check(program);}catch(error){throw fileDiagnostic(error,absolute);}

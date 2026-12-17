@@ -24,6 +24,7 @@
     "./typechecker": "./src/typechecker.js",
     "./formatter": "./src/formatter.js",
     "./lsp": "./src/lsp.js",
+    "./test": "./src/test.js",
     "./bytecode": "./src/bytecode.js",
     "./package-manager": "./src/package-manager.js"
   },

@@ -1,4 +1,5 @@
 import { readFileSync, realpathSync, lstatSync } from "node:fs";
+import { isDeepStrictEqual, inspect } from "node:util";
 import { dirname, resolve, relative, isAbsolute, sep } from "node:path";
 import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
@@ -894,6 +895,21 @@ export class VirtualMachine {
         if(!(typeof space==="number"&&Number.isInteger(space)&&space>=0&&space<=10)&&!(typeof space==="string"&&space.length<=10))throw new Error("ASTRA VM: invalid json.stringify indentation");
         return JSON.stringify(fromAstra(args[0]),null,space);
       });
+      return module;
+    }
+    if(source==="std/test"){
+      const format=value=>inspect(value,{depth:4,colors:false,breakLength:100});
+      add("assert",1,2,args=>{if(!Boolean(args[0]))throw new Error(args[1]===undefined?"Assertion failed":String(args[1]));return true;});
+      add("equal",2,3,args=>{if(!Object.is(args[0],args[1]))throw new Error(args[2]===undefined?"Expected "+format(args[0])+" to equal "+format(args[1]):String(args[2]));return true;});
+      add("notEqual",2,3,args=>{if(Object.is(args[0],args[1]))throw new Error(args[2]===undefined?"Expected values to differ, both were "+format(args[0]):String(args[2]));return true;});
+      add("deepEqual",2,3,args=>{if(!isDeepStrictEqual(args[0],args[1]))throw new Error(args[2]===undefined?"Expected deep equality: "+format(args[0])+" vs "+format(args[1]):String(args[2]));return true;});
+      add("contains",2,3,args=>{
+        const [container,item,message]=args;
+        const found=typeof container==="string"?container.includes(String(item)):Array.isArray(container)?container.includes(item):container instanceof Map?container.has(item):false;
+        if(!found)throw new Error(message===undefined?"Expected container to include "+format(item):String(message));
+        return true;
+      });
+      add("fail",0,1,args=>{throw new Error(args.length?String(args[0]):"Explicit test failure");});
       return module;
     }
     if(source==="std/async"){

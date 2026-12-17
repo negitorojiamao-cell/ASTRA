@@ -1,4 +1,5 @@
 import { readFileSync, realpathSync, lstatSync } from "node:fs";
+import { isDeepStrictEqual, inspect } from "node:util";
 import { dirname, resolve, relative, isAbsolute, sep } from "node:path";
 import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
@@ -303,6 +304,21 @@ export class Interpreter {
       return mod;
     }
     if(source==="std/sequence"){add("range",1,3,a=>{const start=a.length===1?0:this.number(a[0]),end=this.number(a.length===1?a[0]:a[1]),step=a.length===3?this.number(a[2]):1;if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||!Number.isSafeInteger(step)||step===0)throw new Error("range expects safe integer bounds and a non-zero safe integer step");const length=Math.max(0,Math.ceil((end-start)/step));if(length>50000)throw new Error("range length exceeds 50000");const out=[];for(let i=start;step>0?i<end:i>end;i+=step)out.push(i);return out;});return mod;}
+    if(source==="std/test"){
+      const format=value=>inspect(value,{depth:4,colors:false,breakLength:100});
+      add("assert",1,2,a=>{if(!this.truthy(a[0]))throw new Error(a[1]===undefined?"Assertion failed":String(a[1]));return true;});
+      add("equal",2,3,a=>{if(!Object.is(a[0],a[1]))throw new Error(a[2]===undefined?"Expected "+format(a[0])+" to equal "+format(a[1]):String(a[2]));return true;});
+      add("notEqual",2,3,a=>{if(Object.is(a[0],a[1]))throw new Error(a[2]===undefined?"Expected values to differ, both were "+format(a[0]):String(a[2]));return true;});
+      add("deepEqual",2,3,a=>{if(!isDeepStrictEqual(a[0],a[1]))throw new Error(a[2]===undefined?"Expected deep equality: "+format(a[0])+" vs "+format(a[1]):String(a[2]));return true;});
+      add("contains",2,3,a=>{
+        const [container,item,message]=a;
+        const found=typeof container==="string"?container.includes(String(item)):Array.isArray(container)?container.includes(item):container instanceof Map?container.has(item):false;
+        if(!found)throw new Error(message===undefined?"Expected container to include "+format(item):String(message));
+        return true;
+      });
+      add("fail",0,1,a=>{throw new Error(a.length?String(a[0]):"Explicit test failure");});
+      return mod;
+    }
     if(source==="std/async"){return{kind:"module",exports:{sleep:{kind:"async-native-function",name:"async.sleep",min:1,max:1,fn:a=>new Promise(resolve=>setTimeout(resolve,Math.max(0,Math.min(30000,this.number(a[0])))))},resolve:{kind:"async-native-function",name:"async.resolve",min:1,max:1,fn:a=>Promise.resolve(a[0])}}};}
     return null;
   }

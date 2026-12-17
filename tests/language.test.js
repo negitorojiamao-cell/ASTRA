@@ -1582,3 +1582,29 @@ test("dynamic any collection views accept union-valued maps without losing runti
   assert.deepEqual(interpreterOutput,["ASTRA"]);
   assert.deepEqual(vmOutput,interpreterOutput);
 });
+
+
+test("std/test assertions behave consistently in the interpreter and VM",async()=>{
+  const source=[
+    'import "std/test" as test',
+    "test.assert(true)",
+    "test.equal(2 + 2, 4)",
+    'test.notEqual("a", "b")',
+    'test.deepEqual([1, 2], [1, 2])',
+    'test.contains("ASTRA", "TRA")',
+    'test.contains([1, 2, 3], 2)',
+    'test.contains({"name": "ASTRA"}, "name")'
+  ].join("\n");
+  const ast=parse(source),interpreterOutput=[],vmOutput=[];
+  await new Interpreter(value=>interpreterOutput.push(value)).run(ast);
+  await new VirtualMachine(value=>vmOutput.push(value)).runAsync(new BytecodeCompiler().compile(ast));
+  assert.deepEqual(interpreterOutput,[]);
+  assert.deepEqual(vmOutput,[]);
+});
+
+test("std/test reports assertion failures in both runtimes",async()=>{
+  const source='import "std/test" as test\ntest.equal(1, 2, "expected mismatch")';
+  await assert.rejects(execute(source),/expected mismatch/);
+  const ast=parse(source);
+  assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(ast)),/expected mismatch/);
+});
