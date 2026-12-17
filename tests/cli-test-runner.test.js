@@ -32,7 +32,7 @@ test("astra test discovers and runs synchronous and asynchronous suites",async()
   assert.equal(result.status,0,result.stderr);
   assert.match(result.stdout,/PASS test_addition/);
   assert.match(result.stdout,/PASS test_async_resolution/);
-  assert.match(result.stdout,/Tests: 2 \\| passed: 2 \\| failed: 0/);
+  assert.match(result.stdout,/Tests: 2 \| passed: 2 \| failed: 0/);
 });
 
 test("astra test reports each failed case and returns a nonzero exit status",async()=>{
@@ -48,7 +48,7 @@ test("astra test reports each failed case and returns a nonzero exit status",asy
   assert.equal(result.status,1);
   assert.match(result.stderr,/FAIL test_a_failure: intentional mismatch/);
   assert.match(result.stdout,/PASS test_z_success/);
-  assert.match(result.stdout,/Tests: 2 \\| passed: 1 \\| failed: 1/);
+  assert.match(result.stdout,/Tests: 2 \| passed: 1 \| failed: 1/);
 });
 
 test("astra test rejects files without top-level test functions",async()=>{
