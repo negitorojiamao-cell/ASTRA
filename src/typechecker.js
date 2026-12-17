@@ -199,11 +199,34 @@ export class TypeChecker {
       }
       case "Speak":this.expression(n.value,scope,ctx);break;
       case "AssignTarget":{
-        const target=this.expression(n.target,scope,ctx),value=this.expression(n.value,scope,ctx);
-        if(n.target.type==="Variable"){const expected=scope.get(n.target.name);if(scope.readonly?.has(n.target.name))this.error(n,"Cannot reassign constant "+n.target.name);if(expected&&!this.isGeneric(expected,ctx)&&!this.compatible(value,expected))this.error(n,"Cannot assign "+value+" to "+expected);}
-        else if(n.target.type==="Index"){
-          if(typeof target==="string"&&target!=="any"&&!target.startsWith("array")&&!target.startsWith("map"))this.error(n,"Indexed assignment requires an array or map");
-          else if(!this.compatible(value,target))this.error(n,"Cannot assign "+value+" to indexed value type "+target);
+        const value=this.expression(n.value,scope,ctx);
+        if(n.target.type==="Variable"){
+          const expected=scope.get(n.target.name);
+          if(scope.readonly?.has(n.target.name))this.error(n,"Cannot reassign constant "+n.target.name);
+          if(expected&&!this.isGeneric(expected,ctx)&&!this.compatible(value,expected))this.error(n,"Cannot assign "+value+" to "+expected);
+        }else if(n.target.type==="Index"){
+          const objectType=this.expression(n.target.object,scope,ctx);
+          const indexType=this.expression(n.target.index,scope,ctx);
+          let indexedType="any";
+          if(typeof objectType==="string"&&(objectType.startsWith("array<")||objectType.startsWith("list<"))){
+            indexedType=objectType.slice(objectType.indexOf("<")+1,-1);
+            if(!this.compatible(indexType,"number"))this.error(n,"Array index must be a number, got "+indexType);
+          }else if(typeof objectType==="string"&&(objectType.startsWith("map<")||objectType.startsWith("Map<"))){
+            const args=splitTypes(objectType.slice(objectType.indexOf("<")+1,-1));
+            if(args[0]&&!this.compatible(indexType,args[0]))this.error(n,"Map key type "+indexType+" does not match "+args[0]);
+            indexedType=args[1]??"any";
+          }else if(objectType==="array"){
+            indexedType="any";
+            if(!this.compatible(indexType,"number"))this.error(n,"Array index must be a number, got "+indexType);
+          }else if(objectType==="map"||objectType==="Map"){
+            indexedType="any";
+          }else if(objectType!=="any"){
+            this.error(n,"Indexed assignment requires an array or map");
+          }
+          if(!this.compatible(value,indexedType))this.error(n,"Cannot assign "+value+" to indexed value type "+indexedType);
+        }else if(n.target.type==="Member"){
+          const expected=this.expression(n.target,scope,ctx);
+          if(typeof expected==="string"&&expected!=="any"&&!this.compatible(value,expected))this.error(n,"Cannot assign "+value+" to member type "+expected);
         }
         break;
       }

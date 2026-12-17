@@ -342,7 +342,7 @@ test("VM enforces runtime types for declarations, assignments, parameters, retur
   const invalidPrograms=[
     'value score: number := "bad"',
     'value score: number := 1\nscore = "bad"',
-    'fn add(value: number): number\nreturn value + 1\nend\nspeak add("bad")',
+    'fn add(item: number): number\nreturn item + 1\nend\nspeak add("bad")',
     'fn bad(): number\nreturn "bad"\nend\nspeak bad()',
     'type Score = number\nvalue score: Score := "bad"'
   ];
@@ -350,7 +350,7 @@ test("VM enforces runtime types for declarations, assignments, parameters, retur
     await assert.rejects(execute(source),/Type error/);
     assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/type error/i);
   }
-  const valid='type Score = number\nfn identity<T>(value: T): T\nreturn value\nend\nvalue score: Score := 42\nspeak identity(score)';
+  const valid='type Score = number\nfn identity<T>(item: T): T\nreturn item\nend\nvalue score: Score := 42\nspeak identity(score)';
   const interpreted=await execute(valid),output=[];
   new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(valid)));
   assert.deepEqual(output,interpreted);
