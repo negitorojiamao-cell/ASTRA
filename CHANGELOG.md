@@ -1,3 +1,17 @@
+## [Unreleased] — standard library and ASTRA test runner
+
+### Added
+
+- Add `std/fs` with project-contained text read/write, existence checks and directory listing; reject symlink and project-boundary escapes.
+- Add `std/path`, `std/time`, and `std/csv` helpers in both interpreter and VM.
+- Add async `std/http` GET/POST with HTTP/HTTPS protocol checks and bounded per-request timeouts.
+- Add `std/test` assertion functions and `astra test` discovery/runner for top-level test functions.
+
+### Tests
+
+- Add interpreter/VM parity tests for filesystem, path, date/time, CSV and local HTTP GET/POST behavior.
+- Add CLI tests for synchronous/asynchronous suites, mixed pass/fail results and empty suites.
+
 ## [Unreleased] — Language Server Protocol
 
 ### Added

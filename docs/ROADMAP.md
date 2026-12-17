@@ -26,10 +26,13 @@ This roadmap separates verified current capabilities from proposed next work. A 
 - A syntax-validating formatter for two-space block indentation; expression spacing and line wrapping are intentionally unchanged.
 - Package mutation checks verify lockfile integrity before add/remove and prevent removal of a package required by another installed package.
 - A stdio LSP server provides syntax/type diagnostics, basic completion, hover, same-document definition lookup and document symbols.
+- `astra test` discovers and runs top-level test functions; `std/test` provides assertion helpers.
+- Standard library modules `std/fs`, `std/path`, `std/time`, `std/csv` and asynchronous `std/http` are available in interpreter and VM.
 
 ## Remaining reliability work / 残る信頼性課題
 
 - Property-based/fuzz testing, stable machine-readable error codes and broader hostile-bytecode validation remain open.
+- The ASTRA test runner is an initial function-based harness; fixtures, mocks, coverage and snapshot testing remain open.
 - The formatter validates syntax and normalizes block indentation only; full expression formatting and formatter-driven editor actions remain open.
 - The LSP is an initial single-document implementation; workspace indexing, import-aware cross-file navigation, rename/refactoring, code actions and editor extension packaging remain open.
 - The static checker remains best-effort and is not a formally sound type system; basic union annotations are implemented, while flow-sensitive narrowing and complete definite-assignment analysis remain open.

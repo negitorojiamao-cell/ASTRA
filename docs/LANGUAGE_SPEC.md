@@ -278,7 +278,7 @@ speak helpers.double(21)
 
 File module paths are resolved relative to the importing file and must remain inside the project directory after resolving symlinks. Only exported values, functions, and classes are exposed on the module object.
 
-Built-in modules are imported with names such as `std/math` and `std/json`. The JSON module maps JSON objects to ASTRA maps and JSON arrays to arrays.
+Built-in modules are imported with names such as `std/math` and `std/json`. The JSON module maps JSON objects to ASTRA maps and JSON arrays to arrays. Additional modules include `std/fs` (project-contained text-file I/O and directory listing), `std/path` (path utilities), `std/time` (timestamps and ISO conversion), `std/csv` (quoted CSV parsing/serialization), `std/http` (async HTTP/HTTPS GET/POST with 1–30,000 ms timeouts), and `std/test` (assertion helpers).
 
 ### Local packages
 
@@ -299,6 +299,7 @@ The package manager supports local folder copying, recursive local dependencies 
 - `astra vm file.astra`: compile and execute directly in the VM.
 - `astra vm-file output.ab.json`: validate and execute saved bytecode.
 - `astra debug file.astra`: step through AST nodes interactively, show source positions, and press `v` to inspect visible local variables.
+- `astra test file.astra`: run top-level zero-argument `test_<name>` functions in deterministic name order; continue after failures and exit nonzero if any fail or no tests are present.
 - `astra format file.astra [--write|--check]`: normalize or verify two-space block indentation; expression layout is preserved.
 - `astra pkg init|add|install|remove`: manage local packages.
 - `npm test`: run the automated regression suite.
@@ -316,7 +317,8 @@ The stack VM has a separate compiler, instruction validator, and runtime. Its su
 - `throw`, `try/catch`, and `finally`. The VM executes finalizers on normal completion, thrown errors, returns, breaks and continues.
 - Async functions, `await`, and `std/async` (`sleep(milliseconds)` and `resolve(value)`).
 - Project-local file modules with exported values/functions/classes and cross-module calls.
-- Synchronous `std/math`, `std/text`, `std/array`, `std/random`, `std/sequence`, and `std/json` modules.
+- Synchronous `std/math`, `std/text`, `std/array`, `std/random`, `std/sequence`, `std/json`, `std/fs`, `std/path`, `std/time`, `std/csv`, and `std/test` modules.
+- Async `std/async` and `std/http` modules. HTTP responses are maps containing `status`, `ok`, `body` and `headers`.
 
 `VirtualMachine.run(code)` executes synchronous bytecode and throws a clear API error if the program suspends. Use `await vm.runAsync(code)` for bytecode that may use asynchronous functions, `await`, or async standard-library calls. The `astra vm` and `astra vm-file` CLI commands call the async-capable API automatically. Default values are evaluated from left to right at call time, so they can refer to earlier parameters.
 

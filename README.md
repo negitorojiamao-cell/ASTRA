@@ -167,7 +167,8 @@ The interpreter currently implements:
 - Classes, constructors, methods, single inheritance and `super`.
 - `throw`, `try`, `catch` and `finally`.
 - Async functions, task values and `await`.
-- File modules, local packages and standard modules.
+- File modules, local packages and standard modules (`std/fs`, `std/path`, `std/time`, `std/csv`, `std/http`, `std/test`, plus math/text/array/JSON/async utilities).
+- An ASTRA test runner: `astra test file.astra` runs top-level `test_<name>` functions.
 - A best-effort static checker with union annotations, source formatter and AST step debugger.
 
 The stack bytecode VM has a separate compiler, validator and runtime. It supports a documented subset of the language. See the [language specification](docs/LANGUAGE_SPEC.md) for exact syntax and VM coverage.
@@ -202,9 +203,11 @@ For the Windows ZIP wrapper, replace `node .\bin\astra.js` with ` .\ASTRA PowerS
 - The interpreter and VM are not yet guaranteed to have complete semantic parity. The VM intentionally rejects syntax outside its supported subset.
 - Exception and iterator behavior have targeted regression tests, not a proof of every possible control-flow path.
 - The VM does not provide complete runtime type checking for every dynamic operation.
-- Async execution uses JavaScript promises; it does not provide worker-thread parallelism, cancellation or structured-concurrency guarantees.
+- Async execution uses JavaScript promises; it does not provide worker-thread parallelism, cancellation or structured-concurrency guarantees. HTTP calls have per-request timeouts, but ASTRA tasks cannot yet be cancelled.
 - Package management is local-folder based. There is no public package registry, remote resolver or semantic-version range solver.
-- Native code generation, bytecode optimization, a language server and a full IDE debugger are not implemented.
+- The LSP is an initial single-document implementation; workspace indexing, cross-file navigation, rename/refactoring and code actions remain open.
+- Native code generation, bytecode optimization, worker-thread parallelism, task cancellation and a full IDE debugger are not implemented.
+- `std/fs` is project-contained; `std/http` supports HTTP/HTTPS with bounded timeouts.
 - The GUI launcher requires Node.js installed separately and is not digitally signed.
 
 ## Build and verification

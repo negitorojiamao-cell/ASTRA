@@ -267,7 +267,7 @@ speak helpers.double(21)
 
 ファイルモジュールは読み込み元ファイルを基準に解決されます。シンボリックリンク解決後もプロジェクトディレクトリ内に存在する必要があります。モジュールオブジェクトに公開されるのはexportされた値・関数・クラスのみです。
 
-`std/math` や `std/json` のような組み込みモジュールもimportできます。JSONオブジェクトはASTRAのマップ、JSON配列は配列として読み込まれます。
+`std/math` や `std/json` などの組み込みモジュールをimportできます。JSONオブジェクトはASTRAのマップ、JSON配列は配列として読み込まれます。追加モジュールには、プロジェクト内ファイルを扱う `std/fs`、パス操作の `std/path`、時刻変換の `std/time`、CSV変換の `std/csv`、タイムアウト付きHTTP/HTTPS通信の `std/http`、テスト用の `std/test` があります。
 
 ### ローカルパッケージ
 
@@ -283,6 +283,7 @@ speak helpers.double(21)
 - `astra vm file.astra`：VMでコンパイルして実行
 - `astra vm-file output.ab.json`：保存済みバイトコードを検証して実行
 - `astra debug file.astra`：ASTをステップ実行し、ソース位置を表示。`v` で可視スコープの変数を確認
+- `astra test file.astra`：トップレベルの引数なし `test_<名前>` 関数を名前順で実行。失敗後も続行し、失敗またはテストなしなら非ゼロ終了
 - `astra pkg init|add|install|remove`：ローカルパッケージを管理
 - `astra format file.astra [--write|--check]`：2スペースのブロック字下げを整形・検査（式の配置は維持）
 - `npm test`：自動回帰テストを実行
@@ -301,7 +302,8 @@ speak helpers.double(21)
 - `throw`・`try/catch`・`finally`。正常終了・例外・return・break・continueの経路でfinallyを実行します。
 - 非同期関数・`await`・`std/async`（`sleep(milliseconds)`・`resolve(value)`）
 - プロジェクト内ファイルモジュールとexportされた値・関数・クラス（モジュール間の呼び出しを含む）
-- 同期標準モジュール `std/math`・`std/text`・`std/array`・`std/random`・`std/sequence`・`std/json`
+- 同期標準モジュール `std/math`・`std/text`・`std/array`・`std/random`・`std/sequence`・`std/json`・`std/fs`・`std/path`・`std/time`・`std/csv`・`std/test`
+- 非同期標準モジュール `std/async`・`std/http`。HTTPレスポンスはstatus・ok・body・headersを持つマップ
 
 `VirtualMachine.run(code)`は同期バイトコードを実行します。非同期処理の可能性があるプログラムには`await vm.runAsync(code)`を使用します。CLIの`astra vm`と`astra vm-file`は非同期対応APIを自動的に呼び出します。デフォルト値は呼び出し時に左から評価されるため、先行する引数を参照できます。
 
@@ -311,4 +313,4 @@ VMのファイルimportは実パス・シンボリックリンク解決後もプ
 
 インタプリタには総実行ステップ数とループ反復回数の上限があり、VMにも命令実行上限があります。無限ループなどの偶発的な暴走を抑えるためのもので、悪意あるコードに対するセキュリティサンドボックスではありません。
 
-未実装機能：ネイティブコードコンパイル・バイトコード最適化・単一継承を超える継承・staticメソッド・アクセス修飾子・インターフェース/トレイト・公開パッケージレジストリ・semver依存解決・モジュールのホットリロード・非同期キャンセル・ワーカースレッド並列処理・完全なIDEデバッガ・言語サーバー・形式的に健全な静的型システム。
+未実装機能：ネイティブコードコンパイル・バイトコード最適化・単一継承を超える継承・staticメソッド・アクセス修飾子・インターフェース/トレイト・公開パッケージレジストリ・semver依存解決・モジュールのホットリロード・非同期タスクキャンセル・ワーカースレッド並列処理・完全なIDEデバッガ・LSPのワークスペース索引/複数ファイルリネーム・形式的に健全な静的型システム。

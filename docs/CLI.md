@@ -37,6 +37,7 @@ On Windows, the repository also includes a PowerShell 5.1 launcher / Windowsで�
 | `astra vm-file <file.ab.json>` | Validate and execute saved bytecode. / 保存済みバイトコードを検証して実行します。 |
 | `astra debug <file.astra>` | Step through interpreter execution. / インタプリタをステップ実行します。 |
 | `astra lsp` | Start the stdio Language Server Protocol service. / 標準入出力でLSPサーバーを起動します。 |
+| `astra test <file.astra>` | Run top-level `test_<name>` functions and return a failing exit code if any test fails. / トップレベルの `test_<名前>` 関数を実行し、失敗があれば非ゼロ終了コードを返します。 |
 | `astra format <file.astra>` | Write formatted source to standard output. / 整形結果を標準出力へ出します。 |
 | `astra format <file.astra> --write` | Rewrite the file. / ファイルを整形結果で上書きします。 |
 | `astra format <file.astra> --check` | Exit with an error if indentation is not canonical. / 字下げが標準形式でない場合はエラー終了します。 |
@@ -46,6 +47,30 @@ On Windows, the repository also includes a PowerShell 5.1 launcher / Windowsで�
 | `astra pkg remove <name>` | Remove a package unless another installed package depends on it. / 他パッケージから必要とされていない場合に削除します。 |
 | `astra --version` | Print the CLI version. / CLIバージョンを表示します。 |
 | `astra --help` | Print command help. / コマンドヘルプを表示します。 |
+
+## ASTRA test framework / ASTRAテストフレームワーク
+
+Import `std/test` and declare top-level zero-argument functions named `test_<name>`. Run them with `astra test file.astra`. Tests run in deterministic name order; a failed case is reported but does not prevent later cases from running. The process exits with code 1 if any test fails or if no test functions are found. `std/test` provides `assert`, `equal`, `notEqual`, `deepEqual`, `contains` and `fail`.
+
+`std/test` をimportし、トップレベルに引数なしの `test_<名前>` 関数を定義します。`astra test file.astra` で実行できます。テストは名前順で実行され、失敗したケースがあっても後続を続けます。1件でも失敗、またはテスト関数がない場合は終了コード1です。`std/test` は `assert`・`equal`・`notEqual`・`deepEqual`・`contains`・`fail` を提供します。
+
+```astra
+import "std/test" as test
+
+fn test_addition()
+  test.equal(2 + 2, 4)
+end
+```
+
+## Standard library additions / 標準ライブラリの追加
+
+- `std/fs`: `readText`, `writeText`, `exists`, `list`. Access is restricted to the project directory; symlink traversal is rejected. Writes require an existing parent directory.
+- `std/path`: `join`, `resolve`, `normalize`, `basename`, `dirname`, `extname`, `isAbsolute`, `relative`.
+- `std/time`: `now`, `unix`, `iso`, `parse`.
+- `std/csv`: `parse` and `stringify`, including quoted fields and doubled quotes.
+- `std/http`: asynchronous `get(url, timeoutMs?)` and `post(url, body, contentType?, timeoutMs?)`. Only HTTP/HTTPS are accepted; timeout is 1–30,000 ms. Responses are maps with `status`, `ok`, `body` and `headers`.
+
+`std/fs` のファイル操作はプロジェクトディレクトリ内に限定し、シンボリックリンク経由のアクセスを拒否します。書き込み先の親ディレクトリは事前に必要です。`std/http` はHTTP/HTTPSのみを扱い、タイムアウトは1～30,000ミリ秒です。
 
 ## Language Server Protocol / 言語サーバー
 
