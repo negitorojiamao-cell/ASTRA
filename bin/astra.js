@@ -89,7 +89,7 @@ async function projectContext(sourceDir){
 }
 async function debugProgram(program,context){
   const rl=createInterface({input:stdin,output:stdout});
-  let mode="step",quit=false,overDepth=0,overStep=0;
+  let mode="step",quit=false,overDepth=0,overStep=0,lastBreakpointLine=null;
   const breakpoints=new Set(),watches=new Set();
   const shown=value=>{
     if(value?.kind==="user-function")return "<function "+(value.declaration?.name??"anonymous")+">";
@@ -114,7 +114,9 @@ async function debugProgram(program,context){
     ...context,
     debugger:async(event,runtime)=>{
       if(quit)throw new Error("Debug session terminated");
-      const breakpoint=Number.isInteger(event.line)&&breakpoints.has(event.line);
+      if(Number.isInteger(event.line)&&event.line!==lastBreakpointLine)lastBreakpointLine=null;
+      const breakpoint=Number.isInteger(event.line)&&breakpoints.has(event.line)&&event.line!==lastBreakpointLine;
+      if(breakpoint)lastBreakpointLine=event.line;
       const shouldPause=mode==="step"||(mode==="over"&&event.step>overStep&&event.nodeDepth<=overDepth)||breakpoint;
       if(!shouldPause)return;
       mode="pause";
