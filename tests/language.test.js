@@ -1534,7 +1534,7 @@ test("supports union types in aliases, parameters, returns and generic collectio
     "speak echo(null)",
     "speak items.length",
     "speak numeric"
-  ].join("\\n");
+  ].join("\n");
   const ast=parse(source),interpreterOutput=[],vmOutput=[];
   assert.equal(new TypeChecker().check(ast).ok,true);
   await new Interpreter(value=>interpreterOutput.push(value)).run(ast);
@@ -1555,7 +1555,7 @@ test("union collection constraints survive dynamic aliases in interpreter and VM
     'value items: array<number | string> := [1, "two"]',
     "value dynamic: any := items",
     "dynamic.push(true)"
-  ].join("\\n");
+  ].join("\n");
   await assert.rejects(execute(source),/Type error: expected number \\| string/);
   assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/type error, expected number \\| string/i);
 });
