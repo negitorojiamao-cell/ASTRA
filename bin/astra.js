@@ -11,6 +11,7 @@ import { BytecodeCompiler, VirtualMachine, validateBytecode } from "../src/bytec
 import { PackageManager } from "../src/package-manager.js";
 import { formatSource } from "../src/formatter.js";
 import { startLanguageServer } from "../src/lsp.js";
+import { optimizeBytecode } from "../src/optimizer.js";
 
 const VERSION="1.0.0";
 const HELP=`ASTRA ${VERSION} - interpreted language with a bytecode VM
@@ -18,8 +19,8 @@ const HELP=`ASTRA ${VERSION} - interpreted language with a bytecode VM
 Usage:
   astra run <file.astra>       Execute with the interpreter
   astra check <file.astra>     Parse and perform static checks
-  astra compile <file.astra>   Compile VM-supported syntax to JSON bytecode
-  astra vm <file.astra>        Compile and execute using the stack VM
+  astra compile <file.astra> [--optimize] Compile VM-supported syntax to JSON bytecode
+  astra vm <file.astra> [--optimize] Compile and execute using the stack VM
   astra vm-file <file.ab.json> Execute a validated bytecode file
   astra debug <file.astra>     Interactive debugger (breakpoints, step over, watch, stack)
   astra lsp                    Start the Language Server Protocol server
@@ -253,21 +254,26 @@ async function main(){
   }
   if(command==="compile"){
     try{
-      const bytecode=new BytecodeCompiler().compile(program);
+      let bytecode=new BytecodeCompiler().compile(program);
       new TypeChecker().check(program);
-      const destination=resolve(args[1]??file.replace(/\.astra$/i,".ab.json"));
+      const optimized=args.includes("--optimize");
+      if(optimized)bytecode=optimizeBytecode(bytecode);
+      const output=args.slice(1).find(value=>!value.startsWith("--"));
+      const destination=resolve(output??file.replace(/\.astra$/i,".ab.json"));
       await writeFile(destination,JSON.stringify({format:"ASTRA-BYTECODE",version:1,source:file,instructions:bytecode},null,2)+"\n","utf8");
-      console.log("Compiled",bytecode.length,"instructions to",destination);
+      console.log("Compiled",bytecode.length,"instructions"+(optimized?" (optimized)":"")+" to",destination);
     }catch(error){throw fileDiagnostic(error,absolute);}
     return;
   }
   if(command==="vm"){
     const context=await projectContext(dirname(absolute));
     try{
-      const code=new BytecodeCompiler().compile(program);
+      let code=new BytecodeCompiler().compile(program);
       new TypeChecker().check(program);
+      const optimized=args.includes("--optimize");
+      if(optimized)code=optimizeBytecode(code);
       const result=await new VirtualMachine(console.log,{...context,baseDir:dirname(absolute)}).runAsync(code);
-      console.log("VM finished in",result.steps,"steps");
+      console.log("VM finished in",result.steps,"steps"+(optimized?" (optimized)":""));
     }catch(error){throw fileDiagnostic(error,absolute);}
     return;
   }
