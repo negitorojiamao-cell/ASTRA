@@ -541,7 +541,7 @@ export class VirtualMachine {
     }
   }
   checkCollectionMutation(value,key,item){
-    for(constraint of this.collectionConstraints.get(value)??[]){
+    for(const constraint of this.collectionConstraints.get(value)??[]){
       if(constraint.kind==="array")this.checkRuntimeType(item,constraint.itemType);
       else if(constraint.kind==="map"){
         this.checkRuntimeType(key,constraint.keyType);

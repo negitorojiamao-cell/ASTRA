@@ -397,6 +397,18 @@ test("typed collections stay protected through dynamic aliases in interpreter an
     assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/type error/i);
   }
 });
+test("generic collection parameters retain concrete runtime mutation constraints",async()=>{
+  const source=[
+    "fn identityItems<T>(items: array<T>): array<T>",
+    "return items",
+    "end",
+    "value numbers := identityItems([1])",
+    "value dynamic: any := numbers",
+    'dynamic.push("bad")'
+  ].join("\n");
+  await assert.rejects(execute(source),/Type error/);
+  assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/type error/i);
+});
 test("Map.get returns null for missing keys in interpreter and VM",async()=>{
   const source='value data := {"present": 7}\nspeak data.get("missing")';
   const interpreted=await execute(source),output=[];
