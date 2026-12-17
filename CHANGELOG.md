@@ -1,3 +1,19 @@
+## [Unreleased] — type-safety and checker correctness
+
+### Fixed
+
+- Recognize nested function and class declarations in lexical scopes, including recursive nested closures.
+- Diagnose assignments to undeclared names and duplicate declarations instead of silently accepting them.
+- Preserve the declared class type of `self` in methods so instance-field assignments can be checked.
+- Treat mutable generic arrays and maps invariantly to prevent unsafe widening.
+- Retain runtime element/key/value constraints on typed collections across aliases, including `any`, and enforce them for indexed writes, collection methods and standard array helpers.
+- Make `Map.get` return `null` for absent keys consistently in the interpreter and VM.
+- Improve static type extraction for `list<T>`, `Map<K, V>` and `promise<T>`.
+
+### Tests
+
+- Add regression coverage for closures, lexical shadowing, invalid assignments, mutable collection aliases and missing map keys.
+
 ## [Unreleased] — static typing and VM parity / 静的型検査・VM互換性
 
 ### Improved / 改善

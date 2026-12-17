@@ -452,6 +452,7 @@ export class VirtualMachine {
     this.trace=options.trace??null;
     this.typeAliases=options.typeAliases??new Map();
     this.classTypes=options.classTypes??new Map();
+    this.collectionConstraints=options.collectionConstraints??new WeakMap();
   }
   run(code){
     validateBytecode(code);
@@ -476,7 +477,7 @@ export class VirtualMachine {
     const runner=new VirtualMachine(this.output,{
       maxSteps:this.maxSteps,budget:this.budget,baseDir:this.baseDir,projectDir:this.projectDir,
       dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,
-      typeAliases:this.typeAliases,classTypes:this.classTypes
+      typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
     });
     if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA VM: call-depth limit exceeded");}
     try{
@@ -522,6 +523,22 @@ export class VirtualMachine {
       for(const [key,item] of value){this.inferRuntimeGeneric(args[0],key,bindings,typeParams);this.inferRuntimeGeneric(args[1],item,bindings,typeParams);}
     }
   }
+  rememberCollectionConstraint(value,constraint){
+    const constraints=this.collectionConstraints.get(value)??[];
+    const signature=JSON.stringify(constraint);
+    if(!constraints.some(item=>JSON.stringify(item)===signature)){
+      constraints.push(constraint);this.collectionConstraints.set(value,constraints);
+    }
+  }
+  checkCollectionMutation(value,key,item){
+    for(constraint of this.collectionConstraints.get(value)??[]){
+      if(constraint.kind==="array")this.checkRuntimeType(item,constraint.itemType);
+      else if(constraint.kind==="map"){
+        this.checkRuntimeType(key,constraint.keyType);
+        this.checkRuntimeType(item,constraint.valueType);
+      }
+    }
+  }
   checkRuntimeType(value,annotation,bindings=new Map(),typeParams=new Set(),seen=new Set()){
     if(!annotation||annotation==="any")return;
     if(bindings.has(annotation))return this.checkRuntimeType(value,bindings.get(annotation),new Map(),new Set(),seen);
@@ -535,11 +552,13 @@ export class VirtualMachine {
       const base=generic[1].toLowerCase(),args=splitVMTypeArgs(generic[2]);
       if(base==="array"||base==="list"){
         if(!Array.isArray(value))throw new Error("ASTRA VM: type error, expected "+annotation);
+        this.rememberCollectionConstraint(value,{kind:"array",itemType:args[0]});
         for(const item of value)this.checkRuntimeType(item,args[0],bindings,typeParams,new Set(seen));
         return;
       }
       if(base==="map"){
         if(!(value instanceof Map))throw new Error("ASTRA VM: type error, expected "+annotation);
+        this.rememberCollectionConstraint(value,{kind:"map",keyType:args[0],valueType:args[1]});
         for(const [key,item] of value){
           this.checkRuntimeType(key,args[0],bindings,typeParams,new Set(seen));
           this.checkRuntimeType(item,args[1],bindings,typeParams,new Set(seen));
@@ -623,7 +642,13 @@ export class VirtualMachine {
         case "BINARY":{const b=pop(),v=pop();stack.push(this.binary(a[0],v,b));break;}
         case "BUILD_ARRAY":{const items=stack.splice(stack.length-a[0],a[0]);stack.push(items);break;}
         case "BUILD_MAP":{const values=stack.splice(stack.length-a[0]*2,a[0]*2),m=new Map();for(let i=0;i<values.length;i+=2)m.set(values[i],values[i+1]);stack.push(m);break;}
-        case "SET_INDEX":{const value=pop(),i=pop(),obj=pop();if(obj instanceof Map)obj.set(i,value);else if(Array.isArray(obj)&&Number.isInteger(i)&&i>=0&&i<obj.length)obj[i]=value;else throw new Error("ASTRA VM: invalid index assignment");break;}
+        case "SET_INDEX":{
+          const value=pop(),i=pop(),obj=pop();
+          if(obj instanceof Map){this.checkCollectionMutation(obj,i,value);obj.set(i,value);}
+          else if(Array.isArray(obj)&&Number.isInteger(i)&&i>=0&&i<obj.length){this.checkCollectionMutation(obj,null,value);obj[i]=value;}
+          else throw new Error("ASTRA VM: invalid index assignment");
+          break;
+        }
         case "SET_MEMBER":{const value=pop(),obj=pop();if(obj?.kind!=="bytecode-instance")throw new Error("ASTRA VM: member assignment requires an instance");obj.fields.set(a[0],value);break;}
         case "GET_INDEX":{const i=pop(),obj=pop();if(obj instanceof Map){if(!obj.has(i))throw new Error("ASTRA VM: missing map key");stack.push(obj.get(i));}else{if(!Array.isArray(obj)&&typeof obj!=="string")throw new Error("ASTRA VM: value is not indexable");if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("ASTRA VM: index out of range");stack.push(obj[i]);}break;}
         case "GET_MEMBER":{
@@ -635,8 +660,8 @@ export class VirtualMachine {
           else if(obj instanceof Map&&["size","length"].includes(a[0]))stack.push(obj.size);
           else if(obj instanceof Map){
             const methods={
-              get:{min:1,max:1,fn:args=>obj.get(args[0])},
-              set:{min:2,max:2,fn:args=>{obj.set(args[0],args[1]);return obj;}},
+              get:{min:1,max:1,fn:args=>obj.has(args[0])?obj.get(args[0]):null},
+              set:{min:2,max:2,fn:args=>{this.checkCollectionMutation(obj,args[0],args[1]);obj.set(args[0],args[1]);return obj;}},
               has:{min:1,max:1,fn:args=>obj.has(args[0])},
               delete:{min:1,max:1,fn:args=>obj.delete(args[0])},
               keys:{min:0,max:0,fn:()=>Array.from(obj.keys())},
@@ -648,7 +673,7 @@ export class VirtualMachine {
             stack.push({kind:"bytecode-native-function",name:"map."+a[0],...method});
           }else if(Array.isArray(obj)){
             const methods={
-              push:{min:1,max:1,fn:args=>{obj.push(args[0]);return obj.length;}},
+              push:{min:1,max:1,fn:args=>{this.checkCollectionMutation(obj,null,args[0]);obj.push(args[0]);return obj.length;}},
               pop:{min:0,max:0,fn:()=>obj.pop()},
               includes:{min:1,max:1,fn:args=>obj.includes(args[0])},
               join:{min:0,max:1,fn:args=>obj.join(args[0]??",")},
@@ -801,7 +826,7 @@ export class VirtualMachine {
     }
     if(source==="std/array"){
       add("length",1,1,args=>{if(!Array.isArray(args[0]))throw new Error("ASTRA VM: array.length expects an array");return args[0].length;});
-      add("push",2,2,args=>{if(!Array.isArray(args[0]))throw new Error("ASTRA VM: array.push expects an array");args[0].push(args[1]);return args[0].length;});
+      add("push",2,2,args=>{if(!Array.isArray(args[0]))throw new Error("ASTRA VM: array.push expects an array");this.checkCollectionMutation(args[0],null,args[1]);args[0].push(args[1]);return args[0].length;});
       add("pop",1,1,args=>{if(!Array.isArray(args[0]))throw new Error("ASTRA VM: array.pop expects an array");return args[0].pop();});
       add("sort",1,1,args=>{if(!Array.isArray(args[0]))throw new Error("ASTRA VM: array.sort expects an array");return [...args[0]].sort((x,y)=>typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)));});
       add("reverse",1,1,args=>{if(!Array.isArray(args[0]))throw new Error("ASTRA VM: array.reverse expects an array");return [...args[0]].reverse();});
@@ -893,7 +918,7 @@ export class VirtualMachine {
       const child=new VirtualMachine(this.output,{
         maxSteps:this.maxSteps,budget:this.budget,baseDir:dirname(realPath),projectDir:this.projectDir,
         dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,
-        typeAliases:this.typeAliases,classTypes:this.classTypes
+        typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
       });
       const result=await child.runAsync(code);
       for(const node of program.body){
@@ -943,7 +968,7 @@ export class VirtualMachine {
       const child=new VirtualMachine(this.output,{
         maxSteps:this.maxSteps,baseDir:dirname(realPath),projectDir:this.projectDir,
         dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,
-        typeAliases:this.typeAliases,classTypes:this.classTypes
+        typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
       });
       const result=child.run(code);
       for(const node of program.body){

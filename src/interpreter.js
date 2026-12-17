@@ -22,7 +22,7 @@ const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));ret
 export class Interpreter {
   constructor(output=console.log,options={}){
     this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;
-    this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();
+    this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();this.collectionConstraints=options.collectionConstraints??new WeakMap();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"],["list","array"],["task","task"],["promise","task"]]);
   }
   async run(program){
@@ -106,12 +106,20 @@ export class Interpreter {
     if(obj?.kind==="instance"){if(obj.fields.has(key))return obj.fields.get(key);const method=this.getMethod(obj.klass,key);if(method)return{kind:"bound-method",fn:method,receiver:obj};throw new Error("Class '"+obj.klass.name+"' has no member '"+key+"'");}
     if(obj instanceof Map){
       if(key==="size"||key==="length")return obj.size;
-      const methods={get:{min:1,max:1,fn:a=>obj.get(a[0])},set:{min:2,max:2,fn:a=>{obj.set(a[0],a[1]);return obj;}},has:{min:1,max:1,fn:a=>obj.has(a[0])},delete:{min:1,max:1,fn:a=>obj.delete(a[0])},keys:{min:0,max:0,fn:()=>Array.from(obj.keys())},values:{min:0,max:0,fn:()=>Array.from(obj.values())},entries:{min:0,max:0,fn:()=>Array.from(obj.entries())}};
+      const methods={
+        get:{min:1,max:1,fn:a=>obj.has(a[0])?obj.get(a[0]):null},
+        set:{min:2,max:2,fn:a=>{this.checkCollectionMutation(obj,a[0],a[1]);obj.set(a[0],a[1]);return obj;}},
+        has:{min:1,max:1,fn:a=>obj.has(a[0])},
+        delete:{min:1,max:1,fn:a=>obj.delete(a[0])},
+        keys:{min:0,max:0,fn:()=>Array.from(obj.keys())},
+        values:{min:0,max:0,fn:()=>Array.from(obj.values())},
+        entries:{min:0,max:0,fn:()=>Array.from(obj.entries())}
+      };
       if(methods[key])return{kind:"native-function",name:"map."+key,...methods[key]};
     }
     if(Array.isArray(obj)){
       if(key==="length")return obj.length;
-      const methods={push:{min:1,max:1,fn:a=>{obj.push(a[0]);return obj.length;}},pop:{min:0,max:0,fn:()=>obj.pop()},includes:{min:1,max:1,fn:a=>obj.includes(a[0])},join:{min:0,max:1,fn:a=>obj.join(a[0]??",")},slice:{min:0,max:2,fn:a=>obj.slice(a[0]??0,a[1])}};
+      const methods={push:{min:1,max:1,fn:a=>{this.checkCollectionMutation(obj,null,a[0]);obj.push(a[0]);return obj.length;}},pop:{min:0,max:0,fn:()=>obj.pop()},includes:{min:1,max:1,fn:a=>obj.includes(a[0])},join:{min:0,max:1,fn:a=>obj.join(a[0]??",")},slice:{min:0,max:2,fn:a=>obj.slice(a[0]??0,a[1])}};
       if(methods[key])return{kind:"native-function",name:"array."+key,...methods[key]};
     }
     if(typeof obj==="string"){
@@ -123,7 +131,14 @@ export class Interpreter {
   }
   async assignTarget(target,op,value){
     if(target.type==="Variable"){const old=this.env.get(target.name),v=op==="="?value:this.binary(op[0],old,value);this.checkType(v,this.env.typeOf(target.name));this.env.assign(target.name,v);return;}
-    if(target.type==="Index"){const obj=await this.evaluate(target.object),i=await this.evaluate(target.index);if(obj instanceof Map){obj.set(i,value);return;}if(!Array.isArray(obj))throw new Error("Index assignment requires an array or map");if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("Array index out of range");obj[i]=op==="="?value:this.binary(op[0],obj[i],value);return;}
+    if(target.type==="Index"){
+      const obj=await this.evaluate(target.object),i=await this.evaluate(target.index);
+      if(obj instanceof Map){this.checkCollectionMutation(obj,i,value);obj.set(i,value);return;}
+      if(!Array.isArray(obj))throw new Error("Index assignment requires an array or map");
+      if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("Array index out of range");
+      const next=op==="="?value:this.binary(op[0],obj[i],value);
+      this.checkCollectionMutation(obj,null,next);obj[i]=next;return;
+    }
     if(target.type==="Member"){const obj=await this.evaluate(target.object);if(obj?.kind!=="instance")throw new Error("Only instances have assignable fields");const old=obj.fields.get(target.property);obj.fields.set(target.property,op==="="?value:this.binary(op[0],old,value));return;}
     throw new Error("Invalid assignment target");
   }
@@ -139,7 +154,7 @@ export class Interpreter {
     throw new Error("Value is not callable");
   }
   async invokeAsync(fn,args,receiver=null){
-    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,budget:this.budget});
+    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,budget:this.budget,collectionConstraints:this.collectionConstraints});
     isolated.types=new Map(this.types);
     isolated.genericBindings=new Map(this.genericBindings);
     return await isolated.callUser(fn,args,receiver);
@@ -226,7 +241,7 @@ export class Interpreter {
       this.moduleCache.set(path,mod);this.loadingModules.add(path);
       try{
         const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();
-        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path,budget:this.budget});
+        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path,budget:this.budget,collectionConstraints:this.collectionConstraints});
         for(const statement of program.body){await child.execute(statement);if(statement.exported){if(["Declare","Function","Class"].includes(statement.type))mod.exports[statement.name]=child.env.get(statement.name);if(["Class","TypeAlias"].includes(statement.type))mod.types[statement.name]=child.types.get(statement.name);}}
       }catch(error){this.moduleCache.delete(path);throw error;}
       finally{this.loadingModules.delete(path);}
@@ -238,7 +253,7 @@ export class Interpreter {
     const mod={kind:"module",exports:{}},native=(name,min,max,fn)=>({kind:"native-function",name:source+"."+name,min,max,fn}),add=(name,min,max,fn)=>mod.exports[name]=native(name,min,max,fn);
     if(source==="std/math"){for(const [n,f] of Object.entries({abs:Math.abs,floor:Math.floor,ceil:Math.ceil,round:Math.round,sqrt:Math.sqrt,sin:Math.sin,cos:Math.cos,tan:Math.tan,log:Math.log,exp:Math.exp}))add(n,1,1,a=>f(this.number(a[0])));for(const [n,f] of Object.entries({min:Math.min,max:Math.max,pow:Math.pow}))add(n,2,2,a=>f(...a.map(v=>this.number(v))));mod.exports.PI=Math.PI;mod.exports.E=Math.E;return mod;}
     if(source==="std/text"){add("length",1,1,a=>String(a[0]).length);add("upper",1,1,a=>String(a[0]).toUpperCase());add("lower",1,1,a=>String(a[0]).toLowerCase());add("trim",1,1,a=>String(a[0]).trim());add("contains",2,2,a=>String(a[0]).includes(String(a[1])));add("split",2,2,a=>String(a[0]).split(String(a[1])));add("join",2,2,a=>{if(!Array.isArray(a[0]))throw new Error("text.join expects an array");return a[0].join(String(a[1]));});return mod;}
-    if(source==="std/array"){add("length",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.length expects an array");return a[0].length;});add("push",2,2,a=>{if(!Array.isArray(a[0]))throw new Error("array.push expects an array");a[0].push(a[1]);return a[0].length;});add("pop",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.pop expects an array");return a[0].pop();});add("sort",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.sort expects an array");return [...a[0]].sort((x,y)=>typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)));});add("reverse",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.reverse expects an array");return [...a[0]].reverse();});return mod;}
+    if(source==="std/array"){add("length",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.length expects an array");return a[0].length;});add("push",2,2,a=>{if(!Array.isArray(a[0]))throw new Error("array.push expects an array");this.checkCollectionMutation(a[0],null,a[1]);a[0].push(a[1]);return a[0].length;});add("pop",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.pop expects an array");return a[0].pop();});add("sort",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.sort expects an array");return [...a[0]].sort((x,y)=>typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)));});add("reverse",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.reverse expects an array");return [...a[0]].reverse();});return mod;}
     if(source==="std/random"){return{kind:"module",exports:{random:{kind:"native-function",name:"random",min:0,max:0,fn:()=>Math.random()},integer:{kind:"native-function",name:"integer",min:2,max:2,fn:a=>{const min=this.number(a[0]),max=this.number(a[1]);if(!Number.isInteger(min)||!Number.isInteger(max)||max<min)throw new Error("random.integer expects integer min <= max");return Math.floor(Math.random()*(max-min+1))+min;}}}};}
     if(source==="std/json"){
       const toAstra=value=>{
@@ -273,6 +288,22 @@ export class Interpreter {
     if(source==="std/async"){return{kind:"module",exports:{sleep:{kind:"async-native-function",name:"async.sleep",min:1,max:1,fn:a=>new Promise(resolve=>setTimeout(resolve,Math.max(0,Math.min(30000,this.number(a[0])))))},resolve:{kind:"async-native-function",name:"async.resolve",min:1,max:1,fn:a=>Promise.resolve(a[0])}}};}
     return null;
   }
+  checkCollectionMutation(value,key,item){
+    for(const constraint of this.collectionConstraints.get(value)??[]){
+      if(constraint.kind==="array")this.checkType(item,constraint.itemType);
+      else if(constraint.kind==="map"){
+        this.checkType(key,constraint.keyType);
+        this.checkType(item,constraint.valueType);
+      }
+    }
+  }
+  rememberCollectionConstraint(value,constraint){
+    const constraints=this.collectionConstraints.get(value)??[];
+    const signature=JSON.stringify(constraint);
+    if(!constraints.some(item=>JSON.stringify(item)===signature)){
+      constraints.push(constraint);this.collectionConstraints.set(value,constraints);
+    }
+  }
   validateTypeAnnotation(annotation){
     if(typeof annotation!=="string"||!annotation)throw new Error("Invalid type annotation");
     const match=annotation.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:<(.+)>)?$/);
@@ -294,10 +325,12 @@ export class Interpreter {
       const base=match[1].toLowerCase(),args=splitTypeArgs(match[2]);
       if(base==="array"||base==="list"){
         if(!Array.isArray(value))throw new Error("Type error: expected "+annotation);
+        this.rememberCollectionConstraint(value,{kind:"array",itemType:args[0]});
         for(const item of value)this.checkType(item,args[0]);return;
       }
       if(base==="map"){
         if(!(value instanceof Map))throw new Error("Type error: expected "+annotation);
+        this.rememberCollectionConstraint(value,{kind:"map",keyType:args[0],valueType:args[1]??"any"});
         for(const [key,item] of value){this.checkType(key,args[0]);this.checkType(item,args[1]??"any");}return;
       }
       if(base==="task"||base==="promise"){
