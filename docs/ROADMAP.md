@@ -12,8 +12,8 @@ This roadmap separates verified current capabilities from proposed next work. A 
   実行時型注釈、ジェネリック関数、クラス、例外、非同期タスク。
 - Local file modules and local-folder package management.  
   ローカルファイルモジュールとローカルフォルダ方式のパッケージ管理。
-- Best-effort static checker with union annotations, AST step debugger and subset bytecode VM.  
-  Union型注釈に対応した補助的な静的チェッカー、ASTステップデバッガ、一部構文対応のバイトコードVM。
+- Best-effort static checker with union annotations, AST step debugger, subset bytecode VM and a stdio LSP server.  
+  Union型注釈に対応した補助的な静的チェッカー、ASTステップデバッガ、一部構文対応のバイトコードVM、標準入出力方式のLSPサーバー。
 - CI: Node.js 18/20/22 on both Linux and Windows.  
   CI：LinuxとWindows双方のNode.js 18/20/22。
 
@@ -25,11 +25,13 @@ This roadmap separates verified current capabilities from proposed next work. A 
 - Windows PowerShell 5.1 ZIP launcher and debugger variable inspection.
 - A syntax-validating formatter for two-space block indentation; expression spacing and line wrapping are intentionally unchanged.
 - Package mutation checks verify lockfile integrity before add/remove and prevent removal of a package required by another installed package.
+- A stdio LSP server provides syntax/type diagnostics, basic completion, hover, same-document definition lookup and document symbols.
 
 ## Remaining reliability work / 残る信頼性課題
 
 - Property-based/fuzz testing, stable machine-readable error codes and broader hostile-bytecode validation remain open.
-- The formatter validates syntax and normalizes block indentation only; full expression formatting and editor integration remain open.
+- The formatter validates syntax and normalizes block indentation only; full expression formatting and formatter-driven editor actions remain open.
+- The LSP is an initial single-document implementation; workspace indexing, import-aware cross-file navigation, rename/refactoring, code actions and editor extension packaging remain open.
 - The static checker remains best-effort and is not a formally sound type system; basic union annotations are implemented, while flow-sensitive narrowing and complete definite-assignment analysis remain open.
 - Package resolution is local-folder based and requires exact version pins. Semantic-version ranges, remote registry access, package signing and reproducible remote fetches are not implemented.
 - Native compilation, optimization, worker-thread parallelism, cancellation, a language server and a full IDE debugger remain outside this milestone.
@@ -57,8 +59,8 @@ This roadmap separates verified current capabilities from proposed next work. A 
   標準スタイルに基づくコードフォーマッターを追加する。
 - Improve diagnostics with source spans and actionable suggestions.  
   ソース位置と修正候補を含む診断を強化する。
-- Add a language server for editor diagnostics and completion.  
-  エディタ向け診断・補完を提供する言語サーバーを追加する。
+- Extend the initial language server with workspace indexing, cross-file navigation, rename/refactoring and code actions.  
+  初期版の言語サーバーを拡張し、ワークスペース索引・複数ファイル間ジャンプ・リネーム/リファクタリング・コードアクションを追加する。
 - Add debugger breakpoints, variable inspection and stack traces.  
   ブレークポイント・変数確認・スタックトレースをデバッガに追加する。
 

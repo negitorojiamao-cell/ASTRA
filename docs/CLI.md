@@ -36,6 +36,7 @@ On Windows, the repository also includes a PowerShell 5.1 launcher / Windowsで�
 | `astra vm <file.astra>` | Compile and execute on the stack VM. The CLI uses the async-capable VM API. / スタックVMでコンパイル・実行します。非同期対応APIを利用します。 |
 | `astra vm-file <file.ab.json>` | Validate and execute saved bytecode. / 保存済みバイトコードを検証して実行します。 |
 | `astra debug <file.astra>` | Step through interpreter execution. / インタプリタをステップ実行します。 |
+| `astra lsp` | Start the stdio Language Server Protocol service. / 標準入出力でLSPサーバーを起動します。 |
 | `astra format <file.astra>` | Write formatted source to standard output. / 整形結果を標準出力へ出します。 |
 | `astra format <file.astra> --write` | Rewrite the file. / ファイルを整形結果で上書きします。 |
 | `astra format <file.astra> --check` | Exit with an error if indentation is not canonical. / 字下げが標準形式でない場合はエラー終了します。 |
@@ -45,6 +46,12 @@ On Windows, the repository also includes a PowerShell 5.1 launcher / Windowsで�
 | `astra pkg remove <name>` | Remove a package unless another installed package depends on it. / 他パッケージから必要とされていない場合に削除します。 |
 | `astra --version` | Print the CLI version. / CLIバージョンを表示します。 |
 | `astra --help` | Print command help. / コマンドヘルプを表示します。 |
+
+## Language Server Protocol / 言語サーバー
+
+Start the language server from the project root or configure your editor to launch `node ./bin/astra.js lsp` (or the installed `astra lsp` command) using stdio. The current server supports full-document synchronization, syntax and static-type diagnostics, basic keyword/type/symbol completion, hover details, same-document definition lookup, and document symbols. It does not yet provide workspace-wide indexing, import-aware cross-file navigation, rename/refactoring, or code actions.
+
+エディタ側のLSPクライアントから標準入出力方式で `node ./bin/astra.js lsp`（またはインストール済みの `astra lsp`）を起動します。現時点では全文同期、構文・静的型診断、キーワード・型・識別子補完、ホバー情報、同一ファイル内の定義ジャンプ、ドキュメントシンボルに対応します。ワークスペース全体の索引、importをまたぐ複数ファイル間ジャンプ、リネーム・リファクタリング、コードアクションは未対応です。
 
 ## VM execution / VMでの実行
 

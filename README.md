@@ -172,6 +172,10 @@ The interpreter currently implements:
 
 The stack bytecode VM has a separate compiler, validator and runtime. It supports a documented subset of the language. See the [language specification](docs/LANGUAGE_SPEC.md) for exact syntax and VM coverage.
 
+## Editor integration (LSP)
+
+ASTRA includes a stdio Language Server Protocol service. Configure an LSP client to start `node ./bin/astra.js lsp` from the repository root. It currently provides syntax/type diagnostics, basic completion, hover, same-file definition lookup and document symbols. Workspace-wide indexing, cross-file navigation, rename/refactoring and code actions are not implemented yet.
+
 ## CLI reference
 
 From the extracted project folder:

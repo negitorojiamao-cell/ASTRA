@@ -1,3 +1,15 @@
+## [Unreleased] — Language Server Protocol
+
+### Added
+
+- Add a dependency-free stdio LSP server with full-document sync, parser/type-checker diagnostics, completion, hover, same-document definition lookup and document symbols.
+- Add the `astra lsp` CLI entry point and package export.
+- Preserve lexical completion candidates while the current document contains incomplete syntax.
+
+### Tests
+
+- Add LSP protocol tests for initialization, syntax/type diagnostics, completion and definition lookup.
+
 ## [Unreleased] — union type annotations
 
 ### Added
