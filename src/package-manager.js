@@ -6,7 +6,7 @@ const VALID=/^[a-z][a-z0-9_-]{0,39}$/;
 const VALID_VERSION=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 function parseVersion(value){
   if(typeof value!=="string")return null;
-  const match=value.match(/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-([0-9A-Za-z.-]+))?(?:\\+([0-9A-Za-z.-]+))?$/);
+  const match=value.match(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$/);
   if(!match)return null;
   return {major:Number(match[1]),minor:Number(match[2]),patch:Number(match[3]),prerelease:match[4]??null};
 }
@@ -19,7 +19,7 @@ function comparePrerelease(left,right){
     if(a[index]===undefined)return -1;
     if(b[index]===undefined)return 1;
     if(a[index]===b[index])continue;
-    const an=/^\\d+$/.test(a[index]),bn=/^\\d+$/.test(b[index]);
+    const an=/^\d+$/.test(a[index]),bn=/^\d+$/.test(b[index]);
     if(an&&bn)return Number(a[index])<Number(b[index])?-1:1;
     if(an!==bn)return an?-1:1;
     return a[index]<b[index]?-1:1;
@@ -36,13 +36,13 @@ function compareVersion(left,right){
 }
 function validRangeToken(token){
   if(token==="*"||/^[xX]$/.test(token))return true;
-  if(/^(?:\\^|~)[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/.test(token))return true;
-  if(/^(?:>=|<=|>|<|=)?[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/.test(token))return true;
-  if(/^(?:[0-9]+|[xX*])(?:\\.(?:[0-9]+|[xX*])){0,2}$/.test(token))return true;
+  if(/^(?:\^|~)[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(token))return true;
+  if(/^(?:>=|<=|>|<|=)?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(token))return true;
+  if(/^(?:[0-9]+|[xX*])(?:\.(?:[0-9]+|[xX*])){0,2}$/.test(token))return true;
   return false;
 }
 function assertVersionRange(value,label){
-  if(typeof value!=="string"||!value.trim()||!value.split(/\\s*\\|\\|\\s*/).every(group=>group.trim().split(/\\s+/).every(validRangeToken))){
+  if(typeof value!=="string"||!value.trim()||!value.split(/\s*\|\|\s*/).every(group=>group.trim().split(/\s+/).every(validRangeToken))){
     throw new Error(label+" must be an exact version or supported semver range (for example 1.2.3, ^1.2.0, ~1.2.0, >=1.0.0 <2.0.0, or 1.x)");
   }
   return value;
@@ -52,8 +52,8 @@ function satisfiesVersion(actual,range){
   assertVersionRange(range,"Version range");
   if(VALID_VERSION.test(range))return actual===range;
   const version=parseVersion(actual);
-  return range.split(/\\s*\\|\\|\\s*/).some(group=>{
-    const tokens=group.trim().split(/\\s+/);
+  return range.split(/\s*\|\|\s*/).some(group=>{
+    const tokens=group.trim().split(/\s+/);
     if(tokens.length===1){
       const token=tokens[0];
       if(token==="*"||/^[xX]$/.test(token))return version.prerelease===null;
@@ -84,11 +84,11 @@ function satisfiesVersion(actual,range){
     }
     const comparisons=tokens.map(token=>{
       const match=token.match(/^(>=|<=|>|<|=)?(.+)$/);
-      const operator=match[1]??"=",bound=match[2];
-      return {operator,bound};
+      return {operator:match[1]??"=",bound:match[2]};
     });
     const prereleaseAllowed=comparisons.some(({bound})=>{
-      const parsed=parseVersion(bound);return parsed?.prerelease!==null&&parsed?.major===version.major&&parsed?.minor===version.minor&&parsed?.patch===version.patch;
+      const parsed=parseVersion(bound);
+      return parsed?.prerelease!==null&&parsed?.major===version.major&&parsed?.minor===version.minor&&parsed?.patch===version.patch;
     });
     if(version.prerelease!==null&&!prereleaseAllowed)return false;
     return comparisons.every(({operator,bound})=>{
