@@ -474,9 +474,9 @@ export class TypeChecker {
       case "Member":{
         const obj=this.canonical(this.typeName(this.expression(n.object,scope,ctx)));
         if(typeof obj!=="string")return"any";
-        if((obj==="array"||obj.startsWith("array<"))&&n.property==="length")return"number";
+        if((obj==="array"||obj==="list"||obj.toLowerCase().startsWith("array<")||obj.toLowerCase().startsWith("list<"))&&n.property==="length")return"number";
         if((obj==="string"||obj.startsWith("string<"))&&n.property==="length")return"number";
-        if((obj==="map"||obj==="Map"||obj.startsWith("map<"))&&["size","length"].includes(n.property))return"number";
+        if((obj==="map"||obj==="Map"||obj.toLowerCase().startsWith("map<"))&&["size","length"].includes(n.property))return"number";
         const builtin=this.builtinMethod(obj,n.property);
         if(builtin)return builtin;
         if(this.classes.has(obj)){

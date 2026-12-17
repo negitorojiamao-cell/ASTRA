@@ -365,11 +365,11 @@ test("type checker validates nested closure declarations, self fields and unknow
     "return add(2)",
     "end",
     "value result: number := outer(40)"
-  ].join("\\n"));
+  ].join("\n"));
   assert.equal(new TypeChecker().check(closure).ok,true);
   assert.throws(()=>new TypeChecker().check(parse("missing = 1")),/Unknown identifier missing/);
-  assert.throws(()=>new TypeChecker().check(parse("value count := 1\\nvalue count := 2")),/already declared/);
-  assert.equal(new TypeChecker().check(parse('value count := 1\\nif true then\\nvalue count := "shadow"\\nend\\nspeak count')).ok,true);
+  assert.throws(()=>new TypeChecker().check(parse("value count := 1\nvalue count := 2")),/already declared/);
+  assert.equal(new TypeChecker().check(parse('value count := 1\nif true then\nvalue count := "shadow"\nend\nspeak count')).ok,true);
   assert.throws(()=>new TypeChecker().check(parse([
     "class Counter",
     "fn init(self, start: number)",
@@ -379,18 +379,18 @@ test("type checker validates nested closure declarations, self fields and unknow
     'self.count = "wrong"',
     "end",
     "end"
-  ].join("\\n"))),/member type number/);
+  ].join("\n"))),/member type number/);
 });
 test("mutable generic collection types are invariant",()=>{
-  assert.throws(()=>new TypeChecker().check(parse("value numbers: array<number> := [1]\\nvalue widened: array<any> := numbers")),/Cannot assign array<number> to array<any>/);
-  assert.throws(()=>new TypeChecker().check(parse('value scores: map<string, number> := {"Ada": 1}\\nvalue widened: map<any, any> := scores')),/Cannot assign map<string,number> to map<any,any>/);
+  assert.throws(()=>new TypeChecker().check(parse("value numbers: array<number> := [1]\nvalue widened: array<any> := numbers")),/Cannot assign array<number> to array<any>/);
+  assert.throws(()=>new TypeChecker().check(parse('value scores: map<string, number> := {"Ada": 1}\nvalue widened: map<any, any> := scores')),/Cannot assign map<string,number> to map<any,any>/);
 });
 test("typed collections stay protected through dynamic aliases in interpreter and VM",async()=>{
   const programs=[
-    'value numbers: array<number> := [1]\\nvalue dynamic: any := numbers\\ndynamic.push("bad")',
-    'value numbers: array<number> := [1]\\nvalue dynamic: any := numbers\\ndynamic[0] = "bad"',
-    'value scores: map<string, number> := {"Ada": 1}\\nvalue dynamic: any := scores\\ndynamic.set("Ada", "bad")',
-    'value scores: map<string, number> := {"Ada": 1}\\nvalue dynamic: any := scores\\ndynamic["Grace"] = "bad"'
+    'value numbers: array<number> := [1]\nvalue dynamic: any := numbers\ndynamic.push("bad")',
+    'value numbers: array<number> := [1]\nvalue dynamic: any := numbers\ndynamic[0] = "bad"',
+    'value scores: map<string, number> := {"Ada": 1}\nvalue dynamic: any := scores\ndynamic.set("Ada", "bad")',
+    'value scores: map<string, number> := {"Ada": 1}\nvalue dynamic: any := scores\ndynamic["Grace"] = "bad"'
   ];
   for(const source of programs){
     await assert.rejects(execute(source),/Type error/);
@@ -398,7 +398,7 @@ test("typed collections stay protected through dynamic aliases in interpreter an
   }
 });
 test("Map.get returns null for missing keys in interpreter and VM",async()=>{
-  const source='value data := {"present": 7}\\nspeak data.get("missing")';
+  const source='value data := {"present": 7}\nspeak data.get("missing")';
   const interpreted=await execute(source),output=[];
   new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(source)));
   assert.deepEqual(interpreted,[null]);

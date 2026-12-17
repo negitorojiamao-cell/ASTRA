@@ -523,7 +523,17 @@ export class VirtualMachine {
       for(const [key,item] of value){this.inferRuntimeGeneric(args[0],key,bindings,typeParams);this.inferRuntimeGeneric(args[1],item,bindings,typeParams);}
     }
   }
-  rememberCollectionConstraint(value,constraint){
+  resolveRuntimeAnnotation(annotation,bindings=new Map(),seen=new Set()){
+    if(typeof annotation!=="string"||seen.has(annotation))return annotation;
+    seen.add(annotation);
+    if(bindings.has(annotation))return this.resolveRuntimeAnnotation(bindings.get(annotation),new Map(),seen);
+    if(this.typeAliases.has(annotation))return this.resolveRuntimeAnnotation(this.typeAliases.get(annotation),bindings,seen);
+    const match=annotation.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
+    if(!match)return annotation;
+    return match[1]+"<"+splitVMTypeArgs(match[2]).map(part=>this.resolveRuntimeAnnotation(part,bindings,new Set(seen))).join(",")+">";
+  }
+  rememberCollectionConstraint(value,constraint,bindings=new Map()){
+    constraint=constraint.kind==="array"?{...constraint,itemType:this.resolveRuntimeAnnotation(constraint.itemType,bindings)}:{...constraint,keyType:this.resolveRuntimeAnnotation(constraint.keyType,bindings),valueType:this.resolveRuntimeAnnotation(constraint.valueType,bindings)};
     const constraints=this.collectionConstraints.get(value)??[];
     const signature=JSON.stringify(constraint);
     if(!constraints.some(item=>JSON.stringify(item)===signature)){
@@ -552,13 +562,13 @@ export class VirtualMachine {
       const base=generic[1].toLowerCase(),args=splitVMTypeArgs(generic[2]);
       if(base==="array"||base==="list"){
         if(!Array.isArray(value))throw new Error("ASTRA VM: type error, expected "+annotation);
-        this.rememberCollectionConstraint(value,{kind:"array",itemType:args[0]});
+        this.rememberCollectionConstraint(value,{kind:"array",itemType:args[0]},bindings);
         for(const item of value)this.checkRuntimeType(item,args[0],bindings,typeParams,new Set(seen));
         return;
       }
       if(base==="map"){
         if(!(value instanceof Map))throw new Error("ASTRA VM: type error, expected "+annotation);
-        this.rememberCollectionConstraint(value,{kind:"map",keyType:args[0],valueType:args[1]});
+        this.rememberCollectionConstraint(value,{kind:"map",keyType:args[0],valueType:args[1]},bindings);
         for(const [key,item] of value){
           this.checkRuntimeType(key,args[0],bindings,typeParams,new Set(seen));
           this.checkRuntimeType(item,args[1],bindings,typeParams,new Set(seen));

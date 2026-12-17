@@ -297,7 +297,18 @@ export class Interpreter {
       }
     }
   }
+  resolveCollectionType(annotation,seen=new Set()){
+    if(typeof annotation!=="string"||seen.has(annotation))return annotation;
+    seen.add(annotation);
+    if(this.genericBindings.has(annotation))return this.resolveCollectionType(this.genericBindings.get(annotation),seen);
+    const alias=this.types.get(annotation);
+    if(typeof alias==="string"&&alias!==annotation)return this.resolveCollectionType(alias,seen);
+    const match=annotation.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
+    if(!match)return annotation;
+    return match[1]+"<"+splitTypeArgs(match[2]).map(part=>this.resolveCollectionType(part,new Set(seen))).join(",")+">";
+  }
   rememberCollectionConstraint(value,constraint){
+    constraint=constraint.kind==="array"?{...constraint,itemType:this.resolveCollectionType(constraint.itemType)}:{...constraint,keyType:this.resolveCollectionType(constraint.keyType),valueType:this.resolveCollectionType(constraint.valueType)};
     const constraints=this.collectionConstraints.get(value)??[];
     const signature=JSON.stringify(constraint);
     if(!constraints.some(item=>JSON.stringify(item)===signature)){
