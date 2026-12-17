@@ -1545,9 +1545,9 @@ test("supports union types in aliases, parameters, returns and generic collectio
 
 test("rejects values outside declared union types in checker and runtimes",async()=>{
   const source='value item: number | string := true';
-  assert.throws(()=>new TypeChecker().check(parse(source)),/Cannot assign boolean to number \\| string/);
-  await assert.rejects(execute(source),/Type error: expected number \\| string/);
-  assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/type error, expected number \\| string/i);
+  assert.throws(()=>new TypeChecker().check(parse(source)),/Cannot assign boolean to number \| string/);
+  await assert.rejects(execute(source),/Type error: expected number \| string/);
+  assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/type error, expected number \| string/i);
 });
 
 test("union collection constraints survive dynamic aliases in interpreter and VM",async()=>{
@@ -1556,11 +1556,11 @@ test("union collection constraints survive dynamic aliases in interpreter and VM
     "value dynamic: any := items",
     "dynamic.push(true)"
   ].join("\n");
-  await assert.rejects(execute(source),/Type error: expected number \\| string/);
-  assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/type error, expected number \\| string/i);
+  await assert.rejects(execute(source),/Type error: expected number \| string/);
+  assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/type error, expected number \| string/i);
 });
 
 test("type checker detects circular aliases through union members",()=>{
-  const source="type First = Second | null\\ntype Second = First";
+  const source="type First = Second | null\ntype Second = First";
   assert.throws(()=>new TypeChecker().check(parse(source)),/Circular type alias/);
 });
