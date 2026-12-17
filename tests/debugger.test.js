@@ -1,11 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const cliPath=resolve("bin/astra.js");
+
+async function runInteractive(file,responses){
+  const child=spawn(process.execPath,[cliPath,"debug",file],{stdio:["pipe","pipe","pipe"]});
+  let stdout="",stderr="",sent=0;
+  const marker=" (s=step, n=over";
+  const timer=setTimeout(()=>child.kill("SIGKILL"),10000);
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  child.stdout.on("data",chunk=>{
+    stdout+=chunk;
+    const prompts=stdout.split(marker).length-1;
+    while(sent<prompts&&sent<responses.length){
+      child.stdin.write(responses[sent]+"\n");
+      sent++;
+    }
+  });
+  child.stderr.on("data",chunk=>{stderr+=chunk;});
+  const result=await new Promise(resolveResult=>{
+    child.on("close",(status,signal)=>resolveResult({status,signal,stdout,stderr,sent}));
+    child.on("error",error=>resolveResult({status:null,signal:null,stdout,stderr:stderr+error.message,sent}));
+  });
+  clearTimeout(timer);
+  return result;
+}
 
 test("debugger supports breakpoints, watches, call-stack inspection and step-over",async()=>{
   const directory=await mkdtemp(join(tmpdir(),"astra-debugger-"));
@@ -20,12 +44,9 @@ test("debugger supports breakpoints, watches, call-stack inspection and step-ove
       "speak calculate()",
       "speak 4"
     ].join("\n"),"utf8");
-    const result=spawnSync(process.execPath,[cliPath,"debug",file],{
-      encoding:"utf8",
-      input:"b 3\nc\nw answer\nn\nstack\nc\n",
-      timeout:15000
-    });
+    const result=await runInteractive(file,["b 3","c","w answer","n","stack","c"]);
     assert.equal(result.status,0,result.stderr);
+    assert.equal(result.sent,6,result.stdout+"\n"+result.stderr);
     assert.match(result.stdout,/Added breakpoint at line 3/);
     assert.match(result.stdout,/Watching: answer/);
     assert.match(result.stdout,/watch: answer = 2/);
