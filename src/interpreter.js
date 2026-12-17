@@ -160,21 +160,37 @@ export class Interpreter {
     isolated.genericBindings=new Map(this.genericBindings);
     return await isolated.callUser(fn,args,receiver);
   }
-  inferGeneric(pattern,value,bindings){
-    const match=pattern?.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:<(.+)>)?$/);
+  inferGeneric(pattern,value,bindings,generics=new Set()){
+    if(typeof pattern!=="string")return;
+    const union=splitUnionTypes(pattern);
+    const actual=value?.kind==="instance"?value.klass.name:value instanceof Map?"Map":Array.isArray(value)?"array":value===null?"null":typeof value;
+    if(union.length>1){
+      const concrete=union.find(part=>{
+        if(generics.has(part))return false;
+        if(part===actual)return true;
+        const alias=this.types.get(part);
+        if(typeof alias==="string"&&alias!==part)return splitUnionTypes(alias).some(member=>member===actual);
+        return false;
+      });
+      const selected=concrete??union.find(part=>generics.has(part));
+      if(selected)this.inferGeneric(selected,value,bindings,generics);
+      return;
+    }
+    const match=pattern.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:<(.+)>)?$/);
     if(!match)return;
     const name=match[1],inner=match[2];
     const builtins=["number","string","boolean","null","array","list","map","function","any","task","promise","Map"];
-    if(builtins.includes(name)&&inner){
-      const args=splitTypeArgs(inner);
-      if(name==="array"&&Array.isArray(value)&&args[0])for(const item of value)this.inferGeneric(args[0],item,bindings);
-      if((name==="map"||name==="Map")&&value instanceof Map&&args.length>=2)for(const [k,v] of value){this.inferGeneric(args[0],k,bindings);this.inferGeneric(args[1],v,bindings);}
+    if(generics.has(name)){
+      if(bindings.has(name)&&bindings.get(name)!==actual&&bindings.get(name)!=="any")throw new Error("Generic type "+name+" inferred as both "+bindings.get(name)+" and "+actual);
+      bindings.set(name,actual);
       return;
     }
-    if(builtins.includes(name))return;
-    const actual=value?.kind==="instance"?value.klass.name:value instanceof Map?"Map":Array.isArray(value)?"array":value===null?"null":typeof value;
-    if(bindings.has(name)&&bindings.get(name)!==actual&&bindings.get(name)!=="any")throw new Error("Generic type "+name+" inferred as both "+bindings.get(name)+" and "+actual);
-    bindings.set(name,actual);
+    if(builtins.includes(name)&&inner){
+      const args=splitTypeArgs(inner);
+      if(name==="array"&&Array.isArray(value)&&args[0])for(const item of value)this.inferGeneric(args[0],item,bindings,generics);
+      if((name==="map"||name==="Map")&&value instanceof Map&&args.length>=2)for(const [k,v] of value){this.inferGeneric(args[0],k,bindings,generics);this.inferGeneric(args[1],v,bindings,generics);}
+      return;
+    }
   }
   async callUser(fn,args,receiver=null){
     const d=fn.declaration,params=d.params,offset=receiver?1:0,callableParams=params.slice(offset);
@@ -186,7 +202,8 @@ export class Interpreter {
     const local=new Environment(fn.closure);
     if(receiver){local.define("self",receiver);if(fn.ownerClass?.parent)local.define("super",{kind:"super",receiver,klass:fn.ownerClass.parent});}
     const previousBindings=this.genericBindings,newBindings=new Map(previousBindings);
-    for(let i=offset;i<params.length;i++)if(i-offset<args.length&&params[i].annotation)this.inferGeneric(params[i].annotation,args[i-offset],newBindings);
+    const genericNames=new Set(d.typeParams??[]);
+    for(let i=offset;i<params.length;i++)if(i-offset<args.length&&params[i].annotation)this.inferGeneric(params[i].annotation,args[i-offset],newBindings,genericNames);
     const old=this.env,oldLoopDepth=this.loopDepth,oldFunctionDepth=this.functionDepth;
     if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA: call-depth limit exceeded");}
     this.genericBindings=newBindings;this.env=local;this.loopDepth=0;this.functionDepth++;let result=null;
