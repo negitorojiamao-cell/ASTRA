@@ -92,9 +92,10 @@ function diagnostic(message,code){
 }
 function analyzeDocument(doc){
   const diagnostics=[];
-  let ast=null,symbols=[];
+  let ast=null,symbols=[],tokens=[];
   try{
-    ast=new Parser(new Lexer(doc.text).scan()).parse();
+    tokens=new Lexer(doc.text).scan();
+    ast=new Parser(tokens).parse();
     symbols=collectSymbols(ast,doc.uri,doc.text);
     try{new TypeChecker().check(ast);}
     catch(error){
@@ -102,9 +103,10 @@ function analyzeDocument(doc){
       else diagnostics.push(diagnostic(error.message,"ASTRA_TYPE"));
     }
   }catch(error){
+    try{if(!tokens.length)tokens=new Lexer(doc.text).scan();}catch{}
     diagnostics.push(diagnostic(error.message,"ASTRA_SYNTAX"));
   }
-  doc.ast=ast;doc.symbols=symbols;doc.diagnostics=diagnostics;
+  doc.ast=ast;doc.tokens=tokens;doc.symbols=symbols;doc.diagnostics=diagnostics;
   return diagnostics;
 }
 function completionItems(doc,position){
@@ -115,6 +117,7 @@ function completionItems(doc,position){
     ...TYPES.map(label=>({label,kind:25,detail:"ASTRA type"})),
     ...MODULES.map(label=>({label,kind:9,detail:"Standard module"})),
     ...BUILTINS.map(label=>({label,kind:3,detail:"Standard library function"})),
+    ...(doc.tokens??[]).filter(token=>token.type==="IDENT").map(token=>({label:token.value,kind:6,detail:"Identifier in this document"})),
     ...doc.symbols.map(symbol=>({label:symbol.name,kind:KIND[symbol.type]??6,detail:symbol.detail}))
   ];
   const unique=new Map();
