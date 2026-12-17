@@ -24,7 +24,7 @@ const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));ret
 
 export class Interpreter {
   constructor(output=console.log,options={}){
-    this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;
+    this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;this.callStack=options.callStack??[];
     this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();this.collectionConstraints=options.collectionConstraints??new WeakMap();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"],["list","array"],["task","task"],["promise","task"]]);
   }
@@ -41,7 +41,7 @@ export class Interpreter {
   async tick(node){
     this.budget.steps++;this.steps=this.budget.steps;if(this.budget.steps>this.budget.maxSteps)throw new Error("ASTRA: execution-step limit exceeded");
     if(Number.isInteger(node?.line)&&Number.isInteger(node?.column))this.lastLocation={line:node.line,column:node.column};
-    const event={step:this.steps,node:node.type,line:node.line??null,column:node.column??null};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);
+    const event={step:this.steps,node:node.type,line:node.line??null,column:node.column??null,callDepth:this.budget.callDepth,callStack:this.callStack.map(frame=>({...frame}))};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);
   }
   async execute(node){
     await this.tick(node);
@@ -157,7 +157,7 @@ export class Interpreter {
     throw new Error("Value is not callable");
   }
   async invokeAsync(fn,args,receiver=null){
-    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,budget:this.budget,collectionConstraints:this.collectionConstraints});
+    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,debugger:this.debugger,callStack:[...this.callStack],budget:this.budget,collectionConstraints:this.collectionConstraints});
     isolated.types=new Map(this.types);
     isolated.genericBindings=new Map(this.genericBindings);
     return await isolated.callUser(fn,args,receiver);
@@ -209,6 +209,8 @@ export class Interpreter {
     const old=this.env,oldLoopDepth=this.loopDepth,oldFunctionDepth=this.functionDepth;
     if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA: call-depth limit exceeded");}
     this.genericBindings=newBindings;this.env=local;this.loopDepth=0;this.functionDepth++;let result=null;
+    const frame={name:d.name??"<anonymous>",sourceFile:this.sourceFile,declarationLine:d.line??null,callSite:this.lastLocation?{...this.lastLocation}:null};
+    this.callStack.push(frame);
     try{
       for(let i=offset;i<params.length;i++){
         const p=params[i],argIndex=i-offset;
@@ -222,6 +224,7 @@ export class Interpreter {
       else throw e;
     }finally{
       this.env=old;this.loopDepth=oldLoopDepth;this.functionDepth=oldFunctionDepth;this.genericBindings=previousBindings;this.budget.callDepth--;
+      const frameIndex=this.callStack.lastIndexOf(frame);if(frameIndex>=0)this.callStack.splice(frameIndex,1);
     }
     this.genericBindings=newBindings;
     try{if(d.returnType)this.checkType(result,d.returnType);}finally{this.genericBindings=previousBindings;}

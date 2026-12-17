@@ -21,7 +21,7 @@ Usage:
   astra compile <file.astra>   Compile VM-supported syntax to JSON bytecode
   astra vm <file.astra>        Compile and execute using the stack VM
   astra vm-file <file.ab.json> Execute a validated bytecode file
-  astra debug <file.astra>     Step through interpreter execution
+  astra debug <file.astra>     Interactive debugger (breakpoints, step over, watch, stack)
   astra lsp                    Start the Language Server Protocol server
   astra test <file.astra>      Run top-level test_<name> functions
   astra format <file.astra>    Normalize two-space block indentation
@@ -88,25 +88,86 @@ async function projectContext(sourceDir){
 }
 async function debugProgram(program,context){
   const rl=createInterface({input:stdin,output:stdout});
-  let paused=true,quit=false;
-  try{
-    const interpreter=new Interpreter(value=>console.log(" output:",value),{
-      ...context,
-      debugger:async event=>{
-        if(quit)throw new Error("Debug session terminated");
-        if(!paused)return;
-        const position=event.line?(` ${event.line}:${event.column??1}`):"";
-        const answer=await rl.question(`[step ${event.step}] ${event.node}${position} (Enter=next, v=variables, c=continue, q=quit) `);
-        if(answer.trim().toLowerCase()==="v"){
-          const values=[],seen=new Set();let scope=interpreter.env;
-          while(scope){for(const [name,value] of scope.values??[]){if(seen.has(name))continue;seen.add(name);const shown=value?.kind==="user-function"?"<function "+value.declaration.name+">":Array.isArray(value)?"<array "+value.length+">":value instanceof Map?"<map "+value.size+">":String(value);values.push(name+" = "+shown);}scope=scope.parent;}
-          console.log(values.length?values.join("\n"):"(no variables in scope)");
-          return;
-        }
-        if(answer.trim().toLowerCase()==="c")paused=false;
-        if(answer.trim().toLowerCase()==="q"){quit=true;throw new Error("Debug session terminated");}
+  let mode="step",quit=false,overDepth=0;
+  const breakpoints=new Set(),watches=new Set();
+  const shown=value=>{
+    if(value?.kind==="user-function")return "<function "+(value.declaration?.name??"anonymous")+">";
+    if(Array.isArray(value))return "<array "+value.length+">";
+    if(value instanceof Map)return "<map "+value.size+">";
+    if(value?.kind==="instance")return "<instance "+value.klass.name+">";
+    if(value?.kind==="task")return "<task>";
+    return String(value);
+  };
+  const variables=runtime=>{
+    const result=new Map(),seen=new Set();let scope=runtime.env;
+    while(scope){
+      for(const [name,value] of scope.values??[]){
+        if(seen.has(name))continue;
+        seen.add(name);result.set(name,value);
       }
-    });
+      scope=scope.parent;
+    }
+    return result;
+  };
+  const interpreter=new Interpreter(value=>console.log(" output:",value),{
+    ...context,
+    debugger:async(event,runtime)=>{
+      if(quit)throw new Error("Debug session terminated");
+      const breakpoint=Number.isInteger(event.line)&&breakpoints.has(event.line);
+      const shouldPause=mode==="step"||(mode==="over"&&event.callDepth<=overDepth)||breakpoint;
+      if(!shouldPause)return;
+      mode="pause";
+      const values=variables(runtime);
+      for(const name of watches)console.log(" watch:",name,"=",values.has(name)?shown(values.get(name)):"<not in scope>");
+      while(true){
+        const position=event.line?(" "+event.line+":"+event.column):"";
+        const reason=breakpoint?" breakpoint":"";
+        const prompt="["+event.step+"] "+event.node+position+reason+" (s=step, n=over, b <line>, c=continue, v=variables, w <name>, stack, q) ";
+        const answer=(await rl.question(prompt)).trim();
+        if(answer===""||answer==="s"||answer==="i"){mode="step";return;}
+        if(answer==="n"){mode="over";overDepth=event.callDepth;return;}
+        if(answer==="c"){mode="continue";return;}
+        if(answer==="q"){quit=true;throw new Error("Debug session terminated");}
+        if(answer==="v"){
+          console.log(values.size?[...values].map(([name,value])=>name+" = "+shown(value)).join("\n"):"(no variables in scope)");
+          continue;
+        }
+        if(answer==="stack"){
+          const frames=runtime.callStack??[];
+          console.log(frames.length?frames.map((frame,index)=>"#"+index+" "+frame.name+" (called at "+(frame.callSite?.line??"?")+":"+(frame.callSite?.column??"?")+")").reverse().join("\n"):"(top-level)");
+          continue;
+        }
+        const breakpointCommand=answer.match(/^b(?:reak)?\s+(\d+)$/i);
+        if(breakpointCommand){
+          const line=Number(breakpointCommand[1]);
+          if(breakpoints.has(line)){breakpoints.delete(line);console.log("Removed breakpoint at line "+line);}
+          else{breakpoints.add(line);console.log("Added breakpoint at line "+line);}
+          continue;
+        }
+        const watchCommand=answer.match(/^w(?:atch)?\s+([A-Za-z_][A-Za-z0-9_]*)$/i);
+        if(watchCommand){
+          const name=watchCommand[1];
+          if(watches.has(name)){watches.delete(name);console.log("Removed watch: "+name);}
+          else{watches.add(name);console.log("Watching: "+name);}
+          continue;
+        }
+        if(answer==="w"||answer==="watch"){
+          console.log(watches.size?"Watching: "+[...watches].join(", "):"No watched variables.");
+          continue;
+        }
+        if(answer==="b"||answer==="break"){
+          console.log("Usage: b <line> (enter the line number to toggle a breakpoint)");
+          continue;
+        }
+        if(answer==="help"||answer==="h"){
+          console.log("s/Enter step into, n step over, b <line> toggle breakpoint, c continue, v variables, w <name> watch, stack call stack, q quit.");
+          continue;
+        }
+        console.log("Unknown debugger command. Enter help for commands.");
+      }
+    }
+  });
+  try{
     await interpreter.run(program);
     console.log("Debug session finished.");
   }finally{rl.close();}
