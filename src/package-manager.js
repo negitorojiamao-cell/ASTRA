@@ -4,6 +4,103 @@ import { resolve, join, relative, isAbsolute, sep } from "node:path";
 
 const VALID=/^[a-z][a-z0-9_-]{0,39}$/;
 const VALID_VERSION=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+function parseVersion(value){
+  if(typeof value!=="string")return null;
+  const match=value.match(/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-([0-9A-Za-z.-]+))?(?:\\+([0-9A-Za-z.-]+))?$/);
+  if(!match)return null;
+  return {major:Number(match[1]),minor:Number(match[2]),patch:Number(match[3]),prerelease:match[4]??null};
+}
+function comparePrerelease(left,right){
+  if(left===null&&right===null)return 0;
+  if(left===null)return 1;
+  if(right===null)return -1;
+  const a=left.split("."),b=right.split(".");
+  for(let index=0;index<Math.max(a.length,b.length);index++){
+    if(a[index]===undefined)return -1;
+    if(b[index]===undefined)return 1;
+    if(a[index]===b[index])continue;
+    const an=/^\\d+$/.test(a[index]),bn=/^\\d+$/.test(b[index]);
+    if(an&&bn)return Number(a[index])<Number(b[index])?-1:1;
+    if(an!==bn)return an?-1:1;
+    return a[index]<b[index]?-1:1;
+  }
+  return 0;
+}
+function compareVersion(left,right){
+  const a=parseVersion(left),b=parseVersion(right);
+  if(!a||!b)throw new Error("Cannot compare invalid semantic versions");
+  for(const field of ["major","minor","patch"]){
+    if(a[field]!==b[field])return a[field]<b[field]?-1:1;
+  }
+  return comparePrerelease(a.prerelease,b.prerelease);
+}
+function validRangeToken(token){
+  if(token==="*"||/^[xX]$/.test(token))return true;
+  if(/^(?:\\^|~)[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/.test(token))return true;
+  if(/^(?:>=|<=|>|<|=)?[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/.test(token))return true;
+  if(/^(?:[0-9]+|[xX*])(?:\\.(?:[0-9]+|[xX*])){0,2}$/.test(token))return true;
+  return false;
+}
+function assertVersionRange(value,label){
+  if(typeof value!=="string"||!value.trim()||!value.split(/\\s*\\|\\|\\s*/).every(group=>group.trim().split(/\\s+/).every(validRangeToken))){
+    throw new Error(label+" must be an exact version or supported semver range (for example 1.2.3, ^1.2.0, ~1.2.0, >=1.0.0 <2.0.0, or 1.x)");
+  }
+  return value;
+}
+function satisfiesVersion(actual,range){
+  assertVersion(actual,"Installed version");
+  assertVersionRange(range,"Version range");
+  if(VALID_VERSION.test(range))return actual===range;
+  const version=parseVersion(actual);
+  return range.split(/\\s*\\|\\|\\s*/).some(group=>{
+    const tokens=group.trim().split(/\\s+/);
+    if(tokens.length===1){
+      const token=tokens[0];
+      if(token==="*"||/^[xX]$/.test(token))return version.prerelease===null;
+      const prefix=token[0];
+      if(prefix==="^"||prefix==="~"){
+        const lowerText=token.slice(1),lower=parseVersion(lowerText);
+        if(compareVersion(actual,lowerText)<0)return false;
+        if(version.prerelease!==null&&lower.prerelease===null)return false;
+        if(version.prerelease!==null&&
+          (version.major!==lower.major||version.minor!==lower.minor||version.patch!==lower.patch))return false;
+        let upper;
+        if(prefix==="~")upper={major:lower.major,minor:lower.minor+1,patch:0};
+        else if(lower.major>0)upper={major:lower.major+1,minor:0,patch:0};
+        else if(lower.minor>0)upper={major:0,minor:lower.minor+1,patch:0};
+        else upper={major:0,minor:0,patch:lower.patch+1};
+        return compareVersion(actual,upper.major+"."+upper.minor+"."+upper.patch)<0;
+      }
+      if(token.includes("*")||/[xX]/.test(token)){
+        if(version.prerelease!==null)return false;
+        const parts=token.split(".");
+        const values=[version.major,version.minor,version.patch];
+        for(let index=0;index<parts.length;index++){
+          if(parts[index]==="*"||/^[xX]$/.test(parts[index]))return true;
+          if(Number(parts[index])!==values[index])return false;
+        }
+        return true;
+      }
+    }
+    const comparisons=tokens.map(token=>{
+      const match=token.match(/^(>=|<=|>|<|=)?(.+)$/);
+      const operator=match[1]??"=",bound=match[2];
+      return {operator,bound};
+    });
+    const prereleaseAllowed=comparisons.some(({bound})=>{
+      const parsed=parseVersion(bound);return parsed?.prerelease!==null&&parsed?.major===version.major&&parsed?.minor===version.minor&&parsed?.patch===version.patch;
+    });
+    if(version.prerelease!==null&&!prereleaseAllowed)return false;
+    return comparisons.every(({operator,bound})=>{
+      const compared=compareVersion(actual,bound);
+      if(operator===">=")return compared>=0;
+      if(operator===">")return compared>0;
+      if(operator==="<=")return compared<=0;
+      if(operator==="<")return compared<0;
+      return compared===0;
+    });
+  });
+}
 function assertVersion(value,label){
   if(typeof value!=="string"||!VALID_VERSION.test(value))throw new Error(label+" must be an exact semantic version (for example 1.2.3)");
   return value;
@@ -122,8 +219,8 @@ export class PackageManager {
     catch(error){throw new Error("Invalid astra-package.json for "+name+": "+error.message);}
     if(metadata.name!==name||typeof metadata.version!=="string"||typeof metadata.entry!=="string")throw new Error("Package metadata name, version and entry are required: "+name);
     assertVersion(metadata.version,"Package "+name+" version");
-    if(requestedVersion)assertVersion(requestedVersion,"Requested version for "+name);
-    if(requestedVersion&&metadata.version!==requestedVersion)throw new Error("Package "+name+" requires version "+requestedVersion+" but found "+metadata.version);
+    if(requestedVersion)assertVersionRange(requestedVersion,"Requested version for "+name);
+    if(requestedVersion&&!satisfiesVersion(metadata.version,requestedVersion))throw new Error("Package "+name+" requires version "+requestedVersion+" but found "+metadata.version);
     safeRelative(metadata.entry,"Package entry");
     const entry=resolve(source,metadata.entry);
     if(!within(source,entry)||!await exists(entry)||(await lstat(entry)).isDirectory())throw new Error("Package entry must be an existing file inside the package directory: "+name);
@@ -135,7 +232,7 @@ export class PackageManager {
     for(const [dependencyName,dependency] of Object.entries(dependencies)){
       if(!VALID.test(dependencyName)||!dependency||typeof dependency!=="object"||typeof dependency.path!=="string")throw new Error("Invalid package dependency: "+name+" -> "+dependencyName);
       safeRelative(dependency.path,"Package dependency path");
-      if(dependency.version!==undefined)assertVersion(dependency.version,"Requested dependency "+dependencyName+" version");
+      if(dependency.version!==undefined)assertVersionRange(dependency.version,"Requested dependency "+dependencyName+" version");
       await this.installTree(dependencyName,resolve(source,dependency.path),manifest,visiting,dependency.version??null);
     }
     visiting.delete(name);
@@ -247,8 +344,8 @@ export class PackageManager {
             if(!VALID.test(dependencyName)||!dependency||typeof dependency!=="object"||typeof dependency.path!=="string")throw new Error("Invalid dependency metadata: "+name+" -> "+dependencyName);
             if(!installed)throw new Error("Unresolved dependency "+dependencyName+" required by "+name);
             if(dependency.version){
-              assertVersion(dependency.version,"Required dependency "+dependencyName+" version");
-              if(dependency.version!==installed.version)throw new Error("Dependency version mismatch: "+name+" requires "+dependencyName+"@"+dependency.version+" but manifest pins "+installed.version);
+              assertVersionRange(dependency.version,"Required dependency "+dependencyName+" version");
+              if(!satisfiesVersion(installed.version,dependency.version))throw new Error("Dependency version mismatch: "+name+" requires "+dependencyName+"@"+dependency.version+" but manifest pins "+installed.version);
             }
             edges.push(dependencyName);
           }

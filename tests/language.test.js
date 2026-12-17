@@ -1622,3 +1622,43 @@ test("union validation does not retain constraints from rejected union branches"
   const ast=parse(source);
   assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(ast)),/type error, expected string/i);
 });
+
+
+test("package manager supports local semver ranges and locks resolved exact versions",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-ranges-"));
+  try{
+    const project=join(dir,"project"),root=join(dir,"root"),base=join(root,"vendor","base");
+    mkdirSync(project);mkdirSync(base,{recursive:true});
+    writeFileSync(join(base,"astra-package.json"),JSON.stringify({name:"base",version:"2.4.1",entry:"main.astra"}));
+    writeFileSync(join(base,"main.astra"),"export value base := 1\n");
+    writeFileSync(join(root,"astra-package.json"),JSON.stringify({
+      name:"root",version:"1.0.0",entry:"main.astra",
+      dependencies:{base:{path:"vendor/base",version:"^2.1.0"}}
+    }));
+    writeFileSync(join(root,"main.astra"),"export value root := 2\n");
+    const pm=new PackageManager(project);await pm.init("range-app");
+    await pm.add("root",root);
+    const manifest=await pm.readManifest(),lock=await pm.install();
+    assert.equal(manifest.dependencies.base.version,"2.4.1");
+    assert.equal(lock.packages.base.version,"2.4.1");
+    const rootMeta=JSON.parse(readFileSync(join(project,"packages","root","astra-package.json"),"utf8"));
+    assert.equal(rootMeta.dependencies.base.version,"^2.1.0");
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("package manager rejects out-of-range transitive local package versions",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"astra-pkg-ranges-reject-"));
+  try{
+    const project=join(dir,"project"),root=join(dir,"root"),base=join(root,"vendor","base");
+    mkdirSync(project);mkdirSync(base,{recursive:true});
+    writeFileSync(join(base,"astra-package.json"),JSON.stringify({name:"base",version:"3.0.0",entry:"main.astra"}));
+    writeFileSync(join(base,"main.astra"),"export value base := 1\n");
+    writeFileSync(join(root,"astra-package.json"),JSON.stringify({
+      name:"root",version:"1.0.0",entry:"main.astra",
+      dependencies:{base:{path:"vendor/base",version:"~2.4.0"}}
+    }));
+    writeFileSync(join(root,"main.astra"),"export value root := 2\n");
+    const pm=new PackageManager(project);await pm.init("range-reject-app");
+    await assert.rejects(pm.add("root",root),/requires version ~2\\.4\\.0 but found 3\\.0\\.0/);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
