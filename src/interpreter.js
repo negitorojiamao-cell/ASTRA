@@ -24,7 +24,7 @@ const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));ret
 
 export class Interpreter {
   constructor(output=console.log,options={}){
-    this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;this.callStack=options.callStack??[];
+    this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;this.callStack=options.callStack??[];this.debugNodeDepth=0;
     this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();this.collectionConstraints=options.collectionConstraints??new WeakMap();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"],["list","array"],["task","task"],["promise","task"]]);
   }
@@ -41,9 +41,13 @@ export class Interpreter {
   async tick(node){
     this.budget.steps++;this.steps=this.budget.steps;if(this.budget.steps>this.budget.maxSteps)throw new Error("ASTRA: execution-step limit exceeded");
     if(Number.isInteger(node?.line)&&Number.isInteger(node?.column))this.lastLocation={line:node.line,column:node.column};
-    const event={step:this.steps,node:node.type,line:node.line??null,column:node.column??null,callDepth:this.budget.callDepth,callStack:this.callStack.map(frame=>({...frame}))};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);
+    const event={step:this.steps,node:node.type,line:node.line??null,column:node.column??null,callDepth:this.budget.callDepth,nodeDepth:this.debugNodeDepth,callStack:this.callStack.map(frame=>({...frame}))};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);
   }
   async execute(node){
+    const previousDepth=this.debugNodeDepth;this.debugNodeDepth=previousDepth+1;
+    try{return await this.executeNode(node);}finally{this.debugNodeDepth=previousDepth;}
+  }
+  async executeNode(node){
     await this.tick(node);
     switch(node.type){
       case "Declare":{const v=await this.evaluate(node.value);this.checkType(v,node.annotation);this.env.define(node.name,v,node.annotation,node.constant===true);break;}
@@ -76,6 +80,10 @@ export class Interpreter {
     if(pending)throw pending;
   }
   async evaluate(node){
+    const previousDepth=this.debugNodeDepth;this.debugNodeDepth=previousDepth+1;
+    try{return await this.evaluateNode(node);}finally{this.debugNodeDepth=previousDepth;}
+  }
+  async evaluateNode(node){
     await this.tick(node);
     switch(node.type){
       case "Literal":return node.value;

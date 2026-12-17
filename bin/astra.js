@@ -88,7 +88,7 @@ async function projectContext(sourceDir){
 }
 async function debugProgram(program,context){
   const rl=createInterface({input:stdin,output:stdout});
-  let mode="step",quit=false,overDepth=0;
+  let mode="step",quit=false,overDepth=0,overStep=0;
   const breakpoints=new Set(),watches=new Set();
   const shown=value=>{
     if(value?.kind==="user-function")return "<function "+(value.declaration?.name??"anonymous")+">";
@@ -114,7 +114,7 @@ async function debugProgram(program,context){
     debugger:async(event,runtime)=>{
       if(quit)throw new Error("Debug session terminated");
       const breakpoint=Number.isInteger(event.line)&&breakpoints.has(event.line);
-      const shouldPause=mode==="step"||(mode==="over"&&event.callDepth<=overDepth)||breakpoint;
+      const shouldPause=mode==="step"||(mode==="over"&&event.step>overStep&&event.nodeDepth<=overDepth)||breakpoint;
       if(!shouldPause)return;
       mode="pause";
       const values=variables(runtime);
@@ -125,7 +125,7 @@ async function debugProgram(program,context){
         const prompt="["+event.step+"] "+event.node+position+reason+" (s=step, n=over, b <line>, c=continue, v=variables, w <name>, stack, q) ";
         const answer=(await rl.question(prompt)).trim();
         if(answer===""||answer==="s"||answer==="i"){mode="step";return;}
-        if(answer==="n"){mode="over";overDepth=event.callDepth;return;}
+        if(answer==="n"){mode="over";overDepth=event.nodeDepth;overStep=event.step;return;}
         if(answer==="c"){mode="continue";return;}
         if(answer==="q"){quit=true;throw new Error("Debug session terminated");}
         if(answer==="v"){
@@ -148,7 +148,7 @@ async function debugProgram(program,context){
         if(watchCommand){
           const name=watchCommand[1];
           if(watches.has(name)){watches.delete(name);console.log("Removed watch: "+name);}
-          else{watches.add(name);console.log("Watching: "+name);}
+          else{watches.add(name);console.log("Watching: "+name);console.log(" watch:",name,"=",values.has(name)?shown(values.get(name)):"<not in scope>");}
           continue;
         }
         if(answer==="w"||answer==="watch"){
