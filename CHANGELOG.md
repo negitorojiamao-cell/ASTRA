@@ -1,3 +1,16 @@
+## [Unreleased] — static typing and VM parity / 静的型検査・VM互換性
+
+### Improved / 改善
+
+- Validate nested generic type annotations and improve type inference for array/map literals.
+- Check assignment values for typed array/map indexes and validate common built-in collection/string method calls.
+- Preserve boolean result semantics for short-circuit `and` / `or` in both the interpreter and VM.
+- Enforce declared variable, function parameter and return types in the VM, including generic parameters and type aliases.
+
+### Tests / テスト
+
+- Add cross-runtime logical-operator parity tests and runtime type-enforcement regression tests.
+
 ## [Unreleased] — run unsaved editor buffers / 未保存コードの実行
 
 ### Improved / 改善

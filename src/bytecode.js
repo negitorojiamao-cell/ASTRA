@@ -62,7 +62,11 @@ export class BytecodeCompiler {
     const previous=this.currentLocation;
     this.currentLocation={line:node.line??previous?.line??null,column:node.column??previous?.column??null};
     try{switch(node.type){
-      case "Declare":this.expression(node.value);this.emit(node.constant?"DECLARE_CONST":"DECLARE",node.name);return;
+      case "Declare":
+        this.expression(node.value);
+        if(node.annotation)this.emit(node.constant?"DECLARE_TYPED_CONST":"DECLARE_TYPED",node.name,node.annotation);
+        else this.emit(node.constant?"DECLARE_CONST":"DECLARE",node.name);
+        return;
       case "Function":{
         const skip=this.emit("JUMP",null),entry=this.instructions.length;
         const previousLoops=this.loops,previousDepth=this.scopeDepth,previousFunctionDepth=this.functionDepth,previousTryDepth=this.activeTryDepth,previousTryStack=this.tryStack;
@@ -104,6 +108,8 @@ export class BytecodeCompiler {
         this.expression(node.value);this.emit("THROW");return;
       case "Import":
         this.emit("IMPORT",node.source,node.name);return;
+      case "TypeAlias":
+        this.emit("TYPE_ALIAS",node.name,node.target);return;
       case "Try":{
         if(!node.finalizer.length){
           if(!node.handler)throw this.unsupported("try statement","finally-only try");
@@ -257,9 +263,9 @@ export class BytecodeCompiler {
   }
 }
 const VM_MISSING_ARGUMENT=Symbol("ASTRA_VM_MISSING_ARGUMENT");
-const OPCODES=new Set(["CONST","LOAD","DECLARE","DECLARE_CONST","STORE","PRINT","POP","DUP","IS_MISSING","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","SET_MEMBER","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","MAKE_FUNCTION","MAKE_ASYNC_FUNCTION","MAKE_CLASS","CALL","AWAIT","RETURN","TRY_BEGIN","TRY_END","THROW","IMPORT","HALT"]);
+const OPCODES=new Set(["CONST","LOAD","DECLARE","DECLARE_CONST","DECLARE_TYPED","DECLARE_TYPED_CONST","TYPE_ALIAS","STORE","PRINT","POP","DUP","IS_MISSING","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","SET_MEMBER","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","MAKE_FUNCTION","MAKE_ASYNC_FUNCTION","MAKE_CLASS","CALL","AWAIT","RETURN","TRY_BEGIN","TRY_END","THROW","IMPORT","HALT"]);
 const JUMP_ARGUMENTS={JUMP:[0],JUMP_IF_FALSE:[0],ITER_INIT:[2],ITER_NEXT:[2,3],TRY_BEGIN:[0]};
-const ARGUMENT_COUNTS={CONST:1,LOAD:1,DECLARE:1,DECLARE_CONST:1,STORE:1,PRINT:0,POP:0,DUP:0,IS_MISSING:0,TO_BOOL:0,ENTER_SCOPE:0,EXIT_SCOPE:0,UNARY:1,BINARY:1,BUILD_ARRAY:1,BUILD_MAP:1,SET_INDEX:0,SET_MEMBER:1,GET_INDEX:0,GET_MEMBER:1,JUMP:1,JUMP_IF_FALSE:1,ITER_INIT:3,ITER_NEXT:4,ITER_END:1,ITER_DROP:1,MAKE_FUNCTION:4,MAKE_ASYNC_FUNCTION:4,MAKE_CLASS:3,CALL:1,AWAIT:0,RETURN:0,TRY_BEGIN:1,TRY_END:0,THROW:0,IMPORT:2,HALT:0};
+const ARGUMENT_COUNTS={CONST:1,LOAD:1,DECLARE:1,DECLARE_CONST:1,DECLARE_TYPED:2,DECLARE_TYPED_CONST:2,TYPE_ALIAS:2,STORE:1,PRINT:0,POP:0,DUP:0,IS_MISSING:0,TO_BOOL:0,ENTER_SCOPE:0,EXIT_SCOPE:0,UNARY:1,BINARY:1,BUILD_ARRAY:1,BUILD_MAP:1,SET_INDEX:0,SET_MEMBER:1,GET_INDEX:0,GET_MEMBER:1,JUMP:1,JUMP_IF_FALSE:1,ITER_INIT:3,ITER_NEXT:4,ITER_END:1,ITER_DROP:1,MAKE_FUNCTION:4,MAKE_ASYNC_FUNCTION:4,MAKE_CLASS:3,CALL:1,AWAIT:0,RETURN:0,TRY_BEGIN:1,TRY_END:0,THROW:0,IMPORT:2,HALT:0};
 export function validateBytecode(code){
   if(!Array.isArray(code)||code.length===0)throw new Error("ASTRA bytecode: instructions must be a non-empty array");
   if(code.length>200000)throw new Error("ASTRA bytecode: instruction limit exceeded");
@@ -285,7 +291,8 @@ export function validateBytecode(code){
         if(!Number.isInteger(target)||target<0||target>=code.length)throw new Error("ASTRA bytecode: invalid jump target at "+index);
       }
     }
-    if(["LOAD","DECLARE","DECLARE_CONST","STORE","GET_MEMBER"].includes(instruction.op)&&typeof args[0]!=="string")throw new Error("ASTRA bytecode: expected a string operand at "+index);
+    if(["LOAD","DECLARE","DECLARE_CONST","DECLARE_TYPED","DECLARE_TYPED_CONST","TYPE_ALIAS","STORE","GET_MEMBER"].includes(instruction.op)&&typeof args[0]!=="string")throw new Error("ASTRA bytecode: expected a string operand at "+index);
+    if(["DECLARE_TYPED","DECLARE_TYPED_CONST","TYPE_ALIAS"].includes(instruction.op)&&typeof args[1]!=="string")throw new Error("ASTRA bytecode: invalid type operand at "+index);
     if(instruction.op==="SET_MEMBER"&&(typeof args[0]!=="string"))throw new Error("ASTRA bytecode: invalid member assignment at "+index);
     if(instruction.op==="IMPORT"&&(typeof args[0]!=="string"||typeof args[1]!=="string"))throw new Error("ASTRA bytecode: invalid import operands at "+index);
     if(instruction.op==="CALL"&&(!Number.isInteger(args[0])||args[0]<0||args[0]>10000))throw new Error("ASTRA bytecode: invalid call argument count at "+index);
@@ -378,7 +385,8 @@ export function validateBytecode(code){
     let required=0,delta=0;
     switch(instruction.op){
       case "CONST":case "LOAD":case "MAKE_FUNCTION":case "MAKE_ASYNC_FUNCTION":case "MAKE_CLASS":delta=1;break;
-      case "DECLARE":case "DECLARE_CONST":case "STORE":case "PRINT":case "POP":case "JUMP_IF_FALSE":required=1;delta=-1;break;
+      case "TYPE_ALIAS":break;
+      case "DECLARE":case "DECLARE_CONST":case "DECLARE_TYPED":case "DECLARE_TYPED_CONST":case "STORE":case "PRINT":case "POP":case "JUMP_IF_FALSE":required=1;delta=-1;break;
       case "TO_BOOL":case "UNARY":case "DUP":case "IS_MISSING":required=1;if(instruction.op==="DUP")delta=1;break;
       case "BINARY":required=2;delta=-1;break;
       case "AWAIT":required=1;break;
@@ -419,6 +427,20 @@ export function validateBytecode(code){
 }
 class BytecodeThrown extends Error{constructor(value){super(String(value));this.value=value;}}
 const VM_CONSTANTS=Symbol("ASTRA VM constant bindings");
+const VM_TYPE_INFO=Symbol("ASTRA VM type information");
+const splitVMTypeArgs=source=>{
+  const out=[];let depth=0,start=0;
+  for(let i=0;i<source.length;i++){
+    if(source[i]==="<")depth++;
+    else if(source[i]===">")depth--;
+    else if(source[i]===","&&depth===0){out.push(source.slice(start,i).trim());start=i+1;}
+  }
+  out.push(source.slice(start).trim());return out;
+};
+const ensureVMTypeInfo=scope=>{
+  if(!scope[VM_TYPE_INFO])Object.defineProperty(scope,VM_TYPE_INFO,{value:{types:new Map(),bindings:new Map(),typeParams:new Set()}});
+  return scope[VM_TYPE_INFO];
+};
 export class VirtualMachine {
   constructor(output=console.log,options={}){
     this.output=output;this.maxSteps=options.maxSteps??500000;this.budget=options.budget??{steps:0,maxSteps:this.maxSteps,callDepth:0,maxCallDepth:options.maxCallDepth??1000};
@@ -428,6 +450,8 @@ export class VirtualMachine {
     this.moduleCache=options.moduleCache??new Map();
     this.loadingModules=options.loadingModules??new Set();
     this.trace=options.trace??null;
+    this.typeAliases=options.typeAliases??new Map();
+    this.classTypes=options.classTypes??new Map();
   }
   run(code){
     validateBytecode(code);
@@ -448,24 +472,97 @@ export class VirtualMachine {
     return step.value;
   }
   async runAsyncFunction(fn,args,receiver=null){
-    const required=fn.params.filter(p=>typeof p==="string"||p.hasDefault!==true).length;
-    if(args.length<required||args.length>fn.params.length){
-      const expected=required===fn.params.length?String(required):required+"-"+fn.params.length;
-      throw new Error("ASTRA VM: function '"+fn.name+"' expects "+expected+" argument(s), got "+args.length);
-    }
-    const scope=new Map();
-    Object.defineProperty(scope,VM_CONSTANTS,{value:new Set()});
-    const names=fn.params.map(p=>typeof p==="string"?p:p.name);
-    for(let i=0;i<names.length;i++)scope.set(names[i],i<args.length?args[i]:VM_MISSING_ARGUMENT);
-    if(receiver&&fn.ownerClass?.parent)scope.set("super",{kind:"bytecode-super",receiver,klass:fn.ownerClass.parent});
+    const scope=this.prepareFunctionScope(fn,args,receiver),info=ensureVMTypeInfo(scope);
     const runner=new VirtualMachine(this.output,{
       maxSteps:this.maxSteps,budget:this.budget,baseDir:this.baseDir,projectDir:this.projectDir,
-      dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace
+      dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,
+      typeAliases:this.typeAliases,classTypes:this.classTypes
     });
     if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA VM: call-depth limit exceeded");}
-    try{return await runner.consumeAsync(runner.execute(fn.code,{entry:fn.entry,scopes:[...fn.closureScopes,scope],functionRoot:true,asyncMode:true}));}
-    finally{this.budget.callDepth--;}
+    try{
+      const result=await runner.consumeAsync(runner.execute(fn.code,{entry:fn.entry,scopes:[...fn.closureScopes,scope],functionRoot:true,asyncMode:true}));
+      this.checkRuntimeType(result,fn.returnType,info.bindings,info.typeParams);
+      return result;
+    }finally{this.budget.callDepth--;}
   }
+  prepareFunctionScope(fn,args,receiver=null){
+    const params=(fn.params??[]).map(p=>typeof p==="string"?{name:p,hasDefault:false,annotation:null}:p);
+    const required=params.filter(p=>p.hasDefault!==true).length;
+    if(args.length<required||args.length>params.length){
+      const expected=required===params.length?String(required):required+"-"+params.length;
+      throw new Error("ASTRA VM: function '"+fn.name+"' expects "+expected+" argument(s), got "+args.length);
+    }
+    const scope=new Map(),info={types:new Map(),bindings:new Map(),typeParams:new Set(fn.typeParams??[])};
+    Object.defineProperty(scope,VM_CONSTANTS,{value:new Set()});
+    Object.defineProperty(scope,VM_TYPE_INFO,{value:info});
+    if(receiver&&fn.ownerClass?.parent)scope.set("super",{kind:"bytecode-super",receiver,klass:fn.ownerClass.parent});
+    for(let i=0;i<params.length;i++){
+      const p=params[i];scope.set(p.name,i<args.length?args[i]:VM_MISSING_ARGUMENT);
+      if(p.annotation)info.types.set(p.name,p.annotation);
+    }
+    for(let i=0;i<params.length;i++)if(i<args.length&&params[i].annotation)this.inferRuntimeGeneric(params[i].annotation,args[i],info.bindings,info.typeParams);
+    for(let i=0;i<params.length;i++)if(i<args.length&&params[i].annotation)this.checkRuntimeType(args[i],params[i].annotation,info.bindings,info.typeParams);
+    return scope;
+  }
+  inferRuntimeGeneric(pattern,value,bindings,typeParams){
+    if(typeof pattern!=="string")return;
+    if(typeParams.has(pattern)){
+      const actual=value?.kind==="bytecode-instance"?value.klass.name:value instanceof Map?"Map":Array.isArray(value)?"array":value?.kind==="bytecode-task"?"task":value===null?"null":typeof value;
+      const previous=bindings.get(pattern);
+      if(previous&&previous!==actual&&previous!=="any"&&actual!=="any")throw new Error("ASTRA VM: generic type "+pattern+" inferred as both "+previous+" and "+actual);
+      if(!previous||previous==="any")bindings.set(pattern,actual);
+      return;
+    }
+    const match=pattern.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
+    if(!match)return;
+    const base=match[1],args=splitVMTypeArgs(match[2]);
+    if((base==="array"||base==="list")&&Array.isArray(value)&&args[0]){
+      for(const item of value)this.inferRuntimeGeneric(args[0],item,bindings,typeParams);
+    }else if((base==="map"||base==="Map")&&value instanceof Map&&args.length===2){
+      for(const [key,item] of value){this.inferRuntimeGeneric(args[0],key,bindings,typeParams);this.inferRuntimeGeneric(args[1],item,bindings,typeParams);}
+    }
+  }
+  checkRuntimeType(value,annotation,bindings=new Map(),typeParams=new Set(),seen=new Set()){
+    if(!annotation||annotation==="any")return;
+    if(bindings.has(annotation))return this.checkRuntimeType(value,bindings.get(annotation),new Map(),new Set(),seen);
+    let resolved=annotation;
+    while(this.typeAliases.has(resolved)){
+      if(seen.has(resolved))throw new Error("ASTRA VM: circular type alias "+resolved);
+      seen.add(resolved);resolved=this.typeAliases.get(resolved);
+    }
+    const generic=resolved.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
+    if(generic){
+      const base=generic[1].toLowerCase(),args=splitVMTypeArgs(generic[2]);
+      if(base==="array"||base==="list"){
+        if(!Array.isArray(value))throw new Error("ASTRA VM: type error, expected "+annotation);
+        for(const item of value)this.checkRuntimeType(item,args[0],bindings,typeParams,new Set(seen));
+        return;
+      }
+      if(base==="map"){
+        if(!(value instanceof Map))throw new Error("ASTRA VM: type error, expected "+annotation);
+        for(const [key,item] of value){
+          this.checkRuntimeType(key,args[0],bindings,typeParams,new Set(seen));
+          this.checkRuntimeType(item,args[1],bindings,typeParams,new Set(seen));
+        }
+        return;
+      }
+      if(base==="task"||base==="promise"){
+        if(value?.kind!=="bytecode-task"&&value?.kind!=="task")throw new Error("ASTRA VM: type error, expected "+annotation);
+        return;
+      }
+      throw new Error("ASTRA VM: unsupported generic type "+base);
+    }
+    const klass=this.classTypes.get(resolved);
+    if(klass){
+      if(value?.kind!=="bytecode-instance"||!this.isVMSubclass(value.klass,resolved))throw new Error("ASTRA VM: type error, expected "+annotation);
+      return;
+    }
+    const actual=value instanceof Map?"map":Array.isArray(value)?"array":value?.kind==="bytecode-task"?"task":value===null?"null":typeof value==="boolean"?"boolean":typeof value==="number"?"number":typeof value==="string"?"string":value?.kind?.includes("function")?"function":"object";
+    if(actual==="number"&&!Number.isFinite(value))throw new Error("ASTRA VM: type error, number must be finite");
+    const normalized=({Map:"map",list:"array",promise:"task"})[resolved]??resolved;
+    if(normalized!=="any"&&actual!==normalized)throw new Error("ASTRA VM: type error, expected "+annotation+", got "+actual);
+  }
+  isVMSubclass(klass,name){for(let current=klass;current;current=current.parent)if(current.name===name)return true;return false;}
   *execute(code,options={}){
     const stack=options.stack??[],rootScope=options.rootScope??options.scopes?.[0]??new Map(),constantBindings=new WeakMap();
     const ensureConstants=scope=>{
@@ -473,7 +570,7 @@ export class VirtualMachine {
       if(!values){values=new Set();Object.defineProperty(scope,VM_CONSTANTS,{value:values});}
       constantBindings.set(scope,values);return values;
     };
-    let scopes=options.scopes??[rootScope];for(const scope of scopes)ensureConstants(scope);
+    let scopes=options.scopes??[rootScope];for(const scope of scopes){ensureConstants(scope);ensureVMTypeInfo(scope);}
     let iterators=new Map(),pc=options.entry??0,steps=0,activeCode=code;
     const functionRoot=Boolean(options.functionRoot),asyncMode=Boolean(options.asyncMode);
     const frames=[],handlers=[];
@@ -485,8 +582,24 @@ export class VirtualMachine {
       return stack.pop();
     };
     const get=name=>{for(let i=scopes.length-1;i>=0;i--)if(scopes[i].has(name))return scopes[i].get(name);throw new Error("ASTRA VM: unknown variable '"+name+"'");};
-    const define=(name,value,constant=false)=>{const scope=scopes[scopes.length-1];if(scope.has(name))throw new Error("ASTRA VM: variable '"+name+"' already declared in this scope");scope.set(name,value);if(constant&&constantBindings.get(scope)?.has(name))throw new Error("ASTRA VM: duplicate constant");if(constant)constantBindings.get(scope).add(name);};
-    const assign=(name,value)=>{for(let i=scopes.length-1;i>=0;i--)if(scopes[i].has(name)){if(constantBindings.get(scopes[i])?.has(name))throw new Error("ASTRA VM: cannot reassign constant '"+name+"'");scopes[i].set(name,value);return;}throw new Error("ASTRA VM: unknown variable '"+name+"'");};
+    const define=(name,value,constant=false,annotation=null)=>{
+      const scope=scopes[scopes.length-1];
+      if(scope.has(name))throw new Error("ASTRA VM: variable '"+name+"' already declared in this scope");
+      const info=ensureVMTypeInfo(scope);
+      if(annotation){this.checkRuntimeType(value,annotation,info.bindings,info.typeParams);info.types.set(name,annotation);}
+      scope.set(name,value);
+      if(constant&&constantBindings.get(scope)?.has(name))throw new Error("ASTRA VM: duplicate constant");
+      if(constant)constantBindings.get(scope).add(name);
+    };
+    const assign=(name,value)=>{
+      for(let i=scopes.length-1;i>=0;i--)if(scopes[i].has(name)){
+        if(constantBindings.get(scopes[i])?.has(name))throw new Error("ASTRA VM: cannot reassign constant '"+name+"'");
+        const info=ensureVMTypeInfo(scopes[i]),annotation=info.types.get(name);
+        if(annotation)this.checkRuntimeType(value,annotation,info.bindings,info.typeParams);
+        scopes[i].set(name,value);return;
+      }
+      throw new Error("ASTRA VM: unknown variable '"+name+"'");
+    };
     while(pc<activeCode.length){
       steps++;this.budget.steps++;if(this.budget.steps>this.budget.maxSteps)throw new Error("ASTRA VM: instruction limit exceeded");
       const instruction=activeCode[pc++],a=instruction.args;
@@ -495,6 +608,9 @@ export class VirtualMachine {
         case "LOAD":stack.push(get(a[0]));break;
         case "DECLARE":define(a[0],pop());break;
         case "DECLARE_CONST":define(a[0],pop(),true);break;
+        case "DECLARE_TYPED":define(a[0],pop(),false,a[1]);break;
+        case "DECLARE_TYPED_CONST":define(a[0],pop(),true,a[1]);break;
+        case "TYPE_ALIAS":this.typeAliases.set(a[0],a[1]);break;
         case "STORE":assign(a[0],pop());break;
         case "PRINT":this.output(pop());break;
         case "POP":pop();break;
@@ -572,6 +688,7 @@ export class VirtualMachine {
           const [name,parentName,descriptors]=a,parent=parentName?get(parentName):null;
           if(parent&&parent.kind!=="bytecode-class")throw new Error("ASTRA VM: parent '"+parentName+"' is not a class");
           const klass={kind:"bytecode-class",name,parent,methods:new Map()};
+          this.classTypes.set(name,klass);
           for(const descriptor of descriptors){
             const method={kind:"bytecode-function",name:name+"."+descriptor.name,entry:descriptor.entry,end:descriptor.end,params:descriptor.params,returnType:descriptor.returnType??descriptor.params.returnType??null,typeParams:descriptor.typeParams??descriptor.params.typeParams??[],async:Boolean(descriptor.async),closureScopes:scopes.slice(),ownerClass:klass,code:activeCode};
             klass.methods.set(descriptor.name,method);
@@ -608,11 +725,10 @@ export class VirtualMachine {
           const parameterNames=fn.params.map(p=>typeof p==="string"?p:p.name);
           const required=fn.params.filter(p=>typeof p==="string"||p.hasDefault!==true).length;
           if(callArgs.length<required||callArgs.length>fn.params.length)throw new Error("ASTRA VM: function '"+fn.name+"' expects "+(required===fn.params.length?required:required+"-"+fn.params.length)+" argument(s), got "+callArgs.length);
+          const scope=this.prepareFunctionScope(fn,callArgs,receiver);
           if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA VM: call-depth limit exceeded");}
-          const stackBase=stack.length,scope=new Map();ensureConstants(scope);
-          for(let i=0;i<fn.params.length;i++)scope.set(parameterNames[i],i<callArgs.length?callArgs[i]:VM_MISSING_ARGUMENT);
-          if(receiver&&fn.ownerClass?.parent)scope.set("super",{kind:"bytecode-super",receiver,klass:fn.ownerClass.parent});
-          frames.push({returnPc:pc,stackBase,scopes,iterators,constructInstance,handlerDepth:handlers.length,code:activeCode});
+          const stackBase=stack.length;
+          frames.push({returnPc:pc,stackBase,scopes,iterators,constructInstance,handlerDepth:handlers.length,code:activeCode,returnType:fn.returnType??null,typeInfo:ensureVMTypeInfo(scope)});
           scopes=[...fn.closureScopes,scope];iterators=new Map();activeCode=fn.code??activeCode;pc=fn.entry;break;
         }
         case "IMPORT":{const imported=asyncMode?yield this.importModuleAsync(a[0]):this.importModule(a[0]);define(a[1],imported);break;}
@@ -629,7 +745,9 @@ export class VirtualMachine {
         case "RETURN":{
           const value=pop();
           if(!frames.length){if(functionRoot)return value;throw new Error("ASTRA VM: RETURN outside a function");}
-          const frame=frames.pop();this.budget.callDepth--;
+          const frame=frames[frames.length-1];
+          this.checkRuntimeType(value,frame.returnType,frame.typeInfo.bindings,frame.typeInfo.typeParams);
+          frames.pop();this.budget.callDepth--;
           stack.length=frame.stackBase;scopes=frame.scopes;iterators=frame.iterators;handlers.length=frame.handlerDepth;activeCode=frame.code;pc=frame.returnPc;stack.push(frame.constructInstance??value);break;
         }
         case "HALT":if(frames.length)throw new Error("ASTRA VM: HALT inside a function");return{stack,environment:rootScope,steps};
@@ -774,7 +892,8 @@ export class VirtualMachine {
       const code=new BytecodeCompiler().compile(program);
       const child=new VirtualMachine(this.output,{
         maxSteps:this.maxSteps,budget:this.budget,baseDir:dirname(realPath),projectDir:this.projectDir,
-        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace
+        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,
+        typeAliases:this.typeAliases,classTypes:this.classTypes
       });
       const result=await child.runAsync(code);
       for(const node of program.body){
@@ -823,7 +942,8 @@ export class VirtualMachine {
       if(hasTopLevelAwait)throw new Error("ASTRA VM: asynchronous bytecode requires runAsync()");
       const child=new VirtualMachine(this.output,{
         maxSteps:this.maxSteps,baseDir:dirname(realPath),projectDir:this.projectDir,
-        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules
+        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,
+        typeAliases:this.typeAliases,classTypes:this.classTypes
       });
       const result=child.run(code);
       for(const node of program.body){

@@ -318,6 +318,13 @@ test("VM functions support calls, recursion, closures and interpreter parity",as
   assert.deepEqual(output,[720,13]);
   assert.equal(result.environment.get("addFive")?.kind,"bytecode-function");
 });
+test("VM and interpreter return boolean values for short-circuit operators",async()=>{
+  const source='speak 5 and 7\nspeak 0 or "fallback"\nspeak 5 or 7\nspeak 0 and 9';
+  const interpreted=await execute(source),output=[];
+  new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(source)));
+  assert.deepEqual(interpreted,[true,true,true,false]);
+  assert.deepEqual(output,interpreted);
+});
 test("VM and interpreter agree on runtime arithmetic errors",async()=>{
   const source="fn divide(a, b)\nreturn a / b\nend\nspeak divide(4, 0)";
   await assert.rejects(execute(source),/Division by zero/);
@@ -330,6 +337,23 @@ test("bytecode validator rejects stack underflow, stack leaks and malformed func
     {op:"MAKE_FUNCTION",args:["broken",2,2,[]]},
     {op:"HALT",args:[]}
   ]),/function metadata/);
+});
+test("VM enforces runtime types for declarations, assignments, parameters, returns and aliases",async()=>{
+  const invalidPrograms=[
+    'value score: number := "bad"',
+    'value score: number := 1\nscore = "bad"',
+    'fn add(value: number): number\nreturn value + 1\nend\nspeak add("bad")',
+    'fn bad(): number\nreturn "bad"\nend\nspeak bad()',
+    'type Score = number\nvalue score: Score := "bad"'
+  ];
+  for(const source of invalidPrograms){
+    await assert.rejects(execute(source),/Type error/);
+    assert.throws(()=>new VirtualMachine(()=>{}).run(new BytecodeCompiler().compile(parse(source))),/type error/i);
+  }
+  const valid='type Score = number\nfn identity<T>(value: T): T\nreturn value\nend\nvalue score: Score := 42\nspeak identity(score)';
+  const interpreted=await execute(valid),output=[];
+  new VirtualMachine(value=>output.push(value)).run(new BytecodeCompiler().compile(parse(valid)));
+  assert.deepEqual(output,interpreted);
 });
 test("VM constants cannot be reassigned",()=>{
   const source="const limit := 10\nlimit = 11";
@@ -453,6 +477,15 @@ test("type checker infers unannotated function and method return types",()=>{
   ].join("\n"));
   assert.throws(()=>new TypeChecker().check(invalid),/Cannot assign string to number/);
 });
+test("type checker validates generic annotations, typed index writes and collection methods",()=>{
+  assert.throws(()=>new TypeChecker().check(parse('value values: array<number> := [1]\nvalues[0] = "bad"')),/Cannot assign string to indexed value type number/);
+  assert.throws(()=>new TypeChecker().check(parse('value values: array<number> := [1]\nvalues.push("bad")')),/expects number, got string/);
+  assert.throws(()=>new TypeChecker().check(parse('value scores: map<string, number> := {"Ada": 10}\nscores.set("Ada", "bad")')),/expects number, got string/);
+  assert.throws(()=>new TypeChecker().check(parse('value values: array<number, string> := []')),/expects 1 type argument/);
+  assert.throws(()=>new TypeChecker().check(parse('type UnknownList = array<MissingType>')),/Unknown type MissingType/);
+  assert.equal(new TypeChecker().check(parse('value pieces: array<string> := "a,b".split(",")')).ok,true);
+});
+
 test("type checker rejects unannotated functions with incompatible return types",()=>{
   const source=[
     "fn choose(flag: boolean)",

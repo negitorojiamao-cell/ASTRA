@@ -80,7 +80,17 @@ export class Interpreter {
       case "Super":{const parent=this.env.get("super");if(parent?.kind!=="super")throw new Error("super is only available in a derived-class method");return parent;}
       case "Await":{const v=await this.evaluate(node.value);if(v?.kind==="task")return await v.promise;if(v?.kind==="resolved")return v.value;return v;}
       case "Unary":{const v=await this.evaluate(node.value);if(node.op==="-")return -this.number(v);if(node.op==="+")return this.number(v);return !this.truthy(v);}
-      case "Binary":{if(node.op==="and")return this.truthy(await this.evaluate(node.left))&&this.truthy(await this.evaluate(node.right));if(node.op==="or")return this.truthy(await this.evaluate(node.left))||this.truthy(await this.evaluate(node.right));return this.binary(node.op,await this.evaluate(node.left),await this.evaluate(node.right));}
+      case "Binary":{
+        if(node.op==="and"){
+          const left=this.truthy(await this.evaluate(node.left));
+          return left?this.truthy(await this.evaluate(node.right)):false;
+        }
+        if(node.op==="or"){
+          const left=this.truthy(await this.evaluate(node.left));
+          return left?true:this.truthy(await this.evaluate(node.right));
+        }
+        return this.binary(node.op,await this.evaluate(node.left),await this.evaluate(node.right));
+      }
       case "Array":{const out=[];for(const e of node.elements)out.push(await this.evaluate(e));return out;}
       case "Map":{const out=new Map();for(const entry of node.entries)out.set(await this.evaluate(entry.key),await this.evaluate(entry.value));return out;}
       case "Index":{const obj=await this.evaluate(node.object),i=await this.evaluate(node.index);if(obj instanceof Map){if(!obj.has(i))throw new Error("Map key not found: "+String(i));return obj.get(i);}if(!Array.isArray(obj)&&typeof obj!=="string")throw new Error("Indexing requires an array, map, or string");if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("Index out of range");return obj[i];}
