@@ -51,8 +51,8 @@ value id: number | string := 42
 id = "ASTRA"
 value items: array<number | string> := [1, "two"]
 
-fn display(value: number | string): number | string
-  return value
+fn display(item: number | string): number | string
+  return item
 end
 ```
 
