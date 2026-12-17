@@ -1564,3 +1564,21 @@ test("type checker detects circular aliases through union members",()=>{
   const source="type First = Second | null\ntype Second = First";
   assert.throws(()=>new TypeChecker().check(parse(source)),/Circular type alias/);
 });
+
+
+test("dynamic any collection views accept union-valued maps without losing runtime constraints",async()=>{
+  const source=[
+    "fn widen(input: map<string, number | string>): map<string, any>",
+    "return input",
+    "end",
+    'value mixed := {"count": 2, "name": "ASTRA"}',
+    "value widened: map<string, any> := widen(mixed)",
+    'speak widened.get("name")'
+  ].join("\n");
+  const ast=parse(source),interpreterOutput=[],vmOutput=[];
+  assert.equal(new TypeChecker().check(ast).ok,true);
+  await new Interpreter(value=>interpreterOutput.push(value)).run(ast);
+  await new VirtualMachine(value=>vmOutput.push(value)).runAsync(new BytecodeCompiler().compile(ast));
+  assert.deepEqual(interpreterOutput,["ASTRA"]);
+  assert.deepEqual(vmOutput,interpreterOutput);
+});

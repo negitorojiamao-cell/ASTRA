@@ -190,7 +190,7 @@ export class TypeChecker {
       const aa=splitTypes(ag[2]),ea=splitTypes(eg[2]);
       if(aa.length!==ea.length)return false;
       const mutable=["array","list","map"].includes(ag[1].toLowerCase());
-      return ea.every((type,index)=>mutable?this.sameType(aa[index],type):this.compatible(aa[index],type));
+      return ea.every((type,index)=>mutable?(type==="any"||this.sameType(aa[index],type)):this.compatible(aa[index],type));
     }
     if((actual==="map"||actual==="Map")&&(expected==="map"||expected==="Map"))return true;
     if(actual.startsWith("array<")&&expected==="array")return true;
