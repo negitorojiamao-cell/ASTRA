@@ -176,6 +176,12 @@ namespace AstraLauncher
         private readonly Button saveButton;
         private readonly Button runButton;
         private readonly Button checkButton;
+        private readonly Button debugButton;
+        private readonly Button stepButton;
+        private readonly Button overButton;
+        private readonly Button continueButton;
+        private readonly TextBox debuggerCommandInput;
+        private bool debugWaiting;
         private string currentFile;
         private bool dirty;
         private Process activeProcess;
@@ -363,6 +369,21 @@ namespace AstraLauncher
             checkButton = AddButton(toolbar, "✓  Check", 104, delegate { StartAstraCommand("check"); });
             shortcutTips.SetToolTip(checkButton, "Ctrl + F5");
             checkButton.Tag = "check";
+            debugButton = AddButton(toolbar, "◉  Debug", 104, delegate { StartAstraCommand("debug"); });
+            debugButton.Tag = "debug";
+            debugButton.BackColor = Color.FromArgb(109, 91, 190);
+            debugButton.ForeColor = Color.White;
+            stepButton = AddButton(toolbar, "Step", 68, delegate { SendDebuggerCommand("s"); });
+            stepButton.Tag = "step";
+            overButton = AddButton(toolbar, "Over", 68, delegate { SendDebuggerCommand("n"); });
+            overButton.Tag = "over";
+            continueButton = AddButton(toolbar, "Continue", 92, delegate { SendDebuggerCommand("c"); });
+            continueButton.Tag = "continue";
+            debuggerCommandInput = new TextBox { Width = 150, Height = 28, Margin = new Padding(5, 4, 0, 0), BackColor = Color.FromArgb(23, 38, 59), ForeColor = Color.FromArgb(225, 236, 248), BorderStyle = BorderStyle.FixedSingle, Font = new Font("Consolas", 9F) };
+            debuggerCommandInput.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { SendDebuggerCommand(debuggerCommandInput.Text); debuggerCommandInput.Clear(); e.SuppressKeyPress = true; } };
+            shortcutTips.SetToolTip(debuggerCommandInput, "Debugger command: b 12 or p expression");
+            toolbar.Controls.Add(debuggerCommandInput);
+            SetDebuggerControls(false);
             root.Controls.Add(toolbar, 0, 1);
 
             var workspaceSplit = new SplitContainer {
@@ -962,6 +983,7 @@ namespace AstraLauncher
                 info.CreateNoWindow = true;
                 info.RedirectStandardOutput = true;
                 info.RedirectStandardError = true;
+                info.RedirectStandardInput = command == "debug";
                 using (var process = Process.Start(info))
                 {
                     string version = process.StandardOutput.ReadToEnd().Trim();
@@ -1065,6 +1087,7 @@ namespace AstraLauncher
                             BeginInvoke((MethodInvoker)delegate {
                                 activeProcess = null;
                                 SetBusy(false);
+                                SetDebuggerControls(false);
                                 SetStatus(exitCode == 0 ? Ui("finished") : Ui("finishedError") + exitCode + ")",
                                     exitCode == 0 ? "success" : "error");
                                 AppendOutput(Ui("processExited") + exitCode + "]");
@@ -1091,6 +1114,7 @@ namespace AstraLauncher
                 if (!process.Start()) throw new InvalidOperationException("Could not start Node.js.");
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
+                if (command == "debug") SetDebuggerControls(true);
             }
             catch (Exception ex)
             {
@@ -1202,6 +1226,33 @@ namespace AstraLauncher
         {
             runButton.Enabled = !busy;
             checkButton.Enabled = !busy;
+            debugButton.Enabled = !busy;
+            debugButton.Enabled = !busy;
+        }
+
+        private void SetDebuggerControls(bool enabled)
+        {
+            debugWaiting = enabled;
+            stepButton.Enabled = enabled;
+            overButton.Enabled = enabled;
+            continueButton.Enabled = enabled;
+            debuggerCommandInput.Enabled = enabled;
+        }
+
+        private void SendDebuggerCommand(string command)
+        {
+            if (!debugWaiting || activeProcess == null || activeProcess.HasExited) return;
+            try
+            {
+                activeProcess.StandardInput.WriteLine(command ?? "");
+                activeProcess.StandardInput.Flush();
+                if (command == "c" || command == "n" || command == "s")
+                    SetStatus("debug: " + command, "active");
+            }
+            catch (Exception ex)
+            {
+                AppendOutput("[Debugger input error] " + ex.Message);
+            }
         }
 
         private void AppendOutput(string line)
@@ -1243,6 +1294,10 @@ namespace AstraLauncher
                     case "saveAs": return "Save As";
                     case "run": return "▶  Run";
                     case "check": return "✓  Check";
+                    case "debug": return "◉  Debug";
+                    case "step": return "Step";
+                    case "over": return "Over";
+                    case "continue": return "Continue";
                     case "source": return "SOURCE";
                     case "output": return "OUTPUT";
                     case "ready": return "Ready";
@@ -1298,6 +1353,10 @@ namespace AstraLauncher
                 case "saveAs": return "名前を付けて保存";
                 case "run": return "▶  実行";
                 case "check": return "✓  検査";
+                case "debug": return "◉  デバッグ";
+                case "step": return "ステップ";
+                case "over": return "オーバー";
+                case "continue": return "続行";
                 case "source": return "ソースコード";
                 case "output": return "実行結果";
                 case "ready": return "待機中";

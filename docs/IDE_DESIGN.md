@@ -103,3 +103,8 @@ The left side reports the main state. Shortcut guidance is centered, with line/c
 ## Non-goals
 
 This redesign does not add a full project-folder picker, multi-tab editing, search, extension marketplace, diagnostics engine, or AI panel. Those features would require actual product behavior and should not appear as decorative, nonfunctional controls.
+
+
+## Integrated debugger
+
+The desktop toolbar exposes Debug, Step, Over and Continue controls plus a command field connected to the CLI debugger's standard input. Debug prompts are emitted as complete output lines so the launcher can display each pause without blocking its output reader. The command field accepts the full CLI command set, including conditional breakpoints (`b 12 if score > 5`), expression inspection (`p score`), variables (`v`), watches (`w score`) and stack inspection (`stack`).
