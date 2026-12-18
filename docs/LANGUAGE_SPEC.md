@@ -10,7 +10,7 @@ This document describes the syntax and runtime behavior implemented in ASTRA 1.0
 - A line beginning with `#` is a comment.
 - Identifiers use ASCII letters or underscore at the start, followed by letters, digits, or underscore.
 - Strings use double quotes. Supported escapes: `\n`, `\t`, `\"`, and `\\`.
-- Numeric literals are finite decimal integers or fractions.
+- Numeric literals are finite decimal integers or fractions. Arithmetic results must also be finite; an operation that overflows to infinity or NaN raises a runtime error.
 
 ## 2. Values and types
 
@@ -147,7 +147,7 @@ end
 speak add(2, 3)
 ```
 
-Functions support lexical closures, recursion, parameters, default parameter values, generic type parameters, optional parameter annotations, optional return annotations, and `return`. Parameters with defaults must appear after required parameters. Defaults are evaluated at call time from left to right and may use earlier parameters. A function with no explicit return produces null. Function parameters are local to the call.
+Functions support lexical closures, recursion, parameters, default parameter values, generic type parameters, optional parameter annotations, optional return annotations, and `return`. Parameters with defaults must appear after required parameters. Defaults are evaluated at call time from left to right and may use earlier parameters. An unannotated function infers a union of the types of its return statements. If control can fall through, null is included in the inferred return type; if it cannot return normally, the inferred type is never. A function with no explicit return and a normal fallthrough therefore produces null. Empty array and map literals infer never element/key/value types; annotate an empty collection when it is intended to receive values of a specific type. Function parameters are local to the call.
 
 ### Classes and inheritance
 
@@ -235,7 +235,7 @@ Map members:
 - `.get(key)`, `.set(key, value)`, `.has(key)`, `.delete(key)`
 - `.keys()`, `.values()`, `.entries()`
 
-Map iteration with `for ... in` yields keys. A missing map index raises an error; `.get(key)` returns null for a missing key. For a typed `map<K, V>`, the static return type of `.get(key)` is `V | null`; for an untyped map it remains `any`.
+Map iteration with `for ... in` yields keys. A missing map index raises an error; `.get(key)` returns null for a missing key. For a typed `map<K, V>`, the static return type of `.get(key)` is `V | null`; for an untyped map it remains `any`. A comparison between union-typed operands is accepted only when every possible pair of operand types is comparable.
 
 ### Strings
 
