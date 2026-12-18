@@ -116,6 +116,7 @@ for (const kind of ["interpreter", "vm"]) {
     }
     assert.equal(reachedLeaf, true, "stepInto must eventually enter leaf()");
     assert.ok(state.stack.length > initialDepth);
+    stepIntoRun.session.removeBreakpoint("outer-call");
     stepIntoRun.session.resume("continue");
     await waitForCompletion(stepIntoCompletion, stepIntoRun.session, "stepInto completion");
 
@@ -126,6 +127,7 @@ for (const kind of ["interpreter", "vm"]) {
     stepOverRun.session.resume("stepOver");
     const afterOver = await waitForPause(stepOverRun.session, "stepOver");
     assert.ok(afterOver.stack.length <= beforeOver.stack.length, "stepOver must not enter the callee frame");
+    stepOverRun.session.removeBreakpoint("outer-call");
     stepOverRun.session.resume("continue");
     await waitForCompletion(stepOverCompletion, stepOverRun.session, "stepOver completion");
 
@@ -138,6 +140,7 @@ for (const kind of ["interpreter", "vm"]) {
     const outsideLeaf = await waitForPause(stepOutRun.session, "stepOut");
     assert.equal(outsideLeaf.stopReason, "step");
     assert.equal(outsideLeaf.stack.some(frame => frame.name === "leaf"), false);
+    stepOutRun.session.removeBreakpoint("leaf-body");
     stepOutRun.session.resume("continue");
     await waitForCompletion(stepOutCompletion, stepOutRun.session, "stepOut completion");
   });
