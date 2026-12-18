@@ -186,6 +186,7 @@ export function createLanguageServer(input,output){
     if(method==="exit"){disposed=true;return;}
     if(method==="textDocument/didOpen"){
       const item=params.textDocument??{},previous=documents.get(item.uri);
+      if(item.version!==undefined&&!Number.isInteger(item.version))return;
       const version=Number.isInteger(item.version)?item.version:0;
       if(previous&&version<=previous.version)return;
       const doc={uri:item.uri,text:String(item.text??""),version,ast:null,symbols:[],diagnostics:[]};
@@ -194,6 +195,7 @@ export function createLanguageServer(input,output){
     if(method==="textDocument/didChange"){
       const item=params.textDocument??{},doc=documents.get(item.uri);
       if(doc){
+        if(item.version!==undefined&&!Number.isInteger(item.version))return;
         const nextVersion=Number.isInteger(item.version)?item.version:doc.version+1;
         if(nextVersion<=doc.version)return;
         const changes=params.contentChanges??[];
@@ -234,7 +236,8 @@ export function createLanguageServer(input,output){
         if(separator<0){if(buffer.length>MAX_HEADER_BYTES)buffer=Buffer.alloc(0);return;}
         if(separator>MAX_HEADER_BYTES){buffer=buffer.subarray(separator+4);continue;}
         const header=buffer.subarray(0,separator).toString("ascii");
-        const match=header.match(/Content-Length:\s*(\d+)/i);
+        const lengthHeaders=header.split("\\r\\n").filter(line=>/^Content-Length\\s*:/i.test(line));
+        const match=lengthHeaders.length===1?lengthHeaders[0].match(/^Content-Length\\s*:\\s*(\\d+)\\s*$/i):null;
         if(!match){buffer=buffer.subarray(separator+4);continue;}
         expectedLength=Number(match[1]);
         buffer=buffer.subarray(separator+4);
