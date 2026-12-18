@@ -3,6 +3,7 @@ name: Build ASTRA Windows Launcher
 on:
   push:
     branches: [main]
+    tags: ["v*"]
     paths:
       - "launcher/**"
       - "README.md"
@@ -83,15 +84,39 @@ jobs:
           if (-not (Test-Path ".\dist\ASTRA\astra.ps1")) { throw "PowerShell script missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\bin\astra.js")) { throw "ASTRA runtime missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\examples\hello.astra")) { throw "Runnable example missing from package" }
+
+          $archive = ".\\dist\\ASTRA-Windows-x64.zip"
+          Compress-Archive -Path "$dist\\*" -DestinationPath $archive -Force
+          $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  ASTRA-Windows-x64.zip" | Out-File -FilePath ".\\dist\\ASTRA-Windows-x64.zip.sha256" -Encoding ascii
       - name: Upload one flat Windows package
         uses: actions/upload-artifact@v4
         with:
           name: ASTRA-Windows-x64
           # Upload files directly; GitHub creates one ZIP. Never put a ZIP inside it.
-          path: dist/ASTRA/
+          path: |
+            dist/ASTRA/
+            dist/ASTRA-Windows-x64.zip
+            dist/ASTRA-Windows-x64.zip.sha256
           if-no-files-found: error
           retention-days: 14
+      - name: Publish tagged GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:GITHUB_REF_NAME
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag ".\\dist\\ASTRA-Windows-x64.zip" ".\\dist\\ASTRA-Windows-x64.zip.sha256" --clobber
+          } else {
+            gh release create $tag ".\\dist\\ASTRA-Windows-x64.zip" ".\\dist\\ASTRA-Windows-x64.zip.sha256" --title "ASTRA $tag" --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish tagged release assets." }
       - name: Commit launcher executable for main-branch downloads
+        if: github.ref == 'refs/heads/main'
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
