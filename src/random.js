@@ -31,7 +31,12 @@ export function createRandomFunctions(makeNative,number,errorPrefix="random"){
     random:[0,0,()=>next()],
     integer:[2,2,args=>{
       const min=integer(args[0]),max=integer(args[1]),span=max-min+1;
-      if(max<min||!Number.isSafeInteger(span))fail("integer expects safe integer min <= max and a safe range");
+      if(max<min||!Number.isSafeInteger(span))fail("integer expects integer min <= max and a safe range");
+      return min+Math.floor(next()*span);
+    }],
+    randint:[2,2,args=>{
+      const min=integer(args[0]),max=integer(args[1]),span=max-min+1;
+      if(max<min||!Number.isSafeInteger(span))fail("randint expects integer min <= max and a safe range");
       return min+Math.floor(next()*span);
     }],
     uniform:[2,2,args=>{

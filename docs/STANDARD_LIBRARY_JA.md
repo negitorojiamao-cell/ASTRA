@@ -37,7 +37,7 @@ speak math.PI
 ## std/random — 乱数
 
 - `random()`：0以上1未満の疑似乱数を返します。
-- `integer(min, max)`：minからmaxまでを含む整数の疑似乱数を返します。
+- `integer(min, max)` / `randint(min, max)`：minからmaxまでを含む整数の疑似乱数を返します。
 - `uniform(a, b)`：aからbまでの範囲の小数を返します。
 - `randrange(stop)`、`randrange(start, stop, step?)`：指定範囲から整数を選びます。stopは含みません。
 - `choice(array)`：配列から1つ選びます。

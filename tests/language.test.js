@@ -1417,19 +1417,20 @@ test("VM matches interpreter collection and string member methods",async()=>{
 
 
 test("std/random provides Python-style APIs consistently in interpreter and VM",async()=>{
-  const source='import "std/random" as rng\nrng.seed(12345)\nspeak rng.random()\nspeak rng.integer(1, 6)\nspeak rng.uniform(2, 4)\nspeak rng.randrange(1, 20, 3)\nspeak rng.choice(["a", "b", "c"])\nspeak rng.choices([1, 2, 3], 5)\nvalue values := [1, 2, 3, 4, 5]\nrng.shuffle(values)\nspeak values\nspeak rng.sample([1, 2, 3, 4, 5], 3)';
+  const source='import "std/random" as rng\nrng.seed(12345)\nspeak rng.random()\nspeak rng.integer(1, 6)\nspeak rng.randint(1, 6)\nspeak rng.uniform(2, 4)\nspeak rng.randrange(1, 20, 3)\nspeak rng.choice(["a", "b", "c"])\nspeak rng.choices([1, 2, 3], 5)\nvalue values := [1, 2, 3, 4, 5]\nrng.shuffle(values)\nspeak values\nspeak rng.sample([1, 2, 3, 4, 5], 3)';
   const ast=parse(source),interpreterOutput=[],vmOutput=[];
   await new Interpreter(v=>interpreterOutput.push(v)).run(ast);
   new VirtualMachine(v=>vmOutput.push(v)).run(new BytecodeCompiler().compile(ast));
   assert.deepEqual(vmOutput,interpreterOutput);
   assert.equal(typeof vmOutput[0],"number");assert.ok(vmOutput[0]>=0&&vmOutput[0]<1);
   assert.ok(Number.isInteger(vmOutput[1])&&vmOutput[1]>=1&&vmOutput[1]<=6);
-  assert.ok(vmOutput[2]>=2&&vmOutput[2]<=4);
-  assert.ok([1,4,7,10,13,16,19].includes(vmOutput[3]));
-  assert.ok(["a","b","c"].includes(vmOutput[4]));
-  assert.equal(vmOutput[5].length,5);
-  assert.equal(vmOutput[6].length,5);assert.deepEqual([...vmOutput[6]].sort(),[1,2,3,4,5]);
-  assert.equal(vmOutput[7].length,3);assert.equal(new Set(vmOutput[7]).size,3);
+  assert.ok(Number.isInteger(vmOutput[2])&&vmOutput[2]>=1&&vmOutput[2]<=6);
+  assert.ok(vmOutput[3]>=2&&vmOutput[3]<=4);
+  assert.ok([1,4,7,10,13,16,19].includes(vmOutput[4]));
+  assert.ok(["a","b","c"].includes(vmOutput[5]));
+  assert.equal(vmOutput[6].length,5);
+  assert.equal(vmOutput[7].length,5);assert.deepEqual([...vmOutput[7]].sort(),[1,2,3,4,5]);
+  assert.equal(vmOutput[8].length,3);assert.equal(new Set(vmOutput[8]).size,3);
 });
 
 test("std/random seed reproduces the same sequence",async()=>{
