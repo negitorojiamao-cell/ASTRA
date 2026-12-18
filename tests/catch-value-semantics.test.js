@@ -116,7 +116,7 @@ test("class field inference handles simple expressions and recursive writes",()=
     '    self.value = "wrong"',
     "  end",
     "end"
-  ].join("\\n"));
+  ].join("\n"));
   assert.throws(()=>new TypeChecker().check(source),/member type number/);
 
   const selfReferential=parse([
@@ -125,6 +125,6 @@ test("class field inference handles simple expressions and recursive writes",()=
     "    self.value = self.value",
     "  end",
     "end"
-  ].join("\\n"));
+  ].join("\n"));
   assert.doesNotThrow(()=>new TypeChecker().check(selfReferential));
 });
