@@ -4,6 +4,7 @@ import { dirname, resolve, relative, isAbsolute, sep, join, normalize, basename,
 import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
 import { resolveProjectFile, parseCSV, stringifyCSV, httpRequest } from "./stdlib.js";
+import { throwIfAborted } from "./runtime-control.js";
 
 class Environment {
   constructor(parent=null){this.parent=parent;this.values=new Map();this.types=new Map();this.constants=new Set();}
@@ -24,12 +25,12 @@ const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));ret
 
 export class Interpreter {
   constructor(output=console.log,options={}){
-    this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;this.callStack=options.callStack??[];this.debugNodeDepth=0;
+    this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.signal=options.signal??options.budget?.signal??null;this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;this.callStack=options.callStack??[];this.debugNodeDepth=0;
     this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();this.collectionConstraints=options.collectionConstraints??new WeakMap();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"],["list","array"],["task","task"],["promise","task"]]);
   }
   async run(program){
-    try{for(const statement of program.body)await this.execute(statement);return this.env;}
+    try{throwIfAborted(this.signal);for(const statement of program.body)await this.execute(statement);return this.env;}
     catch(error){
       if(this.sourceFile&&!error.astDiagnostic){
         const location=this.lastLocation?":"+this.lastLocation.line+":"+this.lastLocation.column:"";
@@ -39,6 +40,7 @@ export class Interpreter {
     }
   }
   async tick(node){
+    throwIfAborted(this.signal);
     this.budget.steps++;this.steps=this.budget.steps;if(this.budget.steps>this.budget.maxSteps)throw new Error("ASTRA: execution-step limit exceeded");
     if(Number.isInteger(node?.line)&&Number.isInteger(node?.column))this.lastLocation={line:node.line,column:node.column};
     const event={step:this.steps,node:node.type,line:node.line??null,column:node.column??null,callDepth:this.budget.callDepth,nodeDepth:this.debugNodeDepth,callStack:this.callStack.map(frame=>({...frame}))};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);
@@ -165,7 +167,7 @@ export class Interpreter {
     throw new Error("Value is not callable");
   }
   async invokeAsync(fn,args,receiver=null){
-    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,debugger:this.debugger,callStack:[...this.callStack],budget:this.budget,collectionConstraints:this.collectionConstraints});
+    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,debugger:this.debugger,callStack:[...this.callStack],budget:this.budget,signal:this.signal,collectionConstraints:this.collectionConstraints});
     isolated.types=new Map(this.types);
     isolated.genericBindings=new Map(this.genericBindings);
     return await isolated.callUser(fn,args,receiver);
@@ -272,7 +274,7 @@ export class Interpreter {
       this.moduleCache.set(path,mod);this.loadingModules.add(path);
       try{
         const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();
-        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path,budget:this.budget,collectionConstraints:this.collectionConstraints});
+        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path,budget:this.budget,signal:this.signal,collectionConstraints:this.collectionConstraints});
         for(const statement of program.body){await child.execute(statement);if(statement.exported){if(["Declare","Function","Class"].includes(statement.type))mod.exports[statement.name]=child.env.get(statement.name);if(["Class","TypeAlias"].includes(statement.type))mod.types[statement.name]=child.types.get(statement.name);}}
       }catch(error){this.moduleCache.delete(path);throw error;}
       finally{this.loadingModules.delete(path);}
