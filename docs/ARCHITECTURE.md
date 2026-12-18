@@ -48,6 +48,8 @@ The interpreter is the reference runtime. The bytecode VM is an independent exec
 6. Static checking is best-effort. Runtime validation remains required; a successful `astra check` is not a proof of program safety or correctness.
 7. An `AbortSignal` may be supplied as the interpreter or VM constructor's `signal` option. Cancellation is cooperative at AST-node or bytecode-instruction boundaries and is propagated to nested language functions and modules. It does not forcibly interrupt pending native I/O or arbitrary host promises.
 8. Optimizations must preserve observable output and runtime failure behavior. Each optimization needs tests against both the interpreter and unoptimized VM.
+9. A `catch` binding is dynamically typed because explicit `throw` preserves arbitrary values while host/runtime failures are exposed as messages. The checker must not assume every caught payload is a string.
+10. Bytecode control-flow validation tracks the active exception-handler stack at each reachable instruction. Branches must agree on both operand-stack height and handler state, and normal returns or HALT may not leak active handlers.
 
 ## Cooperative cancellation API
 
