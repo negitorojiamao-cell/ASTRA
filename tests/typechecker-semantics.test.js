@@ -338,3 +338,33 @@ test("await unwraps task return types without widening them",()=>{
   ].join("\n");
   assert.equal(check(source).ok,true);
 });
+
+test("override subtyping rejects any hidden inside union parameters and returns",()=>{
+  const narrowParameter=[
+    "class Base",
+    "  fn convert(self, input: number | any): number",
+    "    return 1",
+    "  end",
+    "end",
+    "class Derived extends Base",
+    "  fn convert(self, input: number): number",
+    "    return 1",
+    "  end",
+    "end"
+  ].join("\n");
+  assert.throws(()=>check(narrowParameter),/Override parameter input must accept number \\| any, but accepts number/);
+
+  const wideReturn=[
+    "class Base",
+    "  fn value(self): number",
+    "    return 1",
+    "  end",
+    "end",
+    "class Derived extends Base",
+    "  fn value(self): number | any",
+    "    return 1",
+    "  end",
+    "end"
+  ].join("\n");
+  assert.throws(()=>check(wideReturn),/Override return type number \\| any is not compatible with parent return type number/);
+});
