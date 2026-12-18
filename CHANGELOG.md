@@ -11,15 +11,20 @@
 - Add shared-subset conformance tests that compare interpreter, VM and optimized VM output and runtime failures.
 - Add architecture notes and a CI check for stale or contradictory language-specification claims.
 - Publish version-tagged Windows ZIP releases with SHA-256 checksums.
+- Add tests for strict semantic-version edge cases, optimizer control-flow entries, LSP framing/version handling and unsafe package filesystem entries.
 
 ### Changed
 - Add flow-sensitive nullable-union narrowing for `== null` / `!= null` guards and safe short-circuit `and` / `or` combinations; writes, calls and `await` conservatively invalidate facts.
 - Align English/Japanese language specifications and the roadmap with implemented LSP, local semver ranges and optional bytecode constant folding.
+- Harden semantic-version range parsing: reject wildcard components after a wildcard, invalid prerelease/build identifiers and unsafe numeric core components; compare large numeric prerelease identifiers without floating-point precision loss.
+- Protect optimizer jump, function and class-method entry points, including the VM's finally-handler targets, from constant-folding rewrites.
+- Ignore stale LSP document versions and cap unterminated headers as well as message bodies.
+- Reject package source trees containing special non-regular filesystem entries, in addition to symlinks.
 - Mark package metadata as `UNLICENSED` until the repository owner chooses an explicit reuse license.
 - Clarify ASTRA's current project focus and distinguish main-branch development snapshots from tagged releases.
 
 ### Still open
-- A formally sound static type system, complete interpreter/VM parity, coverage-guided/stateful fuzzing, remote package registry and package signature verification remain future work.
+- A formally sound static type system, complete interpreter/VM parity, coverage-guided fuzzing, broader runtime fault injection, remote package registry and package signature verification remain future work. The current stateful differential fuzzer is bounded and deterministic.
 
 ## [Unreleased] — interactive debugger
 
