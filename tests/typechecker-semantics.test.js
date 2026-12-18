@@ -318,3 +318,23 @@ test("empty collection arguments do not mask generic inference from later argume
   assert.equal(check(source).ok,true);
   assert.throws(()=>check(source.replace("append(values, 7)","append(values, \"bad\")")),/Argument item expects number, got string/);
 });
+
+test("await preserves non-task expression types",()=>{
+  const source=[
+    "value numberValue: number := await 42",
+    'value textValue: string := await "ASTRA"',
+    "value booleanValue: boolean := await true"
+  ].join("\n");
+  assert.equal(check(source).ok,true);
+  assert.throws(()=>check(source.replace("numberValue: number","numberValue: string")),/Cannot assign number to string/);
+});
+
+test("await unwraps task return types without widening them",()=>{
+  const source=[
+    "async fn load(): number",
+    "  return 42",
+    "end",
+    "value result: number := await load()"
+  ].join("\n");
+  assert.equal(check(source).ok,true);
+});
