@@ -1,6 +1,6 @@
-const OPCODES=new Set(["CONST","LOAD","DECLARE","DECLARE_CONST","DECLARE_TYPED","DECLARE_TYPED_CONST","TYPE_ALIAS","STORE","PRINT","POP","DUP","IS_MISSING","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","SET_MEMBER","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","MAKE_FUNCTION","MAKE_ASYNC_FUNCTION","MAKE_CLASS","CALL","AWAIT","RETURN","TRY_BEGIN","TRY_END","THROW","IMPORT","HALT"]);
-const JUMP_ARGUMENTS={JUMP:[0],JUMP_IF_FALSE:[0],ITER_INIT:[2],ITER_NEXT:[2,3],TRY_BEGIN:[0]};
-const ARGUMENT_COUNTS={CONST:1,LOAD:1,DECLARE:1,DECLARE_CONST:1,DECLARE_TYPED:2,DECLARE_TYPED_CONST:2,TYPE_ALIAS:2,STORE:1,PRINT:0,POP:0,DUP:0,IS_MISSING:0,TO_BOOL:0,ENTER_SCOPE:0,EXIT_SCOPE:0,UNARY:1,BINARY:1,BUILD_ARRAY:1,BUILD_MAP:1,SET_INDEX:0,SET_MEMBER:1,GET_INDEX:0,GET_MEMBER:1,JUMP:1,JUMP_IF_FALSE:1,ITER_INIT:3,ITER_NEXT:4,ITER_END:1,ITER_DROP:1,MAKE_FUNCTION:4,MAKE_ASYNC_FUNCTION:4,MAKE_CLASS:3,CALL:1,AWAIT:0,RETURN:0,TRY_BEGIN:1,TRY_END:0,THROW:0,IMPORT:2,HALT:0};
+const OPCODES=new Set(["CONST","LOAD","DECLARE","DECLARE_CONST","DECLARE_TYPED","DECLARE_TYPED_CONST","TYPE_ALIAS","STORE","PRINT","POP","DUP","IS_MISSING","TO_BOOL","ENTER_SCOPE","EXIT_SCOPE","UNARY","BINARY","BUILD_ARRAY","BUILD_MAP","SET_INDEX","SET_MEMBER","GET_INDEX","GET_MEMBER","JUMP","JUMP_IF_FALSE","ITER_INIT","ITER_NEXT","ITER_END","ITER_DROP","MAKE_FUNCTION","MAKE_ASYNC_FUNCTION","MAKE_CLASS","CALL","AWAIT","RETURN","TRY_BEGIN","TRY_BEGIN_FINALLY","TRY_END","THROW","IMPORT","HALT"]);
+const JUMP_ARGUMENTS={JUMP:[0],JUMP_IF_FALSE:[0],ITER_INIT:[2],ITER_NEXT:[2,3],TRY_BEGIN:[0],TRY_BEGIN_FINALLY:[0]};
+const ARGUMENT_COUNTS={CONST:1,LOAD:1,DECLARE:1,DECLARE_CONST:1,DECLARE_TYPED:2,DECLARE_TYPED_CONST:2,TYPE_ALIAS:2,STORE:1,PRINT:0,POP:0,DUP:0,IS_MISSING:0,TO_BOOL:0,ENTER_SCOPE:0,EXIT_SCOPE:0,UNARY:1,BINARY:1,BUILD_ARRAY:1,BUILD_MAP:1,SET_INDEX:0,SET_MEMBER:1,GET_INDEX:0,GET_MEMBER:1,JUMP:1,JUMP_IF_FALSE:1,ITER_INIT:3,ITER_NEXT:4,ITER_END:1,ITER_DROP:1,MAKE_FUNCTION:4,MAKE_ASYNC_FUNCTION:4,MAKE_CLASS:3,CALL:1,AWAIT:0,RETURN:0,TRY_BEGIN:1,TRY_BEGIN_FINALLY:1,TRY_END:0,THROW:0,IMPORT:2,HALT:0};
 export function validateBytecode(code){
   if(!Array.isArray(code)||code.length===0)throw new Error("ASTRA bytecode: instructions must be a non-empty array");
   if(code.length>200000)throw new Error("ASTRA bytecode: instruction limit exceeded");
@@ -61,7 +61,7 @@ export function validateBytecode(code){
   const ownerKey=index=>codeOwner(index)?.index??"main";
   for(let index=0;index<code.length;index++){
     const ins=code[index],args=ins.args,key=ownerKey(index);
-    if(ins.op==="TRY_BEGIN"){
+    if(ins.op==="TRY_BEGIN"||ins.op==="TRY_BEGIN_FINALLY"){
       tryBegins.set(key,(tryBegins.get(key)??0)+1);
       if(args[0]<=index)throw new Error("ASTRA bytecode: exception handler target must follow TRY_BEGIN at "+index);
       if(ownerKey(args[0])!==key)throw new Error("ASTRA bytecode: exception handler crosses function boundary at "+index);
@@ -133,7 +133,7 @@ export function validateBytecode(code){
       case "GET_MEMBER":required=1;delta=0;break;
       case "ITER_INIT":required=1;delta=-1;break;
       case "CALL":required=a[0]+1;delta=-a[0];break;
-      case "TRY_BEGIN":enqueue(a[0],height+1,sourceOwner);break;
+      case "TRY_BEGIN":case "TRY_BEGIN_FINALLY":enqueue(a[0],height+1,sourceOwner);break;
       case "THROW":required=1;delta=-1;break;
       case "RETURN":required=1;delta=-1;break;
       case "HALT":break;
@@ -155,7 +155,7 @@ export function validateBytecode(code){
     if(instruction.op==="JUMP_IF_FALSE"){enqueue(a[0],nextHeight,sourceOwner);enqueue(pc+1,nextHeight,sourceOwner);continue;}
     if(instruction.op==="ITER_INIT"){enqueue(a[2],nextHeight,sourceOwner);enqueue(pc+1,nextHeight,sourceOwner);continue;}
     if(instruction.op==="ITER_NEXT"){enqueue(a[2],nextHeight,sourceOwner);enqueue(a[3],nextHeight,sourceOwner);continue;}
-    if(instruction.op==="TRY_BEGIN"){enqueue(pc+1,nextHeight,sourceOwner);continue;}
+    if(instruction.op==="TRY_BEGIN"||instruction.op==="TRY_BEGIN_FINALLY"){enqueue(pc+1,nextHeight,sourceOwner);continue;}
     enqueue(pc+1,nextHeight,sourceOwner);
   }
   return{ok:true,instructions:code.length,functions:functions.length};
