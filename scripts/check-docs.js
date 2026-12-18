@@ -49,14 +49,22 @@ const contracts=[
   {
     file:"README.md",
     required:["Project focus","semver ranges","--optimize","UNLICENSED","true branch of `and`","false branch of `or`","portable Node.js 22 x64 runtime","WINDOWS_SIGNING_PFX_BASE64"],
-    forbidden:["The EXE is not a self-contained runtime","requires Node.js installed separately"],
-    forbidden:["Native code generation, bytecode optimization"]
+    forbidden:["The EXE is not a self-contained runtime","requires Node.js installed separately","Native code generation, bytecode optimization"]
   },
   {
     file:"README.ja.md",
     required:["プロジェクトの目的","--optimize","UNLICENSED","== null","ポータブルNode.js 22 x64","WINDOWS_SIGNING_PFX_BASE64"],
-    forbidden:["EXE単体にNode.js実行環境は内蔵されていません","GUIランチャーには別途Node.jsが必要"],
-    forbidden:["バイトコード最適化・ワーカースレッド並列処理"]
+    forbidden:["EXE単体にNode.js実行環境は内蔵されていません","GUIランチャーには別途Node.jsが必要","バイトコード最適化・ワーカースレッド並列処理"]
+  },
+  {
+    file:"docs/ARCHITECTURE.md",
+    required:["src/bytecode-compiler.js","src/bytecode-validator.js","src/bytecode-vm.js"],
+    forbidden:["Compiler, validator and VM runtime (currently co-located)"]
+  },
+  {
+    file:"docs/WINDOWS_DISTRIBUTION.md",
+    required:["Node.js 22 x64","WINDOWS_SIGNING_PFX_BASE64","WINDOWS_SIGNING_PFX_PASSWORD","UNLICENSED"],
+    forbidden:["Node.js must be installed separately for the official ZIP"]
   },
   {
     file:"docs/ROADMAP.md",
@@ -84,6 +92,16 @@ for(const contract of contracts){
       failed=true;
     }
   }
+}
+
+const packageMetadata=JSON.parse(await readFile(join(root,"package.json"),"utf8"));
+if(packageMetadata.license!=="UNLICENSED"){
+  console.error("package.json must remain UNLICENSED until the owner selects a reuse license.");
+  failed=true;
+}
+if(!packageMetadata.files?.includes("LICENSING.md")){
+  console.error("npm package contents must include LICENSING.md.");
+  failed=true;
 }
 
 if(failed)process.exit(1);
