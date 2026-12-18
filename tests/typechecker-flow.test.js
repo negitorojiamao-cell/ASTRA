@@ -75,3 +75,36 @@ test("does not narrow dynamic any values",()=>{
   ].join("\n");
   assert.equal(check(source).ok,true);
 });
+
+test("invalidates an outer null guard after a nested conditional writes the variable",()=>{
+  const source=[
+    "fn invalidAfterNestedWrite(item: number | null): number",
+    "  if item != null then",
+    "    if true then",
+    "      item = null",
+    "    end",
+    "    return item + 1",
+    "  else",
+    "    return 0",
+    "  end",
+    "end"
+  ].join("\\n");
+  assert.throws(()=>check(source),/Operator \\+ expects numbers/);
+});
+
+test("invalidates a null guard after a closure call that may mutate its capture",()=>{
+  const source=[
+    "fn invalidAfterClosureCall(item: number | null): number",
+    "  if item != null then",
+    "    fn clearItem()",
+    "      item = null",
+    "    end",
+    "    clearItem()",
+    "    return item + 1",
+    "  else",
+    "    return 0",
+    "  end",
+    "end"
+  ].join("\\n");
+  assert.throws(()=>check(source),/Operator \\+ expects numbers/);
+});
