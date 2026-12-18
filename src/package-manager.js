@@ -7,7 +7,7 @@ const PRERELEASE_IDENTIFIER="(?:0|[1-9]\\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)
 const BUILD_IDENTIFIER="[0-9A-Za-z-]+";
 const VERSION_PATTERN="(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-("+PRERELEASE_IDENTIFIER+"(?:\\."+PRERELEASE_IDENTIFIER+")*))?(?:\\+("+BUILD_IDENTIFIER+"(?:\\."+BUILD_IDENTIFIER+")*))?";
 const VALID_VERSION=new RegExp("^"+VERSION_PATTERN+"$");
-const VALID_PARTIAL=/^(?:0|[1-9]\\d*|[xX*])(?:\\.(?:0|[1-9]\\d*|[xX*])){0,2}$/;
+const VALID_PARTIAL=/^(?:0|[1-9]\d*|[xX*])(?:\.(?:0|[1-9]\d*|[xX*])){0,2}$/;
 function parseVersion(value){
   if(typeof value!=="string")return null;
   const match=value.match(VALID_VERSION);
