@@ -47,7 +47,7 @@ export class TypeChecker {
     const scope=this.cloneScope(this.global);
     scope.declared=new Set(this.global.keys());
     scope.hoisted=new Set(this.global.keys());
-    this.block(program.body,scope,{returnType:null,inFunction:false,generics:new Set(),loop:0,superType:null});
+    this.block(program.body,scope,{returnType:null,inFunction:false,generics:new Set(),loop:0,superType:null,narrowings:new Map()});
     if(this.errors.length){const err=new Error("ASTRA type check failed:\n"+this.errors.map(e=>"  "+e).join("\n"));err.diagnostics=this.errors;throw err;}
     return{ok:true,checked:program.body.length,errors:[]};
   }
@@ -181,7 +181,7 @@ export class TypeChecker {
     actual=this.canonical(this.typeName(actual));expected=this.canonical(this.typeName(expected));
     const normalize=type=>typeof type==="string"?type.replace(/^(list|array)(?=<|$)/,"array").replace(/^(promise|task)(?=<|$)/,"task").replace(/^(Map|map)(?=<|$)/,"map"):type;
     actual=normalize(actual);expected=normalize(expected);
-    if(!actual||!expected||actual==="any"||expected==="any"||actual===expected)return true;
+    if(!actual||!expected||actual==="any"||expected==="any"||actual==="never"||actual===expected)return true;
     const actualUnion=splitUnionTypes(actual),expectedUnion=splitUnionTypes(expected);
     if(actualUnion.length>1)return actualUnion.every(part=>this.compatible(part,expected));
     if(expectedUnion.length>1)return expectedUnion.some(part=>this.compatible(actual,part));
@@ -289,6 +289,29 @@ export class TypeChecker {
     }
     return null;
   }
+  contextForCondition(condition,scope,ctx,truthy){
+    const narrowings=new Map(ctx.narrowings??[]);
+    let test=condition,branch=truthy;
+    if(test?.type==="Unary"&&test.op==="not"){
+      test=test.value;
+      branch=!branch;
+    }
+    if(test?.type!=="Binary"||!["==","!="].includes(test.op))return{...ctx,narrowings};
+    let name=null,compared=null;
+    if(test.left?.type==="Variable"&&test.right?.type==="Literal"&&test.right.value===null){
+      name=test.left.name;compared=test.right;
+    }else if(test.right?.type==="Variable"&&test.left?.type==="Literal"&&test.left.value===null){
+      name=test.right.name;compared=test.left;
+    }
+    if(!name||!scope.has(name))return{...ctx,narrowings};
+    const declared=this.canonical(this.typeName(scope.get(name)));
+    if(declared==="any")return{...ctx,narrowings};
+    const members=splitUnionTypes(declared);
+    const nonNullBranch=(test.op==="!=")===branch;
+    const filtered=members.filter(member=>nonNullBranch?member!=="null":member==="null");
+    narrowings.set(name,filtered.length?filtered.join(" | "):"never");
+    return{...ctx,narrowings};
+  }
   statement(n,scope,ctx){
     switch(n.type){
       case "Declare":{
@@ -299,7 +322,7 @@ export class TypeChecker {
           this.validateTypeAnnotation(n.annotation,ctx.generics,n);
           if(!this.isGeneric(n.annotation,ctx)&&!this.compatible(actual,n.annotation))this.error(n,"Cannot assign "+actual+" to "+n.annotation);
         }
-        scope.set(n.name,n.annotation??actual);if(!scope.readonly)scope.readonly=new Set();scope.readonly.delete(n.name);if(n.constant)scope.readonly.add(n.name);break;
+        scope.set(n.name,n.annotation??actual);if(!scope.readonly)scope.readonly=new Set();scope.readonly.delete(n.name);if(n.constant)scope.readonly.add(n.name);ctx.narrowings?.delete(n.name);break;
       }
       case "Speak":this.expression(n.value,scope,ctx);break;
       case "AssignTarget":{
@@ -311,6 +334,7 @@ export class TypeChecker {
             if(scope.readonly?.has(n.target.name))this.error(n,"Cannot reassign constant "+n.target.name);
             if(expected&&!this.isGeneric(expected,ctx)&&!this.compatible(value,expected))this.error(n,"Cannot assign "+value+" to "+this.typeName(expected));
           }
+          ctx.narrowings?.delete(n.target.name);
         }else if(n.target.type==="Index"){
           const objectType=this.expression(n.target.object,scope,ctx);
           const indexType=this.expression(n.target.index,scope,ctx);
@@ -337,8 +361,15 @@ export class TypeChecker {
         }
         break;
       }
-      case "If":this.expression(n.test,scope,ctx);this.block(n.consequent,this.cloneScope(scope),ctx);this.block(n.alternate,this.cloneScope(scope),ctx);break;
-      case "While":this.expression(n.test,scope,ctx);this.block(n.body,this.cloneScope(scope),{...ctx,loop:ctx.loop+1});break;
+      case "If":
+        this.expression(n.test,scope,ctx);
+        this.block(n.consequent,this.cloneScope(scope),this.contextForCondition(n.test,scope,ctx,true));
+        this.block(n.alternate,this.cloneScope(scope),this.contextForCondition(n.test,scope,ctx,false));
+        break;
+      case "While":
+        this.expression(n.test,scope,ctx);
+        this.block(n.body,this.cloneScope(scope),{...this.contextForCondition(n.test,scope,ctx,true),loop:ctx.loop+1});
+        break;
       case "For":{
         const typeName=this.canonical(this.typeName(this.expression(n.iterable,scope,ctx))),lower=typeName.toLowerCase();
         let item=lower==="string"?"string":"any";
@@ -397,10 +428,11 @@ export class TypeChecker {
     }
   }
   block(nodes,scope,ctx){
+    const activeContext={...ctx,narrowings:new Map(ctx.narrowings??[])};
     let terminated=false;
     for(const node of nodes){
       if(terminated)this.error(node,"Unreachable code");
-      this.statement(node,scope,ctx);
+      this.statement(node,scope,activeContext);
       if(this.isAbrupt(node))terminated=true;
     }
     return terminated;
@@ -409,7 +441,7 @@ export class TypeChecker {
     const scope=this.cloneScope(parent),generics=new Set(n.typeParams??[]),returns=[];
     if(className){scope.readonly.delete("self");scope.set("self",className);}
     if(parentClass){scope.readonly.delete("super");scope.set("super",parentClass);}
-    const ctx={returnType:"any",returnTypes:returns,inFunction:true,generics,loop:0,superType:parentClass};
+    const ctx={returnType:"any",returnTypes:returns,inFunction:true,generics,loop:0,superType:parentClass,narrowings:new Map()};
     if(n.returnType)this.validateTypeAnnotation(n.returnType,generics,n);
     for(const p of n.params){
       if(scope.declared.has(p.name))this.error(n,"Duplicate parameter "+p.name);
@@ -456,6 +488,7 @@ export class TypeChecker {
       case "Literal":return n.value===null?"null":typeof n.value;
       case "Variable":{
         if(!scope.has(n.name)){this.error(n,"Unknown identifier "+n.name);return"any";}
+        if(ctx.narrowings?.has(n.name))return ctx.narrowings.get(n.name);
         const value=scope.get(n.name);return value?.kind==="function"?value:value??"any";
       }
       case "Super":return ctx.superType??"any";
