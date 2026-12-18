@@ -30,7 +30,7 @@ for(const document of documents){
 const contracts=[
   {
     file:"docs/LANGUAGE_SPEC.md",
-    required:["^1.2.0","astra lsp","--optimize","single-document","simple `== null`"],
+    required:["^1.2.0","astra lsp","--optimize","single-document","true branch of `and`","false branch of `or`"],
     forbidden:[
       "Dependency versions are exact local version pins;",
       "bytecode optimization, inheritance beyond single inheritance",
@@ -48,7 +48,7 @@ const contracts=[
   },
   {
     file:"README.md",
-    required:["Project focus","semver ranges","--optimize","UNLICENSED","flow-sensitive narrowing"],
+    required:["Project focus","semver ranges","--optimize","UNLICENSED","true branch of `and`","false branch of `or`"],
     forbidden:["Native code generation, bytecode optimization"]
   },
   {
