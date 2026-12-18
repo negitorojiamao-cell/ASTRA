@@ -3,6 +3,7 @@
 ### Added
 - Add deterministic generated arithmetic programs to compare interpreter, VM and optimized VM results.
 - Add malformed-source and malformed-bytecode fuzz cases with deterministic seeds.
+- Add a nightly scheduled fuzz workflow with configurable iteration counts for arithmetic parity, malformed source streams, invalid opcodes and bytecode operands.
 - Split the bytecode compiler, validator and VM runtime into dedicated modules while preserving the public `src/bytecode.js` facade.
 - Bundle Node.js 22 x64 and its license notices in the official Windows ZIP; validate the GUI and CLI launchers without Node.js on `PATH`.
 - Add optional Authenticode signing for tagged releases when certificate secrets are configured.
