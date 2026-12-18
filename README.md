@@ -205,7 +205,7 @@ For the Windows ZIP wrapper, replace `node .\bin\astra.js` with ` .\ASTRA PowerS
 
 ## Known limitations
 
-- The static checker is best-effort. It supports union annotations and flow-sensitive narrowing for simple `== null` / `!= null` guards and safe `and`/`or` short-circuit combinations; other flow-sensitive narrowing and complete control-flow proofs are not implemented.
+- The static checker is best-effort. It supports union annotations and flow-sensitive narrowing for simple `== null` / `!= null` guards, including safe short-circuit facts in the true branch of `and` and false branch of `or`; general type predicates and complete control-flow proofs are not implemented.
 - The interpreter and VM are not yet guaranteed to have complete semantic parity. The VM intentionally rejects syntax outside its supported subset.
 - Exception and iterator behavior have targeted regression tests, not a proof of every possible control-flow path.
 - The VM does not provide complete runtime type checking for every dynamic operation.
