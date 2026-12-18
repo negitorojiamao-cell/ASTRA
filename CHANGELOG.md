@@ -12,15 +12,18 @@
 - Add architecture notes and a CI check for stale or contradictory language-specification claims.
 - Publish version-tagged Windows ZIP releases with SHA-256 checksums.
 - Add tests for strict semantic-version edge cases, optimizer control-flow entries, LSP framing/version handling and unsafe package filesystem entries.
-- Add type-system tests for nullable collection results, union return inference, forward function references, class override variance and inheritance cycles.
+- Add type-system tests for nullable collection results, union return inference, recursive and forward function/method references, class override variance and inheritance cycles.
+- Add regression coverage for generic defaults, empty collection generic inference, non-task await typing and circular type aliases in direct interpreter/VM execution.
 - Add interpreter/VM parity tests for null-returning empty-array pop and rejection of non-finite arithmetic results.
 - Hoist top-level functions, classes, type aliases and imports consistently in the interpreter and bytecode compiler, with parent-first initialization for top-level class hierarchies.
 
 ### Changed
 - Add flow-sensitive nullable-union narrowing for `== null` / `!= null` guards and safe short-circuit `and` / `or` combinations; writes, calls and `await` conservatively invalidate facts.
-- Infer function return unions from all return paths, include null for possible fallthrough, infer never for functions with no normal return, and resolve forward-referenced top-level signatures with bounded fixed-point passes.
+- Infer function return unions from all return paths, include null for possible fallthrough, infer never for non-returning functions, and resolve recursive/forward-referenced top-level functions and long method call chains with per-function fixed-point passes.
 - Enforce class inheritance acyclicity and method override contracts, including contravariant parameters, covariant returns, optional-argument compatibility and async-modifier preservation.
 - Type typed `map.get()` and `array.pop()` as nullable results; make empty-array `pop()` return null consistently in the interpreter and VM.
+- Preserve the static type of values passed through `await` when the operand is not a task; reject circular type aliases during direct interpreter and VM execution.
+- Check generic default expressions even when their parameter uses a type variable; an unsafe concrete default can no longer pass static checking for a differently inferred type.
 - Check all possible operand pairs in union comparisons and addition; reject arithmetic results that overflow to non-finite numbers in both runtimes.
 - Infer empty array/map literal contents as `never`, allowing explicitly typed empty collections without widening mutable collection element types.
 - Align English/Japanese language specifications and the roadmap with implemented LSP, local semver ranges and optional bytecode constant folding.
