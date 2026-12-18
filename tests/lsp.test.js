@@ -122,3 +122,31 @@ test("LSP discards oversized unterminated headers and remains usable",()=>{
     assert.equal(result.serverInfo.name,"ASTRA Language Server");
   }finally{c.close();}
 });
+
+test("LSP rejects ambiguous duplicate Content-Length headers and recovers",()=>{
+  const c=client();
+  try{
+    c.raw("Content-Length: 1\\r\\nContent-Length: 999\\r\\n\\r\\n");
+    const messages=c.send({jsonrpc:"2.0",id:11,method:"initialize",params:{}});
+    assert.equal(messages.find(message=>message.id===11)?.result?.serverInfo?.name,"ASTRA Language Server");
+  }finally{c.close();}
+});
+
+test("LSP ignores document changes with invalid non-integer versions",()=>{
+  const c=client();
+  try{
+    c.send({jsonrpc:"2.0",method:"textDocument/didOpen",params:{
+      textDocument:{uri:"file:///invalid-version.astra",languageId:"astra",version:3,text:"value alpha := 1"}
+    }});
+    c.send({jsonrpc:"2.0",method:"textDocument/didChange",params:{
+      textDocument:{uri:"file:///invalid-version.astra",version:"4"},
+      contentChanges:[{text:"value beta := 2"}]
+    }});
+    const messages=c.send({jsonrpc:"2.0",id:12,method:"textDocument/completion",params:{
+      textDocument:{uri:"file:///invalid-version.astra"},position:{line:0,character:11}
+    }});
+    const items=messages.find(message=>message.id===12)?.result?.items??[];
+    assert.ok(items.some(item=>item.label==="alpha"));
+    assert.ok(!items.some(item=>item.label==="beta"));
+  }finally{c.close();}
+});
