@@ -404,3 +404,16 @@ test("mutually recursive functions propagate inferred return types",()=>{
   ].join("\n");
   assert.equal(check(source).ok,true);
 });
+
+test("propagates inferred return types through long class-method call chains",()=>{
+  const lines=["class Chain"];
+  for(let index=0;index<40;index++){
+    lines.push("  fn value"+index+"(self)");
+    lines.push(index===39?"    return 42":"    return self.value"+(index+1)+"()");
+    lines.push("  end");
+  }
+  lines.push("end","value result: number := Chain().value0()");
+  assert.equal(check(lines.join("\n")).ok,true);
+  const invalid=lines.slice(0,-1).concat("value result: string := Chain().value0()");
+  assert.throws(()=>check(invalid.join("\n")),/Cannot assign number to string/);
+});
