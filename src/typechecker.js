@@ -47,24 +47,27 @@ export class TypeChecker {
     const scope=this.cloneScope(this.global);
     scope.declared=new Set(this.global.keys());
     scope.hoisted=new Set(this.global.keys());
-    const inferenceNodes=program.body.filter(node=>node.type==="Function"||node.type==="Class");
-    const declarationErrors=this.errors.slice();
-    const inferencePasses=Math.max(1,inferenceNodes.length+1);
-    const inferNode=node=>{
-      if(node.type==="Function")this.functionNode(node,scope);
-      else{
+    const inferenceFunctions=[];
+    for(const node of program.body){
+      if(node.type==="Function")inferenceFunctions.push({node,parent:scope});
+      else if(node.type==="Class"){
         const classScope=this.cloneScope(scope);
         classScope.set("self",node.name);
         if(node.parent)classScope.set("super",node.parent);
-        for(const method of node.methods)this.functionNode(method,classScope,node.name,node.parent);
+        for(const method of node.methods)inferenceFunctions.push({
+          node:method,parent:classScope,className:node.name,parentClass:node.parent
+        });
       }
-    };
+    }
+    const declarationErrors=this.errors.slice();
+    const inferencePasses=Math.max(1,inferenceFunctions.length+1);
+    const inferFunction=item=>this.functionNode(item.node,item.parent,item.className??null,item.parentClass??null);
     this.inferenceMode=true;
     for(let pass=0;pass<inferencePasses;pass++){
       const previous=[...this.functionReturns.values()].join("\\0");
       this.errors=[];
-      for(const node of [...inferenceNodes].reverse())inferNode(node);
-      for(const node of inferenceNodes)inferNode(node);
+      for(const item of [...inferenceFunctions].reverse())inferFunction(item);
+      for(const item of inferenceFunctions)inferFunction(item);
       const next=[...this.functionReturns.values()].join("\\0");
       if(next===previous)break;
     }
