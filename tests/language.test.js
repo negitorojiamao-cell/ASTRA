@@ -559,7 +559,7 @@ test("type checker infers union returns for heterogeneous function branches",()=
     "value result: number | string := choose(true)"
   ].join("\n");
   assert.equal(new TypeChecker().check(parse(source)).ok,true);
-  assert.throws(()=>new TypeChecker().check(parse(source.replace("number | string","number"))),/Cannot assign number \\| string to number/);
+  assert.throws(()=>new TypeChecker().check(parse(source.replace("number | string","number"))),/Cannot assign number \| string to number/);
 });
 
 test("VM CLI errors include source path, line and column",()=>{
