@@ -88,7 +88,7 @@ test("invalidates an outer null guard after a nested conditional writes the vari
     "    return 0",
     "  end",
     "end"
-  ].join("\\n");
+  ].join("\n");
   assert.throws(()=>check(source),/Operator \\+ expects numbers/);
 });
 
@@ -105,7 +105,7 @@ test("invalidates a null guard after a closure call that may mutate its capture"
     "    return 0",
     "  end",
     "end"
-  ].join("\\n");
+  ].join("\n");
   assert.throws(()=>check(source),/Operator \\+ expects numbers/);
 });
 
@@ -124,7 +124,7 @@ test("invalidates an outer null guard after a nested branch calls a mutating clo
     "    return 0",
     "  end",
     "end"
-  ].join("\\n");
+  ].join("\n");
   assert.throws(()=>check(source),/Operator \\+ expects numbers/);
 });
 
@@ -142,6 +142,6 @@ test("invalidates a null guard after awaiting a task that can mutate a capture",
     "    return 0",
     "  end",
     "end"
-  ].join("\\n");
+  ].join("\n");
   assert.throws(()=>check(source),/Operator \\+ expects numbers/);
 });
