@@ -108,3 +108,40 @@ test("invalidates a null guard after a closure call that may mutate its capture"
   ].join("\\n");
   assert.throws(()=>check(source),/Operator \\+ expects numbers/);
 });
+
+test("invalidates an outer null guard after a nested branch calls a mutating closure",()=>{
+  const source=[
+    "fn invalidAfterNestedCall(item: number | null): number",
+    "  if item != null then",
+    "    fn clearItem()",
+    "      item = null",
+    "    end",
+    "    if true then",
+    "      clearItem()",
+    "    end",
+    "    return item + 1",
+    "  else",
+    "    return 0",
+    "  end",
+    "end"
+  ].join("\\n");
+  assert.throws(()=>check(source),/Operator \\+ expects numbers/);
+});
+
+test("invalidates a null guard after awaiting a task that can mutate a capture",()=>{
+  const source=[
+    "fn invalidAfterAwait(item: number | null): number",
+    "  async fn clearItem()",
+    "    item = null",
+    "  end",
+    "  value pending := clearItem()",
+    "  if item != null then",
+    "    await pending",
+    "    return item + 1",
+    "  else",
+    "    return 0",
+    "  end",
+    "end"
+  ].join("\\n");
+  assert.throws(()=>check(source),/Operator \\+ expects numbers/);
+});
