@@ -177,3 +177,7 @@ npm run check:examples
 GitHub Actions runs the regression suite and example checks on Node.js 18, 20 and 22 on Linux and Windows, including the PowerShell 5.1 launcher smoke tests.
 
 GitHub ActionsではLinux・Windows双方でNode.js 18・20・22を使って回帰テストとサンプル検査を行い、PowerShell 5.1ランチャーも確認します。
+
+## Benchmarking / ベンチマーク
+
+Run `npm run benchmark` to compare the same deterministic loop workload across the interpreter, bytecode VM and optimized VM. The command verifies identical output and reports compile/optimization time plus median, p95 and mean execution time. Results are informational and depend on Node.js, hardware and system load; they are not a cross-machine performance guarantee.
