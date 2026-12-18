@@ -315,18 +315,15 @@ export class TypeChecker {
   invalidateNarrowings(nodes,ctx){
     const visit=node=>{
       if(!node||typeof node!=="object")return;
+      if(node.type==="Function"||node.type==="Class")return;
       if(node.type==="AssignTarget"&&node.target?.type==="Variable"){
         ctx.narrowings?.delete(node.target.name);
       }
-      if(node.type==="If"){
-        for(const child of node.consequent??[])visit(child);
-        for(const child of node.alternate??[])visit(child);
-      }else if(node.type==="While"||node.type==="For"){
-        for(const child of node.body??[])visit(child);
-      }else if(node.type==="Try"){
-        for(const child of node.body??[])visit(child);
-        for(const child of node.handler?.body??[])visit(child);
-        for(const child of node.finalizer??[])visit(child);
+      if(node.type==="Call"||node.type==="Await")ctx.narrowings?.clear();
+      for(const [key,value] of Object.entries(node)){
+        if(["line","column","token"].includes(key))continue;
+        if(Array.isArray(value)){for(const child of value)visit(child);}
+        else if(value&&typeof value==="object")visit(value);
       }
     };
     for(const node of nodes??[])visit(node);
@@ -514,7 +511,10 @@ export class TypeChecker {
       }
       case "Super":return ctx.superType??"any";
       case "Await":{
-        const t=this.canonical(this.typeName(this.expression(n.value,scope,ctx)));
+        const awaited=this.expression(n.value,scope,ctx);
+        // A called closure may mutate any captured binding, so discard all flow facts.
+        ctx.narrowings?.clear();
+        const t=this.canonical(this.typeName(awaited));
         const match=t.match(/^(?:task|promise)<(.+)>$/);
         return match?match[1]:"any";
       }
