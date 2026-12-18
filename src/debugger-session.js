@@ -11,8 +11,10 @@ const clonePosition = position => {
   if (!position || typeof position !== "object") return null;
   if (typeof position.filePath !== "string" || !position.filePath.trim()) return null;
   if (!Number.isSafeInteger(position.line) || position.line < 1) return null;
-  if (!Number.isSafeInteger(position.column) || position.column < 1) return null;
-  return { filePath: position.filePath, line: position.line, column: position.column };
+  // Source locations remain useful when a parser/runtime supplies only a line.
+  // ADP uses 1-based columns, so a missing or invalid column maps to column 1.
+  const column = Number.isSafeInteger(position.column) && position.column >= 1 ? position.column : 1;
+  return { filePath: position.filePath, line: position.line, column };
 };
 const normalizePath = path => {
   const normalized = String(path ?? "").replace(/\\/g, "/").replace(/\/+$/, "");

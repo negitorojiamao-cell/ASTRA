@@ -76,6 +76,7 @@ for (const kind of ["interpreter", "vm"]) {
     assert.equal(stopped.stopReason, "breakpoint");
     assert.equal(stopped.position.filePath, FILE);
     assert.equal(stopped.position.line, 2);
+    assert.ok(stopped.position.column >= 1, "ADP source columns must be 1-based");
     assert.equal(stopped.breakpoints.find(item => item.id === "active").hitCount, 1);
     assert.equal(Object.isFrozen(stopped), true);
     active.session.resume("continue");
@@ -199,6 +200,7 @@ for (const kind of ["interpreter", "vm"]) {
     const completion = run.execute();
     const state = await waitForPause(run.session, "exception stop");
     assert.equal(state.stopReason, "error");
+    assert.ok(state.position.column >= 1, "exception snapshots must retain a valid source column");
     assert.match(state.error.message, /boom/);
     assert.ok(state.stack.some(frame => frame.name === "crash"));
     const crashFrame = state.stack.find(frame => frame.name === "crash");

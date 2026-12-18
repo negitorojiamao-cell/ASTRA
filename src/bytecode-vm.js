@@ -719,12 +719,12 @@ export class VirtualMachine {
     this.loadingModules.add(realPath);
     try{
       const program=new Parser(new Lexer(readFileSync(realPath,"utf8")).scan()).parse();
-      const code=new BytecodeCompiler().compile(program);
+      const code=new BytecodeCompiler({filePath:realPath}).compile(program);
       const functionRanges=code.flatMap((item,index)=>item.op==="MAKE_FUNCTION"||item.op==="MAKE_ASYNC_FUNCTION"?[{start:item.args[1],end:item.args[2]}]:item.op==="MAKE_CLASS"?item.args[2].map(method=>({start:method.entry,end:method.end})):[]);
       const hasTopLevelAwait=code.some((item,index)=>item.op==="AWAIT"&&!functionRanges.some(range=>range.start<=index&&index<range.end));
       if(hasTopLevelAwait)throw new Error("ASTRA VM: asynchronous bytecode requires runAsync()");
       const child=new VirtualMachine(this.output,{
-        maxSteps:this.maxSteps,baseDir:dirname(realPath),projectDir:this.projectDir,
+        maxSteps:this.maxSteps,baseDir:dirname(realPath),projectDir:this.projectDir,sourceFile:realPath,
         dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,signal:this.cancellationMaskDepth>0?null:this.signal,
         typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
       });

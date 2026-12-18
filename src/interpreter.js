@@ -26,7 +26,7 @@ const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));ret
 export class Interpreter {
   constructor(output=console.log,options={}){
     this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.signal=options.signal??options.budget?.signal??null;this.cancellationMaskDepth=0;this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;this.callStack=options.callStack??[];this.debugNodeDepth=0;
-    this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.debuggerSession=options.debuggerSession??options.debugSession??null;this.debuggerErrorSeen=new WeakSet();this.genericBindings=new Map();this.collectionConstraints=options.collectionConstraints??new WeakMap();
+    this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.debuggerSession=options.debuggerSession??options.debugSession??null;this.debuggerErrorSeen=options.debuggerErrorSeen??new WeakSet();this.genericBindings=new Map();this.collectionConstraints=options.collectionConstraints??new WeakMap();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"],["list","array"],["task","task"],["promise","task"]]);
   }
   async prepareTopLevelDeclarations(program){
@@ -261,7 +261,7 @@ export class Interpreter {
     throw new Error("Value is not callable");
   }
   async invokeAsync(fn,args,receiver=null){
-    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,debugger:this.debugger,debuggerSession:this.debuggerSession,sourceFile:this.sourceFile,callStack:[...this.callStack],budget:this.budget,signal:this.cancellationMaskDepth>0?null:this.signal,collectionConstraints:this.collectionConstraints});
+    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,debugger:this.debugger,debuggerSession:this.debuggerSession,debuggerErrorSeen:this.debuggerErrorSeen,sourceFile:this.sourceFile,callStack:[...this.callStack],budget:this.budget,signal:this.cancellationMaskDepth>0?null:this.signal,collectionConstraints:this.collectionConstraints});
     isolated.types=new Map(this.types);
     isolated.genericBindings=new Map(this.genericBindings);
     return await isolated.callUser(fn,args,receiver);

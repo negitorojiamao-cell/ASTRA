@@ -1,5 +1,5 @@
 export class BytecodeCompiler {
-  constructor(options={}){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.activeTryDepth=0;this.tryStack=[];this.currentLocation=null;this.filePath=options.filePath??options.sourceFile??null;}
+  constructor(options={}){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.activeTryDepth=0;this.tryStack=[];this.currentLocation=null;this.defaultFilePath=options.filePath??options.sourceFile??null;this.filePath=this.defaultFilePath;}
   emit(op,...args){
     const instruction={op,args};
     if(this.currentLocation)instruction.source={line:this.currentLocation.line,column:this.currentLocation.column,...(this.filePath?{filePath:this.filePath}:{})};
@@ -51,7 +51,7 @@ export class BytecodeCompiler {
     }
   }
   compile(program,options={}){
-    this.filePath=options.filePath??options.sourceFile??program?.filePath??this.filePath;
+    this.filePath=options.filePath??options.sourceFile??program?.filePath??this.defaultFilePath;
     this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.activeTryDepth=0;this.tryStack=[];this.currentLocation=null;
     const body=program.body??[];
     const aliases=body.filter(node=>node.type==="TypeAlias");
