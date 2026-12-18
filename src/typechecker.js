@@ -24,6 +24,7 @@ export class TypeChecker {
   }
   check(program){
     this.errors=[];this.global=new Map();this.aliases=new Map();this.aliasNodes=new Map();this.classes=new Map();this.functionReturns=new Map();this.inferenceMode=false;
+    this.global.set("random",{kind:"function",node:{name:"random",params:[],returnType:"number",typeParams:[]}});
     const topLevelValues=new Map();
     for(const node of program.body){
       const name=["Declare","Function","Class","Import"].includes(node.type)?node.name:null;
