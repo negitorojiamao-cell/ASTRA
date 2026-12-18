@@ -547,7 +547,7 @@ test("type checker validates generic annotations, typed index writes and collect
   assert.equal(new TypeChecker().check(parse('value pieces: array<string> := "a,b".split(",")')).ok,true);
 });
 
-test("type checker rejects unannotated functions with incompatible return types",()=>{
+test("type checker infers union returns for heterogeneous function branches",()=>{
   const source=[
     "fn choose(flag: boolean)",
     "if flag then",
@@ -556,9 +556,10 @@ test("type checker rejects unannotated functions with incompatible return types"
     'return "one"',
     "end",
     "end",
-    "speak choose(true)"
+    "value result: number | string := choose(true)"
   ].join("\n");
-  assert.throws(()=>new TypeChecker().check(parse(source)),/inconsistent return types/);
+  assert.equal(new TypeChecker().check(parse(source)).ok,true);
+  assert.throws(()=>new TypeChecker().check(parse(source.replace("number | string","number"))),/Cannot assign number \\| string to number/);
 });
 
 test("VM CLI errors include source path, line and column",()=>{
