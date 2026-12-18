@@ -145,3 +145,55 @@ test("invalidates a null guard after awaiting a task that can mutate a capture",
   ].join("\n");
   assert.throws(()=>check(source),/Operator.*expects numbers/);
 });
+
+test("narrows nullable unions through the true branch of short-circuit and",()=>{
+  const source=[
+    "fn incrementPositive(item: number | null): number",
+    "  if item != null and item + 2 > 0 then",
+    "    return item + 1",
+    "  else",
+    "    return 0",
+    "  end",
+    "end"
+  ].join("\\n");
+  assert.equal(check(source).ok,true);
+});
+
+test("narrows nullable unions through the false branch of short-circuit or",()=>{
+  const source=[
+    "fn incrementUnlessNullOrNegative(item: number | null): number",
+    "  if item == null or item + 1 < 0 then",
+    "    return 0",
+    "  else",
+    "    return item + 1",
+    "  end",
+    "end"
+  ].join("\\n");
+  assert.equal(check(source).ok,true);
+});
+
+test("does not narrow the true branch of or where the left operand may be true",()=>{
+  const source=[
+    "fn invalidOrTrueBranch(item: number | null): number",
+    "  if item == null or item + 1 > 0 then",
+    "    return item + 1",
+    "  else",
+    "    return 0",
+    "  end",
+    "end"
+  ].join("\\n");
+  assert.throws(()=>check(source),/Operator.*expects numbers/);
+});
+
+test("does not narrow the false branch of and where either operand may be false",()=>{
+  const source=[
+    "fn invalidAndFalseBranch(item: number | null): number",
+    "  if item != null and item + 1 > 0 then",
+    "    return 0",
+    "  else",
+    "    return item + 1",
+    "  end",
+    "end"
+  ].join("\\n");
+  assert.throws(()=>check(source),/Operator.*expects numbers/);
+});
