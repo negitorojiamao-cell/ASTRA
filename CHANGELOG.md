@@ -12,9 +12,16 @@
 - Add architecture notes and a CI check for stale or contradictory language-specification claims.
 - Publish version-tagged Windows ZIP releases with SHA-256 checksums.
 - Add tests for strict semantic-version edge cases, optimizer control-flow entries, LSP framing/version handling and unsafe package filesystem entries.
+- Add type-system tests for nullable collection results, union return inference, forward function references, class override variance and inheritance cycles.
+- Add interpreter/VM parity tests for null-returning empty-array pop and rejection of non-finite arithmetic results.
 
 ### Changed
 - Add flow-sensitive nullable-union narrowing for `== null` / `!= null` guards and safe short-circuit `and` / `or` combinations; writes, calls and `await` conservatively invalidate facts.
+- Infer function return unions from all return paths, include null for possible fallthrough, infer never for functions with no normal return, and resolve forward-referenced top-level signatures with bounded fixed-point passes.
+- Enforce class inheritance acyclicity and method override contracts, including contravariant parameters, covariant returns, optional-argument compatibility and async-modifier preservation.
+- Type typed `map.get()` and `array.pop()` as nullable results; make empty-array `pop()` return null consistently in the interpreter and VM.
+- Check all possible operand pairs in union comparisons and addition; reject arithmetic results that overflow to non-finite numbers in both runtimes.
+- Infer empty array/map literal contents as `never`, allowing explicitly typed empty collections without widening mutable collection element types.
 - Align English/Japanese language specifications and the roadmap with implemented LSP, local semver ranges and optional bytecode constant folding.
 - Harden semantic-version range parsing: reject wildcard components after a wildcard, invalid prerelease/build identifiers and overlong tokens; compare arbitrarily large numeric core and prerelease identifiers without floating-point precision loss.
 - Protect optimizer jump, function and class-method entry points, including the VM's finally-handler targets, from constant-folding rewrites.
