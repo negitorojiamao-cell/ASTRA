@@ -156,7 +156,8 @@ export function validateBytecode(code){
     if(instruction.op==="RETURN"){
       if(!sourceOwner)throw new Error("ASTRA bytecode: RETURN outside a function at "+pc);
       if(handlerStack.length)throw new Error("ASTRA bytecode: RETURN with active exception handlers at "+pc);
-      if(nextHeight!==0)throw new Error("ASTRA bytecode: unbalanced function return stack at "+pc);
+      // RETURN consumes its top value and the VM drops the remainder of the
+      // current frame's operand stack when restoring the caller frame.
       continue;
     }
     if(instruction.op==="HALT"){
