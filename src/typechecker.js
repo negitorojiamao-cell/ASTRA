@@ -638,18 +638,34 @@ export class TypeChecker {
     this.functionReturns.set(n,resolvedReturn);
   }
   classFieldType(className,field){
+    const fieldTypes=[],seen=new Set();
+    const visit=(node,ownerMethod)=>{
+      if(!node||typeof node!=="object")return;
+      if(Array.isArray(node)){for(const child of node)visit(child,ownerMethod);return;}
+      if(node.type==="Class")return;
+      if(node.type==="Function"){
+        for(const child of node.body??[])visit(child,node);
+        return;
+      }
+      if(node.type==="AssignTarget"&&node.target?.type==="Member"&&node.target.object?.type==="Variable"&&node.target.object.name==="self"&&node.target.property===field){
+        fieldTypes.push(this.expressionShallow(node.value,ownerMethod?.params));
+      }
+      for(const [key,value] of Object.entries(node)){
+        if(["line","column","token"].includes(key))continue;
+        if(Array.isArray(value))for(const child of value)visit(child,ownerMethod);
+        else if(value&&typeof value==="object")visit(value,ownerMethod);
+      }
+    };
     let cl=this.classes.get(className);
-    const seen=new Set();
     while(cl&&!seen.has(cl.name)){
       seen.add(cl.name);
-      for(const method of cl.methods)for(const stmt of method.body??[]){
-        if(stmt.type==="AssignTarget"&&stmt.target.type==="Member"&&stmt.target.object.type==="Variable"&&stmt.target.object.name==="self"&&stmt.target.property===field)return this.expressionShallow(stmt.value,method.params);
-      }
+      for(const method of cl.methods)visit(method.body??[],method);
       cl=cl.parent?this.classes.get(cl.parent):null;
     }
-    return"any";
+    return fieldTypes.length?this.commonType(fieldTypes):"any";
   }
   expressionShallow(node,params){
+    if(!node)return"any";
     if(node.type==="Literal")return node.value===null?"null":typeof node.value;
     const param=params?.find(p=>p.name===node.name);return param?.annotation??"any";
   }
