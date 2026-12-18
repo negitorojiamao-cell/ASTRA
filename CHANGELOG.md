@@ -24,6 +24,7 @@
 - Type typed `map.get()` and `array.pop()` as nullable results; make empty-array `pop()` return null consistently in the interpreter and VM.
 - Preserve the static type of values passed through `await` when the operand is not a task; reject circular type aliases during direct interpreter and VM execution.
 - Check generic default expressions even when their parameter uses a type variable; an unsafe concrete default can no longer pass static checking for a differently inferred type.
+- Widen generic bindings to an assignable parent class when arguments provide a base/subclass pair, keeping type-checker, interpreter and VM inference independent of argument order.
 - Check all possible operand pairs in union comparisons and addition; reject arithmetic results that overflow to non-finite numbers in both runtimes.
 - Infer empty array/map literal contents as `never`, allowing explicitly typed empty collections without widening mutable collection element types.
 - Align English/Japanese language specifications and the roadmap with implemented LSP, local semver ranges and optional bytecode constant folding.
