@@ -38,3 +38,20 @@ test("typed collection nullable results retain runtime parity",async()=>{
   assert.deepEqual(interpreted,[null,null]);
   assert.deepEqual(vmOutput,interpreted);
 });
+
+test("generic functions infer array element type from later arguments when the array is empty",async()=>{
+  const source=[
+    "fn append<T>(items: array<T>, item: T): number",
+    "  items.push(item)",
+    "  return items.length",
+    "end",
+    "value values: array<number> := []",
+    "speak append(values, 7)",
+    "speak values[0]"
+  ].join("\n");
+  const ast=parse(source),interpreterOutput=[],vmOutput=[];
+  await new Interpreter(value=>interpreterOutput.push(value)).run(ast);
+  await new VirtualMachine(value=>vmOutput.push(value)).runAsync(new BytecodeCompiler().compile(ast));
+  assert.deepEqual(interpreterOutput,[1,7]);
+  assert.deepEqual(vmOutput,interpreterOutput);
+});
