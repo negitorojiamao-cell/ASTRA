@@ -312,6 +312,25 @@ export class TypeChecker {
     narrowings.set(name,filtered.length?filtered.join(" | "):"never");
     return{...ctx,narrowings};
   }
+  invalidateNarrowings(nodes,ctx){
+    const visit=node=>{
+      if(!node||typeof node!=="object")return;
+      if(node.type==="AssignTarget"&&node.target?.type==="Variable"){
+        ctx.narrowings?.delete(node.target.name);
+      }
+      if(node.type==="If"){
+        for(const child of node.consequent??[])visit(child);
+        for(const child of node.alternate??[])visit(child);
+      }else if(node.type==="While"||node.type==="For"){
+        for(const child of node.body??[])visit(child);
+      }else if(node.type==="Try"){
+        for(const child of node.body??[])visit(child);
+        for(const child of node.handler?.body??[])visit(child);
+        for(const child of node.finalizer??[])visit(child);
+      }
+    };
+    for(const node of nodes??[])visit(node);
+  }
   statement(n,scope,ctx){
     switch(n.type){
       case "Declare":{
@@ -365,10 +384,12 @@ export class TypeChecker {
         this.expression(n.test,scope,ctx);
         this.block(n.consequent,this.cloneScope(scope),this.contextForCondition(n.test,scope,ctx,true));
         this.block(n.alternate,this.cloneScope(scope),this.contextForCondition(n.test,scope,ctx,false));
+        this.invalidateNarrowings([...n.consequent,...n.alternate],ctx);
         break;
       case "While":
         this.expression(n.test,scope,ctx);
         this.block(n.body,this.cloneScope(scope),{...this.contextForCondition(n.test,scope,ctx,true),loop:ctx.loop+1});
+        this.invalidateNarrowings(n.body,ctx);
         break;
       case "For":{
         const typeName=this.canonical(this.typeName(this.expression(n.iterable,scope,ctx))),lower=typeName.toLowerCase();
@@ -376,7 +397,7 @@ export class TypeChecker {
         if(lower.startsWith("array<")||lower.startsWith("list<"))item=typeName.slice(typeName.indexOf("<")+1,-1);
         else if(lower.startsWith("map<"))item=splitTypes(typeName.slice(typeName.indexOf("<")+1,-1))[0]??"any";
         if(!["string","any"].includes(lower)&&!lower.startsWith("array")&&!lower.startsWith("list")&&!lower.startsWith("map"))this.error(n,"for requires an array, string, or map");
-        const s=this.cloneScope(scope);s.declared.add(n.name);s.readonly.delete(n.name);s.set(n.name,item);this.block(n.body,s,{...ctx,loop:ctx.loop+1});break;
+        const s=this.cloneScope(scope);s.declared.add(n.name);s.readonly.delete(n.name);s.set(n.name,item);this.block(n.body,s,{...ctx,loop:ctx.loop+1});this.invalidateNarrowings(n.body,ctx);break;
       }
       case "Function":{
         if(!scope.hoisted?.has(n.name)){
@@ -412,7 +433,7 @@ export class TypeChecker {
       case "Try":{
         this.block(n.body,this.cloneScope(scope),ctx);
         if(n.handler){const s=this.cloneScope(scope);s.declared.add(n.handler.name);s.set(n.handler.name,"string");this.block(n.handler.body,s,ctx);}
-        this.block(n.finalizer,this.cloneScope(scope),ctx);break;
+        this.block(n.finalizer,this.cloneScope(scope),ctx);this.invalidateNarrowings([...n.body,...(n.handler?.body??[]),...n.finalizer],ctx);break;
       }
       case "TypeAlias":this.validateTypeAnnotation(n.target,new Set(),n);break;
       case "Import":{
@@ -564,6 +585,7 @@ export class TypeChecker {
       }
       case "Call":{
         const callee=this.expression(n.callee,scope,ctx),args=n.args.map(a=>this.expression(a,scope,ctx));
+        ctx.narrowings?.clear();
         if(callee?.kind==="function"){
           const d=callee.node,bindings=this.checkCallArguments(d,args,n,0);
           const ret=this.substituteGenerics(d.returnType??this.functionReturns.get(d)??"any",bindings);
