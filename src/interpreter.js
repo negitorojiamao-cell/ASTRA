@@ -461,7 +461,7 @@ export class Interpreter {
   }
   validateTypeAliasCycles(){
     const builtins=new Set(["number","string","boolean","null","array","list","map","Map","function","any","task","promise"]);
-    const aliases=new Set([...this.types].filter(([name,value])=>!builtins.has(name)&&typeof value==="string"&&value!==name).map(([name])=>name));
+    const aliases=new Set([...this.types].filter(([name,value])=>!builtins.has(name)&&typeof value==="string").map(([name])=>name));
     const state=new Map();
     const visitType=type=>{
       if(typeof type!=="string")return;
