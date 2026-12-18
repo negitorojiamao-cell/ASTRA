@@ -48,17 +48,19 @@ const contracts=[
   },
   {
     file:"README.md",
-    required:["Project focus","semver ranges","--optimize","UNLICENSED","true branch of `and`","false branch of `or`"],
+    required:["Project focus","semver ranges","--optimize","UNLICENSED","true branch of `and`","false branch of `or`","portable Node.js 22 x64 runtime","WINDOWS_SIGNING_PFX_BASE64"],
+    forbidden:["The EXE is not a self-contained runtime","requires Node.js installed separately"],
     forbidden:["Native code generation, bytecode optimization"]
   },
   {
     file:"README.ja.md",
-    required:["プロジェクトの目的","--optimize","UNLICENSED","== null"],
+    required:["プロジェクトの目的","--optimize","UNLICENSED","== null","ポータブルNode.js 22 x64","WINDOWS_SIGNING_PFX_BASE64"],
+    forbidden:["EXE単体にNode.js実行環境は内蔵されていません","GUIランチャーには別途Node.jsが必要"],
     forbidden:["バイトコード最適化・ワーカースレッド並列処理"]
   },
   {
     file:"docs/ROADMAP.md",
-    required:["caret","interpreter/VM conformance","UNLICENSED","not a substitute"],
+    required:["caret","interpreter/VM conformance","UNLICENSED","not a substitute","bundles the Node.js 22 x64 runtime","WINDOWS_SIGNING_PFX_BASE64"],
     forbidden:["Semantic-version ranges, remote registry access"]
   }
 ];
