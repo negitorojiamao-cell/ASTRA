@@ -1,7 +1,7 @@
 {
   "name": "astra-language",
   "version": "1.0.0",
-  "description": "ASTRA is a Node.js-based interpreted programming language with a custom syntax, static checks, async runtime, local packages and a stack virtual machine.",
+  "description": "ASTRA is an experimental Node.js language toolchain with custom syntax, an interpreter, best-effort static checks, a subset stack VM, async runtime and local packages.",
   "type": "module",
   "private": false,
   "engines": {
@@ -15,7 +15,9 @@
     "test": "node --test",
     "check:examples": "node ./scripts/check-examples.js",
     "prepublishOnly": "npm test && npm run check:examples && npm run check:docs",
-    "check:docs": "node ./scripts/check-docs.js"
+    "check:docs": "node ./scripts/check-docs.js",
+    "test:conformance": "node --test tests/conformance.test.js",
+    "test:fuzz": "node --test tests/fuzz.test.js"
   },
   "exports": {
     "./lexer": "./src/lexer.js",
@@ -52,5 +54,6 @@
     "interpreter",
     "virtual-machine",
     "nodejs"
-  ]
+  ],
+  "license": "UNLICENSED"
 }
