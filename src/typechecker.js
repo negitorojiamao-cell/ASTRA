@@ -297,11 +297,11 @@ export class TypeChecker {
       branch=!branch;
     }
     if(test?.type!=="Binary"||!["==","!="].includes(test.op))return{...ctx,narrowings};
-    let name=null,compared=null;
+    let name=null;
     if(test.left?.type==="Variable"&&test.right?.type==="Literal"&&test.right.value===null){
-      name=test.left.name;compared=test.right;
+      name=test.left.name;
     }else if(test.right?.type==="Variable"&&test.left?.type==="Literal"&&test.left.value===null){
-      name=test.right.name;compared=test.left;
+      name=test.right.name;
     }
     if(!name||!scope.has(name))return{...ctx,narrowings};
     const declared=this.canonical(this.typeName(scope.get(name)));
