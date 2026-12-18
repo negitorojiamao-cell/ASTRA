@@ -1,0 +1,58 @@
+# ASTRA Architecture
+
+This document describes the current implementation boundaries. It is an orientation guide, not a claim that every subsystem is already isolated into small modules.
+
+## Source pipeline
+
+```text
+.astra source
+   |
+   v
+src/lexer.js -> src/parser.js -> Program AST
+                              |          |
+                              v          v
+                     src/typechecker.js  src/interpreter.js
+
+Program AST -> src/bytecode.js -> validated stack bytecode -> VirtualMachine
+                                         |
+                                         v
+                                  src/optimizer.js
+```
+
+The interpreter is the reference runtime. The bytecode VM is an independent execution path for the subset documented in the language specification. Unsupported VM syntax must fail explicitly; it must not silently fall back to the interpreter.
+
+## Current ownership map
+
+| Area | Current files | Responsibility |
+|---|---|---|
+| Front end | `src/lexer.js`, `src/parser.js` | Tokens, syntax and source locations |
+| Static analysis | `src/typechecker.js` | Best-effort type compatibility and diagnostics |
+| Interpreter | `src/interpreter.js` | Reference language semantics and runtime values |
+| Bytecode VM | `src/bytecode.js` | Compiler, validator and VM runtime (currently co-located) |
+| Optimization | `src/optimizer.js` | Optional conservative bytecode constant folding |
+| Modules | `src/stdlib.js`, `src/package-manager.js` | Built-ins, local modules and package integrity |
+| Editor services | `src/lsp.js`, `launcher/Program.cs` | Stdio LSP and Windows editor/launcher |
+| CLI | `bin/astra.js` | Command dispatch and diagnostics |
+| Verification | `tests/`, `scripts/check-*.js`, `.github/workflows/` | Regression, example, documentation and platform checks |
+
+## Runtime invariants
+
+1. The interpreter is the semantic reference. A VM implementation change must include a parity test for every affected shared construct.
+2. The VM must reject unsupported syntax during compilation. Its supported subset must not be described as the full language.
+3. The bytecode validator is a format and structural validation layer, not a security sandbox for hostile programs.
+4. Project file and package paths must remain inside their declared project/package boundaries after path and symlink resolution.
+5. Static checking is best-effort. Runtime validation remains required; a successful `astra check` is not a proof of program safety or correctness.
+6. Optimizations must preserve observable output and runtime failure behavior. Each optimization needs tests against both the interpreter and unoptimized VM.
+
+## Testing boundaries
+
+- Front-end tests should cover valid syntax, malformed input and source locations.
+- Static-checker tests should include valid and invalid programs, unions, aliases, generics, class inheritance and function returns.
+- Shared interpreter/VM behavior should use differential output and error tests.
+- Optimizer tests should compare optimized VM output and failures with the unoptimized VM and interpreter.
+- Package tests should cover version constraints, transitive graphs, lockfile integrity, rollback and path escapes.
+- CI success is evidence only for the executed test corpus; it is not a formal proof.
+
+## Refactoring direction
+
+`src/bytecode.js` currently contains multiple substantial responsibilities. Splitting the compiler, validator, instruction metadata and VM runtime into separate modules is a candidate refactor. Do this only with conformance coverage in place, keep public exports stable, and avoid a broad mechanical rewrite that changes semantics and file layout at the same time.
