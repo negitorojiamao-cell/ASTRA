@@ -42,12 +42,12 @@ The interpreter is the reference runtime. The bytecode VM is an independent exec
 
 1. The interpreter is the semantic reference. A VM implementation change must include a parity test for every affected shared construct.
 2. Top-level functions, classes, type aliases and imports are prepared before top-level executable statements; top-level class parents are initialized before children. Interpreter and bytecode compiler must preserve this declaration model.
-2. The VM must reject unsupported syntax during compilation. Its supported subset must not be described as the full language.
-3. The bytecode validator is a format and structural validation layer, not a security sandbox for hostile programs.
-4. Project file and package paths must remain inside their declared project/package boundaries after path and symlink resolution. Package trees must contain only regular files and directories; symlinks and special filesystem entries are rejected.
-5. Static checking is best-effort. Runtime validation remains required; a successful `astra check` is not a proof of program safety or correctness.
-6. An `AbortSignal` may be supplied as the interpreter or VM constructor's `signal` option. Cancellation is cooperative at AST-node or bytecode-instruction boundaries and is propagated to nested language functions and modules. It does not forcibly interrupt pending native I/O or arbitrary host promises.
-7. Optimizations must preserve observable output and runtime failure behavior. Each optimization needs tests against both the interpreter and unoptimized VM.
+3. The VM must reject unsupported syntax during compilation. Its supported subset must not be described as the full language.
+4. The bytecode validator is a format and structural validation layer, not a security sandbox for hostile programs.
+5. Project file and package paths must remain inside their declared project/package boundaries after path and symlink resolution. Package trees must contain only regular files and directories; symlinks and special filesystem entries are rejected.
+6. Static checking is best-effort. Runtime validation remains required; a successful `astra check` is not a proof of program safety or correctness.
+7. An `AbortSignal` may be supplied as the interpreter or VM constructor's `signal` option. Cancellation is cooperative at AST-node or bytecode-instruction boundaries and is propagated to nested language functions and modules. It does not forcibly interrupt pending native I/O or arbitrary host promises.
+8. Optimizations must preserve observable output and runtime failure behavior. Each optimization needs tests against both the interpreter and unoptimized VM.
 
 ## Cooperative cancellation API
 
