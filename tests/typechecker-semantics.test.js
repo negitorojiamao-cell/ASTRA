@@ -305,3 +305,16 @@ test("resolves long chains of backward-referenced function signatures",()=>{
   const invalid=lines.slice(0,-1).concat("value result: string := function60()");
   assert.throws(()=>check(invalid.join("\n")),/Cannot assign number to string/);
 });
+
+test("empty collection arguments do not mask generic inference from later arguments",()=>{
+  const source=[
+    "fn append<T>(items: array<T>, item: T): number",
+    "  items.push(item)",
+    "  return items.length",
+    "end",
+    "value values: array<number> := []",
+    "value count: number := append(values, 7)"
+  ].join("\n");
+  assert.equal(check(source).ok,true);
+  assert.throws(()=>check(source.replace("append(values, 7)","append(values, \"bad\")")),/Argument item expects number, got string/);
+});
