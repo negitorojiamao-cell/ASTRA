@@ -31,9 +31,10 @@ test("rejects a branch that reaches a catch block with a live handler",()=>{
 
 test("rejects a function return that bypasses handler cleanup",()=>{
   const code=[
-    ins("MAKE_FUNCTION","bad",2,9,{params:[]}),
+    ins("MAKE_FUNCTION","bad",3,10,{params:[]}),
     ins("POP"),
-    ins("TRY_BEGIN",6),
+    ins("JUMP",10),
+    ins("TRY_BEGIN",7),
     ins("CONST",1),
     ins("RETURN"),
     ins("TRY_END"),
