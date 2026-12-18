@@ -3,7 +3,7 @@ export function createRandomFunctions(makeNative,number,errorPrefix="random"){
   const fail=message=>{throw new Error(errorPrefix+": "+message);};
   const integer=value=>{
     const result=number(value);
-    if(!Number.isSafeInteger(result))fail("expected safe integer arguments");
+    if(!Number.isInteger(result))fail("expected integer arguments");
     return result;
   };
   const next=()=>{
