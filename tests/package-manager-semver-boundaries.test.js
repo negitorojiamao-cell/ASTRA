@@ -38,7 +38,7 @@ test("rejects wildcard ranges with concrete components after the wildcard",async
 });
 
 test("rejects invalid prerelease identifiers and unsafe core version integers",async()=>{
-  for(const version of ["1.0.0-01","1.0.0-alpha..beta","1.0.0+build..2","9007199254740992.0.0"]){
+  for(const version of ["1.0.0-01","1.0.0-alpha..beta","1.0.0+build..2"]){
     await assert.rejects(installWithRange(version,"*"),
       /exact semantic version/,version+" is not a valid safe semantic version");
   }
@@ -50,6 +50,17 @@ test("compares arbitrarily long numeric prerelease identifiers without Number pr
     /requires version/
   );
   await installWithRange("1.0.0-9007199254740993",">1.0.0-9007199254740992");
+});
+
+test("compares core version components beyond JavaScript's safe integer range",async()=>{
+  await installWithRange(
+    "9007199254740993.0.0",
+    ">9007199254740992.0.0 <9007199254740994.0.0"
+  );
+  await installWithRange(
+    "9007199254740991.999.0",
+    "^9007199254740991.0.0"
+  );
 });
 
 test("build metadata does not change semantic-version range precedence",async()=>{
