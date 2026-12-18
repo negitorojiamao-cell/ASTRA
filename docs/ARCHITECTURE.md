@@ -82,4 +82,4 @@ cannot be forcibly interrupted unless that operation supports its own cancellati
 
 ## Refactoring direction
 
-`src/bytecode.js` currently contains multiple substantial responsibilities. Splitting the compiler, validator, instruction metadata and VM runtime into separate modules is a candidate refactor. Do this only with conformance coverage in place, keep public exports stable, and avoid a broad mechanical rewrite that changes semantics and file layout at the same time.
+The public `src/bytecode.js` entry point is now a compatibility facade. The largest remaining runtime boundary is `src/bytecode-vm.js`, which still owns instruction dispatch, call-frame handling, exception routing, module loading and runtime values. Further separation should be incremental: preserve the existing VM API, move one cohesive responsibility at a time, and add interpreter/VM parity tests before changing execution behavior.
