@@ -28,7 +28,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 - An opt-in bytecode optimizer for conservative scalar constant folding, with validation and regression tests that protect jump targets, finally handlers, function entries and class-method entries.
 - Cooperative `AbortSignal` cancellation in the interpreter and VM, checked at execution boundaries and propagated to nested language functions and module runtimes. Pending native I/O and arbitrary host promises are not forcibly interrupted.
 - Seeded stateful interpreter/VM/optimized-VM differential fuzzing for mutable variables, arrays, closures, branches and loops.
-- Local package installation rejects symlinks and non-regular filesystem entries, and validates semantic-version prerelease/build identifiers, safe core numbers and wildcard placement.
+- Local package installation rejects symlinks and non-regular filesystem entries, and validates semantic-version prerelease/build identifiers, arbitrary-precision core numbers with bounded token lengths and trailing wildcard placement.
 - An initial stdio LSP implementation with bounded message framing, stale document-version rejection and tests for protocol initialization, diagnostics, completion and same-document navigation.
 - A scheduled deterministic fuzz workflow runs seeded arithmetic parity, stateful differential programs, malformed-source, opcode and bytecode-operand campaigns. Coverage-guided generation, larger stateful campaigns and runtime fault injection remain future work.
 - A Windows build workflow that compiles and smoke-tests the GUI launcher.
