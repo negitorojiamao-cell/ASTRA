@@ -146,7 +146,7 @@ export class TypeChecker {
     return true;
   }
   commonType(types){
-    if(!types.length)return "any";
+    if(!types.length)return "never";
     const members=[];
     for(const type of types){
       if(type==="any")return "any";
@@ -213,7 +213,7 @@ export class TypeChecker {
       return ea.every((type,index)=>{
         if(!mutable)return this.compatible(aa[index],type);
         if(ag[1].toLowerCase()==="map"&&index===1&&type==="any")return true;
-        return this.sameType(aa[index],type);
+        return aa[index]==="never"||this.sameType(aa[index],type);
       });
     }
     if((actual==="map"||actual==="Map")&&(expected==="map"||expected==="Map"))return true;
@@ -653,7 +653,7 @@ export class TypeChecker {
         const b=this.expression(n.right,scope,ctx);
         if(["==","!="].includes(n.op))return"boolean";
         if(["<","<=",">",">="].includes(n.op)){
-          if(!this.comparableEveryPath(a,b))this.error(n,"Cannot compare incompatible operand types "+a+" and "+b);
+          if(!this.comparableEveryPath(a,b))this.error(n,"Cannot compare different types across possible union values: "+a+" and "+b);
           return"boolean";
         }
         if(n.op==="+"){
