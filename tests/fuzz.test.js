@@ -42,7 +42,7 @@ test("randomized malformed token streams fail with language diagnostics, never n
   for(let index=0;index<250;index++){
     const count=1+Math.floor(random()*28),parts=[];
     for(let token=0;token<count;token++)parts.push(fragments[Math.floor(random()*fragments.length)]);
-    const source=parts.join(random()<0.25?"\\n":" ");
+    const source=parts.join(random()<0.25?String.fromCharCode(10):" ");
     try{
       const ast=parse(source);
       assert.equal(ast.type,"Program","case "+index+" returned an invalid AST root");
