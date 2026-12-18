@@ -14,6 +14,7 @@
 - Add tests for strict semantic-version edge cases, optimizer control-flow entries, LSP framing/version handling and unsafe package filesystem entries.
 - Add type-system tests for nullable collection results, union return inference, forward function references, class override variance and inheritance cycles.
 - Add interpreter/VM parity tests for null-returning empty-array pop and rejection of non-finite arithmetic results.
+- Hoist top-level functions, classes, type aliases and imports consistently in the interpreter and bytecode compiler, with parent-first initialization for top-level class hierarchies.
 
 ### Changed
 - Add flow-sensitive nullable-union narrowing for `== null` / `!= null` guards and safe short-circuit `and` / `or` combinations; writes, calls and `await` conservatively invalidate facts.
