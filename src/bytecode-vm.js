@@ -149,6 +149,27 @@ export class VirtualMachine {
       }
     }
   }
+  validateTypeAliases(){
+    const aliases=new Set(this.typeAliases.keys()),state=new Map();
+    const visitType=type=>{
+      if(typeof type!=="string")return;
+      const union=splitVMUnionTypes(type);
+      if(union.length>1){for(const part of union)visitType(part);return;}
+      const match=type.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:<(.+)>)?$/);
+      if(!match)return;
+      if(aliases.has(match[1]))visitAlias(match[1]);
+      if(match[2])for(const part of splitVMTypeArgs(match[2]))visitType(part);
+    };
+    const visitAlias=name=>{
+      const status=state.get(name)??0;
+      if(status===2)return;
+      if(status===1)throw new Error("ASTRA VM: circular type alias involving "+name);
+      state.set(name,1);
+      visitType(this.typeAliases.get(name));
+      state.set(name,2);
+    };
+    for(const name of aliases)visitAlias(name);
+  }
   checkRuntimeType(value,annotation,bindings=new Map(),typeParams=new Set(),seen=new Set(),validateOnly=false){
     if(!annotation||annotation==="any")return;
     if(bindings.has(annotation))return this.checkRuntimeType(value,bindings.get(annotation),new Map(),new Set(),seen,validateOnly);
@@ -249,7 +270,7 @@ export class VirtualMachine {
         case "DECLARE_CONST":define(a[0],pop(),true);break;
         case "DECLARE_TYPED":define(a[0],pop(),false,a[1]);break;
         case "DECLARE_TYPED_CONST":define(a[0],pop(),true,a[1]);break;
-        case "TYPE_ALIAS":this.typeAliases.set(a[0],a[1]);break;
+        case "TYPE_ALIAS":this.typeAliases.set(a[0],a[1]);this.validateTypeAliases();break;
         case "STORE":assign(a[0],pop());break;
         case "PRINT":this.output(pop());break;
         case "POP":pop();break;
