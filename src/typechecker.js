@@ -657,7 +657,8 @@ export class TypeChecker {
         ctx.narrowings?.clear();
         const t=this.canonical(this.typeName(awaited));
         const match=t.match(/^(?:task|promise)<(.+)>$/);
-        return match?match[1]:"any";
+        // Runtime await returns non-task values unchanged, so preserve their static type.
+        return match?match[1]:t;
       }
       case "Unary":{
         const valueType=this.expression(n.value,scope,ctx);
