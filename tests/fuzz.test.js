@@ -67,3 +67,36 @@ test("generated invalid bytecode opcodes are rejected with validator diagnostics
     assert.throws(()=>validateBytecode(candidate),/^ASTRA bytecode:/);
   }
 });
+
+test("generated malformed bytecode operands are rejected with ASTRA diagnostics",()=>{
+  const random=seededRandom(0xBAD0_2026);
+  const malformed=[
+    null,
+    {},
+    [],
+    {op:17,args:[]},
+    {op:"CONST",args:[NaN]},
+    {op:"CONST",args:[Infinity]},
+    {op:"JUMP",args:[-1]},
+    {op:"JUMP",args:[999999]},
+    {op:"DECLARE_TYPED",args:["value",17]},
+    {op:"CALL",args:[-1]},
+    {op:"BUILD_ARRAY",args:[-1]},
+    {op:"ITER_END",args:[-1]},
+    {op:"IMPORT",args:["","module"]},
+    {op:"MAKE_FUNCTION",args:["fn",0,10,{}]},
+    {op:"MAKE_CLASS",args:["C",null,[{name:"bad",entry:1,end:9,params:[]}]]},
+    {op:"TRY_BEGIN",args:[0]}
+  ];
+  for(let index=0;index<1000;index++){
+    const candidate=malformed[Math.floor(random()*malformed.length)];
+    const code=[candidate,{op:"HALT",args:[]}];
+    try{
+      validateBytecode(code);
+      assert.fail("Malformed bytecode case "+index+" was accepted.");
+    }catch(error){
+      assert.match(String(error?.message??error),/^ASTRA bytecode:/,
+        "case "+index+" leaked a non-validator error: "+String(error));
+    }
+  }
+});
