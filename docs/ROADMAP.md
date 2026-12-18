@@ -22,8 +22,10 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 - VM support for functions, recursion, closures, classes, inheritance, exceptions, modules and async tasks within its documented subset.
 - Matching top-level declaration preparation in the interpreter and bytecode compiler for functions, classes, type aliases and imports; top-level classes are initialized parent-first.
 - Interpreter/VM agreement for empty-array pop semantics and finite arithmetic results; both reject arithmetic overflow to Infinity or NaN.
-- Static inference for heterogeneous return branches, implicit null fallthrough, never-returning functions and forward-referenced top-level function signatures.
-- Class inheritance cycle detection and method override checks for contravariant parameters, covariant return types, optional arity and async modifiers.
+- Static inference for heterogeneous return branches, implicit null fallthrough, never-returning and recursive functions, forward-referenced top-level signatures and long class-method call chains.
+- Class inheritance cycle detection and method override checks for contravariant parameters, covariant return types, optional arity and async modifiers; strict override subtyping rejects dynamic `any` hidden in unions.
+- Generic inference ignores empty-collection bottom types when later arguments provide concrete type evidence; generic default parameter expressions are checked against the declared type.
+- Awaiting a non-task value preserves its original static type, matching interpreter and VM behavior; circular type aliases are rejected by both engines.
 - Typed `map.get()` and `array.pop()` return nullable types so missing/empty results must be handled explicitly.
 - Bytecode validation for opcodes, argument counts, jump bounds, function metadata, control-flow boundaries and reachable stack heights.
 - Local semver constraints: exact versions, caret, tilde, comparator sets, trailing wildcards and OR alternatives. Prerelease/build syntax and numeric core components are validated; installed versions are pinned exactly in the manifest and lockfile.
