@@ -48,6 +48,27 @@ The interpreter is the reference runtime. The bytecode VM is an independent exec
 6. An `AbortSignal` may be supplied as the interpreter or VM constructor's `signal` option. Cancellation is cooperative at AST-node or bytecode-instruction boundaries and is propagated to nested language functions and modules. It does not forcibly interrupt pending native I/O or arbitrary host promises.
 7. Optimizations must preserve observable output and runtime failure behavior. Each optimization needs tests against both the interpreter and unoptimized VM.
 
+## Cooperative cancellation API
+
+The JavaScript host may pass a standard `AbortSignal` when constructing either runtime:
+
+```js
+const controller = new AbortController();
+const interpreter = new Interpreter(console.log, { signal: controller.signal });
+const execution = interpreter.run(ast);
+
+// From the host's cancellation control:
+controller.abort();
+await execution; // rejects with an AbortError
+```
+
+For bytecode, pass the same option to `VirtualMachine` and use `runAsync(code)`.
+Cancellation is checked between AST nodes or bytecode instructions. It bypasses ASTRA
+language `catch` blocks, while an active `finally` block is allowed to complete before
+the `AbortError` is returned. Async language tasks inherit the signal. This is not
+preemptive cancellation: a pending host-native I/O operation or arbitrary host Promise
+cannot be forcibly interrupted unless that operation supports its own cancellation API.
+
 ## Testing boundaries
 
 - Front-end tests should cover valid syntax, malformed input and source locations.
