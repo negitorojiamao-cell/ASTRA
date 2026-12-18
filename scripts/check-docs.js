@@ -48,7 +48,7 @@ const contracts=[
   },
   {
     file:"README.md",
-    required:["Project focus","semver ranges","--optimize","UNLICENSED","true branch of `and`","false branch of `or`","portable Node.js 22 x64 runtime","WINDOWS_SIGNING_PFX_BASE64","scheduled deterministic fuzz campaigns"],
+    required:["Project focus","semver ranges","--optimize","UNLICENSED","true branch of `and`","false branch of `or`","portable Node.js 22 x64 runtime","WINDOWS_SIGNING_PFX_BASE64","scheduled fuzz workflow"],
     forbidden:["The EXE is not a self-contained runtime","requires Node.js installed separately","Native code generation, bytecode optimization"]
   },
   {
