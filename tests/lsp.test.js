@@ -126,7 +126,7 @@ test("LSP discards oversized unterminated headers and remains usable",()=>{
 test("LSP rejects ambiguous duplicate Content-Length headers and recovers",()=>{
   const c=client();
   try{
-    c.raw("Content-Length: 1\\r\\nContent-Length: 999\\r\\n\\r\\n");
+    c.raw("Content-Length: 1\r\nContent-Length: 999\r\n\r\n");
     const messages=c.send({jsonrpc:"2.0",id:11,method:"initialize",params:{}});
     assert.equal(messages.find(message=>message.id===11)?.result?.serverInfo?.name,"ASTRA Language Server");
   }finally{c.close();}
