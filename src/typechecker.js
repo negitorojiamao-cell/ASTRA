@@ -289,8 +289,25 @@ export class TypeChecker {
     }
     return null;
   }
+  conditionMayMutate(node){
+    if(!node||typeof node!=="object")return false;
+    if(node.type==="Call"||node.type==="Await")return true;
+    for(const [key,value] of Object.entries(node)){
+      if(["line","column","token"].includes(key))continue;
+      if(Array.isArray(value)){
+        if(value.some(child=>this.conditionMayMutate(child)))return true;
+      }else if(value&&typeof value==="object"&&this.conditionMayMutate(value))return true;
+    }
+    return false;
+  }
   contextForCondition(condition,scope,ctx,truthy){
     const narrowings=new Map(ctx.narrowings??[]);
+    // A call or await may mutate a captured variable after an earlier null check.
+    // Without effect tracking, retaining or recreating those facts is unsound.
+    if(this.conditionMayMutate(condition)){
+      narrowings.clear();
+      return{...ctx,narrowings};
+    }
     let test=condition,branch=truthy;
     if(test?.type==="Unary"&&test.op==="not"){
       test=test.value;
