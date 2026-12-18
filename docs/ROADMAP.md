@@ -12,7 +12,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 - Local file modules, local package installation, local transitive dependency resolution and semver range constraints.
 - A CLI, syntax-validating indentation formatter, optional scalar constant-folding optimizer and interactive AST debugger.
 - A stdio LSP service with diagnostics, completion, hover, same-document definition lookup and document symbols.
-- A Windows WinForms editor/launcher that uses a separately installed Node.js runtime.
+- A Windows WinForms editor/launcher; the official ZIP bundles Node.js 22 x64 and source checkouts can fall back to Node.js on PATH.
 - CI on Node.js 18, 20 and 22 across Linux and Windows, with Windows PowerShell 5.1 launcher smoke coverage.
 
 現在の基準点は、独自構文・インタプリタ・補助的な静的チェッカー・一部構文対応VM・ローカルパッケージ管理・CLI・基本的なLSP・Windowsエディターです。
@@ -50,7 +50,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 - Add conditional breakpoints, expression evaluation and a graphical debugger.
 - Extend the formatter beyond block indentation and line-ending normalization.
 - Add structured tutorial material and end-to-end examples for modules, packages, async code and the VM.
-- Split the largest implementation modules along stable boundaries only after behavior is covered by conformance tests. Candidate boundaries include VM compiler, bytecode validator, VM runtime and type-analysis helpers; this is a planned refactor, not a claim about the current file layout.
+- The bytecode compiler, validator and VM runtime already live in separate modules behind a stable public facade. Further refactoring should target VM instruction dispatch, exception routing and shared runtime metadata only when focused conformance coverage is available.
 
 ## Remaining distribution and ecosystem work / 配布とエコシステムの課題
 
