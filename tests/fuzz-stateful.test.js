@@ -5,6 +5,7 @@ import { Parser } from "../src/parser.js";
 import { Interpreter } from "../src/interpreter.js";
 import { BytecodeCompiler, VirtualMachine } from "../src/bytecode.js";
 import { optimizeBytecode } from "../src/optimizer.js";
+import { TypeChecker } from "../src/typechecker.js";
 
 function seededRandom(seed){
   let state=seed>>>0;
@@ -54,6 +55,8 @@ test("seeded stateful programs agree across interpreter, VM and optimized VM",as
   for(let index=0;index<CASES;index++){
     const item=statefulCase(random,index);
     const ast=parse(item.source);
+    const checked=new TypeChecker().check(ast);
+    assert.equal(checked.ok,true,item.name+" type-check failed: "+JSON.stringify(checked.errors));
     const interpreterOutput=[],vmOutput=[],optimizedOutput=[];
     await new Interpreter(value=>interpreterOutput.push(value)).run(ast);
     const bytecode=new BytecodeCompiler().compile(ast);
