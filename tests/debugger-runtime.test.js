@@ -105,16 +105,10 @@ for (const kind of ["interpreter", "vm"]) {
     assert.equal(state.stopReason, "breakpoint");
     const initialDepth = state.stack.length;
 
-    let reachedLeaf = false;
-    for (let step = 0; step < 30; step++) {
-      stepIntoRun.session.resume("stepInto");
-      state = await waitForPause(stepIntoRun.session, "stepInto");
-      if (state.position?.line === 2 && state.stack.some(frame => frame.name === "leaf")) {
-        reachedLeaf = true;
-        break;
-      }
-    }
-    assert.equal(reachedLeaf, true, "stepInto must eventually enter leaf()");
+    stepIntoRun.session.resume("stepInto");
+    state = await waitForPause(stepIntoRun.session, "stepInto");
+    assert.equal(state.position?.line, 2, "stepInto must stop in the called function");
+    assert.ok(state.stack.some(frame => frame.name === "leaf"));
     assert.ok(state.stack.length > initialDepth);
     stepIntoRun.session.removeBreakpoint("outer-call");
     stepIntoRun.session.resume("continue");
@@ -127,6 +121,7 @@ for (const kind of ["interpreter", "vm"]) {
     stepOverRun.session.resume("stepOver");
     const afterOver = await waitForPause(stepOverRun.session, "stepOver");
     assert.ok(afterOver.stack.length <= beforeOver.stack.length, "stepOver must not enter the callee frame");
+    assert.equal(afterOver.position?.line, 8, "stepOver must pause on the next source line after the call");
     stepOverRun.session.removeBreakpoint("outer-call");
     stepOverRun.session.resume("continue");
     await waitForCompletion(stepOverCompletion, stepOverRun.session, "stepOver completion");

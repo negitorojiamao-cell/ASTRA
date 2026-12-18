@@ -35,6 +35,7 @@ export class DebugSession {
       throw new TypeError(`Unsupported initial debug mode: ${this.mode}`);
     }
     this.targetDepth = null;
+    this.targetPosition = null;
     this.lastEvent = null;
     this.lastPosition = null;
     this.lastBreakpointLocation = null;
@@ -158,6 +159,7 @@ export class DebugSession {
     this.valueStore.beginSnapshot(this.generation);
     const depth = Number.isSafeInteger(this.lastEvent?.callDepth) ? this.lastEvent.callDepth : 0;
     this.targetDepth = depth;
+    this.targetPosition = this.lastPosition ? { ...this.lastPosition } : null;
     this.state = this._makeState({
       status: "running",
       stopReason: null,
@@ -212,19 +214,25 @@ export class DebugSession {
       }
     }
 
+    const depth = Number.isSafeInteger(event.callDepth) ? event.callDepth : 0;
+    const movedSource = position
+      ? !this.targetPosition ||
+        normalizePath(position.filePath) !== normalizePath(this.targetPosition.filePath) ||
+        position.line !== this.targetPosition.line
+      : false;
+    const unknownPosition = !position;
     let shouldPause = false;
     let reason = "step";
     if (breakpointHit) {
       shouldPause = true;
       reason = "breakpoint";
     } else if (this.mode === "stepInto" && isNextStep) {
-      shouldPause = true;
+      shouldPause = depth > this.targetDepth || movedSource || unknownPosition;
     } else if (this.mode === "stepOver" && isNextStep) {
-      const depth = Number.isSafeInteger(event.callDepth) ? event.callDepth : 0;
-      shouldPause = depth <= this.targetDepth;
+      shouldPause = depth <= this.targetDepth && (movedSource || unknownPosition);
     } else if (this.mode === "stepOut" && isNextStep) {
-      const depth = Number.isSafeInteger(event.callDepth) ? event.callDepth : 0;
-      shouldPause = depth < this.targetDepth || this.targetDepth === 0 && depth === 0;
+      shouldPause = depth < this.targetDepth ||
+        (this.targetDepth === 0 && depth === 0 && (movedSource || unknownPosition));
     }
     if (!shouldPause) return null;
     return this.pause(reason, event, context);
