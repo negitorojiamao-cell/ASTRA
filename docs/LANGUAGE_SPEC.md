@@ -7,6 +7,7 @@ This document describes the syntax and runtime behavior implemented in ASTRA 1.0
 - Source files use UTF-8 and the `.astra` extension.
 - The reference runtime is a tree-walking interpreter written in Node.js.
 - Statements are separated by newlines or semicolons.
+- Top-level function, class, type-alias and import declarations are initialized before top-level executable statements. Top-level class declarations are initialized parent-first even when a child appears earlier in the source. Nested declarations retain their enclosing block's execution order.
 - A line beginning with `#` is a comment.
 - Identifiers use ASCII letters or underscore at the start, followed by letters, digits, or underscore.
 - Strings use double quotes. Supported escapes: `\n`, `\t`, `\"`, and `\\`.
