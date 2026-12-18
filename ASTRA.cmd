@@ -8,11 +8,14 @@ if "%~1"=="" (
   echo Commands: run, check, compile, vm, debug, format, pkg
   exit /b 0
 )
-where node.exe >nul 2>nul
-if errorlevel 1 (
-  echo ERROR: Node.js 18 or later was not found on PATH.
-  echo Install Node.js, then reopen this window.
+set "NODE_EXE="
+if exist "%~dp0runtime\node.exe" set "NODE_EXE=%~dp0runtime\node.exe"
+if not defined NODE_EXE (
+  for /f "delims=" %%N in ('where node.exe 2^>nul') do if not defined NODE_EXE set "NODE_EXE=%%N"
+)
+if not defined NODE_EXE (
+  echo ERROR: Bundled Node.js or Node.js 18 or later was not found.
   exit /b 1
 )
-node "%~dp0bin\astra.js" %*
+"%NODE_EXE%" "%~dp0bin\astra.js" %*
 exit /b %errorlevel%
