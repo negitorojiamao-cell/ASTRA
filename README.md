@@ -11,7 +11,7 @@
 | Project version | 1.0.0 development milestone (not a stable language release) |
 | Source extension | `.astra` |
 | Runtime | Node.js 18 or later |
-| Windows GUI | Windows 10/11, .NET Framework 4.8 and Node.js |
+| Windows GUI | Windows 10/11 and .NET Framework 4.8 (Node.js 22 x64 is bundled in the official ZIP) |
 | Runtime packages | No third-party npm packages required for normal execution |
 
 > **Project status: Development resumed on 2026-12-17.**  
@@ -44,6 +44,7 @@ After a successful Windows build on `main`, the launcher executable and `ASTRA.i
 | `ASTRA.cmd` | Command-line wrapper |
 | `astra.ps1` | PowerShell CLI entry point |
 | `bin/`, `src/` | ASTRA runtime and language implementation |
+| `runtime/` | Portable Node.js 22 x64 runtime and license notices |
 | `examples/` | Example `.astra` programs |
 | `docs/` | Language, CLI and VM documentation |
 | `README.md`, `README.ja.md` | English and Japanese documentation |
@@ -51,11 +52,11 @@ After a successful Windows build on `main`, the launcher executable and `ASTRA.i
 ### Requirements
 
 - Windows 10 or Windows 11.
-- Node.js 18 or later installed and available as `node.exe` on `PATH`.
-- The GUI launcher uses the installed Node.js runtime. **The EXE is not a self-contained runtime.**
+- The official Windows ZIP includes a portable Node.js 22 x64 runtime. **A separate Node.js installation is not required** for the GUI, CMD or PowerShell launchers.
+- When the bundled runtime is absent (for example, a source checkout), the launchers fall back to Node.js 18 or later on `PATH`.
 - Git, Python and a global npm installation are not required for the ZIP workflow.
 
-The launcher executable is currently unsigned. Windows may display a SmartScreen or unknown-publisher warning. No claim of a trusted publisher signature is made.
+The Windows build can apply an Authenticode signature when the repository secrets `WINDOWS_SIGNING_PFX_BASE64` and `WINDOWS_SIGNING_PFX_PASSWORD` are configured. Without those secrets, the launcher remains unsigned and Windows may display a SmartScreen or unknown-publisher warning.
 
 ### Start the GUI
 
@@ -216,7 +217,8 @@ For the Windows ZIP wrapper, replace `node .\bin\astra.js` with ` .\ASTRA PowerS
 - The bytecode optimizer is opt-in and currently performs conservative scalar constant folding; it is not a general optimizing compiler and does not promise a speedup for every program.
 - Native code generation, worker-thread parallelism, task cancellation and a graphical IDE debugger are not implemented.
 - `std/fs` is project-contained; `std/http` supports HTTP/HTTPS with bounded timeouts.
-- The GUI launcher requires Node.js installed separately and is not digitally signed.
+- The official Windows ZIP bundles Node.js 22 x64. Source checkouts still require Node.js 18 or later on `PATH`.
+- The launcher is signed only when the repository's code-signing certificate secrets are configured; otherwise it remains unsigned.
 
 ## Licensing status
 
