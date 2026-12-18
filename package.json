@@ -17,8 +17,8 @@
     "prepublishOnly": "npm test && npm run check:examples && npm run check:docs",
     "check:docs": "node ./scripts/check-docs.js",
     "test:conformance": "node --test tests/conformance.test.js",
-    "test:fuzz": "node --test tests/fuzz.test.js",
-    "test:fuzz:stress": "node --test tests/fuzz.test.js",
+    "test:fuzz": "node --test tests/fuzz.test.js tests/fuzz-stateful.test.js",
+    "test:fuzz:stress": "node --test tests/fuzz.test.js tests/fuzz-stateful.test.js",
     "benchmark": "node ./scripts/benchmark.js"
   },
   "exports": {
