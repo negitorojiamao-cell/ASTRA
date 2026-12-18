@@ -76,8 +76,6 @@ jobs:
         env:
           CSC: ${{ steps.compiler.outputs.CSC }}
           REFS: ${{ steps.compiler.outputs.REFS }}
-          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
-          WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
         run: |
           $ErrorActionPreference = "Stop"
           $dist = ".\dist\ASTRA"
@@ -115,25 +113,6 @@ jobs:
           Copy-Item ".\README.md" ".\dist\ASTRA\README.md"
           Copy-Item ".\CHANGELOG.md" ".\dist\ASTRA\CHANGELOG.md"
           Copy-Item ".\LICENSING.md" ".\dist\ASTRA\LICENSING.md"
-          # Sign before generating the downloadable ZIP when certificate secrets are configured.
-
-          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_BASE64)) {
-            if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_PASSWORD)) {
-              throw "WINDOWS_SIGNING_PFX_PASSWORD is required when a signing certificate is configured."
-            }
-            $pfxPath = Join-Path $env:RUNNER_TEMP "astra-code-signing.pfx"
-            [System.IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64))
-            $signtool = (Get-Command signtool.exe -ErrorAction Stop).Source
-            $launcherPath = Join-Path $dist "ASTRA Launcher.exe"
-            & $signtool sign /f $pfxPath /p $env:WINDOWS_SIGNING_PFX_PASSWORD /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $launcherPath
-            if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed." }
-            $signature = Get-AuthenticodeSignature -FilePath $launcherPath
-            if ($signature.Status -ne "Valid") { throw "Authenticode signature validation failed: $($signature.Status)" }
-            Remove-Item -LiteralPath $pfxPath -Force
-          } else {
-            Write-Warning "No signing certificate was configured; this package will contain an unsigned launcher."
-          }
-
           # Verify the packaged GUI and both CLI launchers without relying on Node.js in PATH.
           $savedPath = $env:PATH
           try {
@@ -165,10 +144,104 @@ jobs:
           if (-not (Get-ChildItem ".\dist\ASTRA\runtime\licenses" -File)) { throw "Bundled Node.js license notices missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\examples\hello.astra")) { throw "Runnable example missing from package" }
 
-          $archive = ".\\dist\\ASTRA-Windows-x64.zip"
+      - name: Sign Windows executable for tagged releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        env:
+          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_BASE64)) {
+            Write-Warning "No signing certificate configured; publishing an unsigned launcher."
+            exit 0
+          }
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_PASSWORD)) {
+            throw "WINDOWS_SIGNING_PFX_PASSWORD is required when a signing certificate is configured."
+          }
+
+          $pfxPath = Join-Path $env:RUNNER_TEMP "astra-code-signing.pfx"
+          try {
+            [System.IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64))
+            $signtoolCommand = Get-Command signtool.exe -ErrorAction SilentlyContinue
+            $signtoolPath = if ($signtoolCommand) { $signtoolCommand.Source } else { $null }
+            if (-not $signtoolPath) {
+              $kitsDirectory = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\\10\\bin"
+              $signtoolCandidate = Get-ChildItem -LiteralPath $kitsDirectory -Filter signtool.exe -Recurse -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match '\\\\x64\\\\signtool\\.exe        uses: actions/upload-artifact@v4
+        with:
+          name: ASTRA-Windows-x64
+          # Upload files directly; GitHub creates one ZIP. Never put a ZIP inside it.
+          path: |
+            dist/ASTRA/
+            dist/ASTRA-Windows-x64.zip
+            dist/ASTRA-Windows-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish tagged GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:GITHUB_REF_NAME
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag ".\\dist\\ASTRA-Windows-x64.zip" ".\\dist\\ASTRA-Windows-x64.zip.sha256" --clobber
+          } else {
+            gh release create $tag ".\\dist\\ASTRA-Windows-x64.zip" ".\\dist\\ASTRA-Windows-x64.zip.sha256" --title "ASTRA $tag" --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish tagged release assets." }
+      - name: Commit launcher executable for main-branch downloads
+        if: github.ref == 'refs/heads/main'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          Copy-Item ".\\dist\\ASTRA\\ASTRA Launcher.exe" ".\\ASTRA Launcher.exe" -Force
+          Copy-Item ".\\dist\\ASTRA\\ASTRA.ico" ".\\ASTRA.ico" -Force
+          Copy-Item ".\\dist\\ASTRA\\assets\\astra-icon.png" ".\\assets\\astra-icon.png" -Force
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "ASTRA Launcher.exe" "ASTRA.ico" "assets/astra-icon.png"
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "The main-branch launcher is already up to date."
+            exit 0
+          }
+
+          git commit -m "Build Windows launcher for main branch downloads"
+          if ($LASTEXITCODE -ne 0) { throw "Could not commit the Windows launcher." }
+          git push origin HEAD:main
+          if ($LASTEXITCODE -ne 0) { throw "Could not update the main branch with the Windows launcher." }
+
+ } |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1
+              if ($signtoolCandidate) { $signtoolPath = $signtoolCandidate.FullName }
+            }
+            if (-not $signtoolPath) { throw "Windows SDK signtool.exe was not found." }
+
+            $launcherPath = Join-Path $env:GITHUB_WORKSPACE "dist\\ASTRA\\ASTRA Launcher.exe"
+            & $signtoolPath sign /f $pfxPath /p $env:WINDOWS_SIGNING_PFX_PASSWORD /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $launcherPath
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed." }
+            $signature = Get-AuthenticodeSignature -FilePath $launcherPath
+            if ($signature.Status -ne "Valid") { throw "Authenticode signature validation failed: $($signature.Status)" }
+            Write-Host "Authenticode signature verified: $($signature.SignerCertificate.Subject)"
+          } finally {
+            if (Test-Path -LiteralPath $pfxPath) { Remove-Item -LiteralPath $pfxPath -Force }
+          }
+      - name: Create Windows ZIP and SHA-256 checksum
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dist = Join-Path $env:GITHUB_WORKSPACE "dist\\ASTRA"
+          $archive = Join-Path $env:GITHUB_WORKSPACE "dist\\ASTRA-Windows-x64.zip"
           Compress-Archive -Path "$dist\\*" -DestinationPath $archive -Force
           $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  ASTRA-Windows-x64.zip" | Out-File -FilePath ".\\dist\\ASTRA-Windows-x64.zip.sha256" -Encoding ascii
+          "$hash  ASTRA-Windows-x64.zip" | Out-File -FilePath "$archive.sha256" -Encoding ascii
+
       - name: Upload one flat Windows package
         uses: actions/upload-artifact@v4
         with:
