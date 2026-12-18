@@ -41,8 +41,14 @@ export function optimizeBytecode(input){
   const targets=new Set();
   for(const instruction of code){
     for(const index of JUMP_TARGETS[instruction.op]??[])targets.add(instruction.args[index]);
-    if(instruction.op==="MAKE_FUNCTION"||instruction.op==="MAKE_ASYNC_FUNCTION")targets.add(instruction.args[1]);
-    if(instruction.op==="MAKE_CLASS")for(const method of instruction.args[2])targets.add(method.entry);
+    if(instruction.op==="MAKE_FUNCTION"||instruction.op==="MAKE_ASYNC_FUNCTION"){
+      targets.add(instruction.args[1]);
+      targets.add(instruction.args[2]);
+    }
+    if(instruction.op==="MAKE_CLASS")for(const method of instruction.args[2]){
+      targets.add(method.entry);
+      targets.add(method.end);
+    }
   }
   let folded=0;
   for(let index=0;index+3<code.length;index++){
