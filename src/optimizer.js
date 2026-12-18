@@ -1,4 +1,4 @@
-import { validateBytecode } from "./bytecode.js";
+import { validateBytecode } from "./bytecode-validator.js";
 
 const JUMP_TARGETS={
   JUMP:[0],JUMP_IF_FALSE:[0],ITER_INIT:[2],ITER_NEXT:[2,3],TRY_BEGIN:[0]
