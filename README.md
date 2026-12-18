@@ -14,8 +14,8 @@
 | Windows GUI | Windows 10/11 and .NET Framework 4.8 (Node.js 22 x64 is bundled in the official ZIP) |
 | Runtime packages | No third-party npm packages required for normal execution |
 
-> **Project status: Development resumed on 2026-12-17.**  
-> Work is proceeding incrementally, beginning with type-system reliability and interpreter/VM consistency. This is still a development-milestone project, not a stable release or production-hardened language toolchain; no release schedule is promised.
+> **Project status: Development is currently paused (as of 2026-12-18).**  
+> The existing source code and features remain available, but active implementation and updates are on hold. There is no scheduled restart date.
 
 ## Project focus
 
@@ -301,14 +301,10 @@ npm run check:docs
 
 GitHub Actions validates the configured Node.js 18, 20 and 22 matrix on Linux and Windows. The Windows jobs include PowerShell 5.1 smoke coverage. A passing CI run covers the tests that are present; it does not prove that every possible program is defect-free. A scheduled fuzz workflow runs larger deterministic campaigns with fixed seeds; coverage-guided fuzzing remains future work.
 
-## Development status — resumed
+## Development status — paused
 
-**Development resumed on 2026-12-17.** As of 2026-12-18, the ADP v1 debugger foundation is connected to both the interpreter and bytecode VM, and the CLI can control either engine through the shared adapter. The debugger test suite and configured Node.js/Windows CI matrix pass for the current changes.
+**ASTRA development is currently paused as of 2026-12-18.** The published source code, documentation and Windows build remain available to use and download, but no new feature work or regular updates are currently being carried out.
 
-- Current engineering work emphasizes runtime consistency, debugger correctness and regression coverage; passing CI only validates the exercised paths.
-- Features are being implemented in small, verified increments.
-- The current milestone is still not a stable language release.
-- The repository, source code and Windows application remain publicly available.
-- No release date or future update schedule is promised.
-
-Passing CI validates only the paths covered by the tests; it does not establish that ASTRA is complete or ready for production use.
+- There is no scheduled date for development to resume or for the next release.
+- Existing features and test results are documented for their stated scope; they are not a guarantee of future behavior or compatibility with every environment.
+- If development resumes, this section of the README will be updated.
