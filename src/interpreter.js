@@ -134,7 +134,7 @@ export class Interpreter {
     }
     if(Array.isArray(obj)){
       if(key==="length")return obj.length;
-      const methods={push:{min:1,max:1,fn:a=>{this.checkCollectionMutation(obj,null,a[0]);obj.push(a[0]);return obj.length;}},pop:{min:0,max:0,fn:()=>obj.pop()},includes:{min:1,max:1,fn:a=>obj.includes(a[0])},join:{min:0,max:1,fn:a=>obj.join(a[0]??",")},slice:{min:0,max:2,fn:a=>obj.slice(a[0]??0,a[1])}};
+      const methods={push:{min:1,max:1,fn:a=>{this.checkCollectionMutation(obj,null,a[0]);obj.push(a[0]);return obj.length;}},pop:{min:0,max:0,fn:()=>obj.length?obj.pop():null},includes:{min:1,max:1,fn:a=>obj.includes(a[0])},join:{min:0,max:1,fn:a=>obj.join(a[0]??",")},slice:{min:0,max:2,fn:a=>obj.slice(a[0]??0,a[1])}};
       if(methods[key])return{kind:"native-function",name:"array."+key,...methods[key]};
     }
     if(typeof obj==="string"){
