@@ -34,6 +34,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 
 - Expand interpreter/VM/optimized-VM differential conformance tests across every shared syntax feature and error path.
 - Extend the scheduled campaign with stateful AST generation, type-checker mutation sequences, coverage-guided parser exploration and runtime fault injection. The current nightly suite is deterministic and bounded; it does not yet provide coverage-guided fuzzing or proof of full semantic correctness.
+- The current scheduled deterministic fuzz campaign is broader than the pull-request smoke checks, but it is still not a substitute for coverage-guided fuzzing or a proof of semantic correctness.
 - Establish stable machine-readable diagnostic codes and precise source spans for all front-end and runtime errors.
 - Expand hostile-input tests for malformed bytecode, path traversal, symlinks, corrupted lockfiles and package metadata.
 - Improve static analysis. The checker remains best-effort and is not formally sound; current flow-sensitive narrowing is limited to nullable guards and safe short-circuit combinations (`and` true branch / `or` false branch), while general type predicates and richer control-flow reasoning remain open. Variable declarations require an initializer, so uninitialized local declarations are not currently part of the language.
