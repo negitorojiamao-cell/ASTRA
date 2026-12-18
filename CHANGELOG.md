@@ -1,3 +1,19 @@
+## [Unreleased] — reliability and documentation alignment
+
+### Added
+- Add deterministic generated parser stress tests and interpreter/VM arithmetic parity cases.
+- Add shared-subset conformance tests that compare interpreter, VM and optimized VM output and runtime failures.
+- Add architecture notes and a CI check for stale or contradictory language-specification claims.
+- Publish version-tagged Windows ZIP releases with SHA-256 checksums.
+
+### Changed
+- Align English/Japanese language specifications and the roadmap with implemented LSP, local semver ranges and optional bytecode constant folding.
+- Mark package metadata as `UNLICENSED` until the repository owner chooses an explicit reuse license.
+- Clarify ASTRA's current project focus and distinguish main-branch development snapshots from tagged releases.
+
+### Still open
+- A formally sound static type system, long-running property-based fuzz campaigns, complete interpreter/VM parity, remote package registry and package signing remain future work.
+
 ## [Unreleased] — interactive debugger
 
 ### Added
