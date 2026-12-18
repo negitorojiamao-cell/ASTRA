@@ -6,7 +6,7 @@ import { Parser } from "./parser.js";
 import { resolveProjectFile, parseCSV, stringifyCSV, httpRequest } from "./stdlib.js";
 import { BytecodeCompiler } from "./bytecode-compiler.js";
 import { validateBytecode } from "./bytecode-validator.js";
-import { throwIfAborted } from "./runtime-control.js";
+import { throwIfAborted, observeTask } from "./runtime-control.js";
 
 const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));return rel===""||(!rel.startsWith(".."+sep)&&rel!==".."&&!isAbsolute(rel));};
 const splitVMUnionTypes=source=>{const out=[];let angle=0,round=0,start=0;for(let i=0;i<source.length;i++){const c=source[i];if(c==="<")angle++;else if(c===">")angle--;else if(c==="(")round++;else if(c===")")round--;else if(c==="|"&&angle===0&&round===0){out.push(source.slice(start,i).trim());start=i+1;}}out.push(source.slice(start).trim());return out;};
@@ -353,7 +353,7 @@ export class VirtualMachine {
           }
           if(fn?.kind==="bytecode-async-native-function"){
             if(callArgs.length<fn.min||callArgs.length>fn.max)throw new Error("ASTRA VM: "+fn.name+" expects "+(fn.min===fn.max?fn.min:fn.min+"-"+fn.max)+" argument(s)");
-            stack.push({kind:"bytecode-task",promise:Promise.resolve().then(()=>fn.fn(callArgs))});break;
+            stack.push({kind:"bytecode-task",promise:observeTask(Promise.resolve().then(()=>fn.fn(callArgs)))});break;
           }
           if(fn?.kind==="bytecode-native-function"){
             if(callArgs.length<fn.min||callArgs.length>fn.max)throw new Error("ASTRA VM: "+fn.name+" expects "+(fn.min===fn.max?fn.min:fn.min+"-"+fn.max)+" argument(s)");
@@ -361,7 +361,7 @@ export class VirtualMachine {
           }
           if(fn?.kind!=="bytecode-function")throw new Error("ASTRA VM: value is not callable");
           if(fn.async){
-            stack.push({kind:"bytecode-task",promise:this.runAsyncFunction(fn,callArgs,receiver)});
+            stack.push({kind:"bytecode-task",promise:observeTask(this.runAsyncFunction(fn,callArgs,receiver))});
             break;
           }
           const parameterNames=fn.params.map(p=>typeof p==="string"?p:p.name);
