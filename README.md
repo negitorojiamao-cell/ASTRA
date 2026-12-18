@@ -56,7 +56,7 @@ After a successful Windows build on `main`, the launcher executable and `ASTRA.i
 - When the bundled runtime is absent (for example, a source checkout), the launchers fall back to Node.js 18 or later on `PATH`.
 - Git, Python and a global npm installation are not required for the ZIP workflow.
 
-The Windows build can apply an Authenticode signature when the repository secrets `WINDOWS_SIGNING_PFX_BASE64` and `WINDOWS_SIGNING_PFX_PASSWORD` are configured. Without those secrets, the launcher remains unsigned and Windows may display a SmartScreen or unknown-publisher warning.
+Tagged GitHub Releases can apply an Authenticode signature when the repository secrets `WINDOWS_SIGNING_PFX_BASE64` and `WINDOWS_SIGNING_PFX_PASSWORD` are configured. Pull-request and main-branch builds do not receive the signing secret and remain unsigned. Windows may display a SmartScreen or unknown-publisher warning for unsigned builds.
 
 ### Start the GUI
 
@@ -218,7 +218,7 @@ For the Windows ZIP wrapper, replace `node .\bin\astra.js` with ` .\ASTRA PowerS
 - Native code generation, worker-thread parallelism, task cancellation and a graphical IDE debugger are not implemented.
 - `std/fs` is project-contained; `std/http` supports HTTP/HTTPS with bounded timeouts.
 - The official Windows ZIP bundles Node.js 22 x64. Source checkouts still require Node.js 18 or later on `PATH`.
-- The launcher is signed only when the repository's code-signing certificate secrets are configured; otherwise it remains unsigned.
+- Tagged GitHub Releases are signed only when the repository's code-signing certificate secrets are configured; pull-request and main-branch builds remain unsigned.
 
 ## Licensing status
 
