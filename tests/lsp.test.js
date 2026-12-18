@@ -202,3 +202,16 @@ test("LSP offers a quick fix for duplicate imports",()=>{
     assert.equal(action?.edit?.changes?.[uri]?.length,1);
   }finally{c.close();}
 });
+
+
+test("LSP finds same-document references and respects includeDeclaration",()=>{
+  const c=client();
+  try{
+    const uri="file:///references.astra";
+    c.send({jsonrpc:"2.0",method:"textDocument/didOpen",params:{textDocument:{uri,languageId:"astra",version:1,text:"value counter := 1\\nspeak counter\\nspeak counter"}}});
+    const references=c.send({jsonrpc:"2.0",id:27,method:"textDocument/references",params:{textDocument:{uri},position:{line:0,character:8},context:{includeDeclaration:false}}});
+    assert.equal(references.find(m=>m.id===27)?.result?.length,2);
+    const all=c.send({jsonrpc:"2.0",id:28,method:"textDocument/references",params:{textDocument:{uri},position:{line:0,character:8},context:{includeDeclaration:true}}});
+    assert.equal(all.find(m=>m.id===28)?.result?.length,3);
+  }finally{c.close();}
+});
