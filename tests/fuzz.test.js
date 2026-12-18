@@ -60,6 +60,6 @@ test("generated invalid bytecode opcodes are rejected with validator diagnostics
     const length=1+Math.floor(random()*16);
     for(let i=0;i<length;i++)opcode+=alphabet[Math.floor(random()*alphabet.length)];
     const candidate=[{op:opcode,args:[]},{op:"HALT",args:[]}];
-    assert.throws(()=>validateBytecode(candidate),/^Error: ASTRA bytecode:/);
+    assert.throws(()=>validateBytecode(candidate),/^ASTRA bytecode:/);
   }
 });
