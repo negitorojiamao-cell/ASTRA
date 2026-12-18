@@ -22,7 +22,7 @@ Usage:
   astra compile <file.astra> [--optimize] Compile VM-supported syntax to JSON bytecode
   astra vm <file.astra> [--optimize] Compile and execute using the stack VM
   astra vm-file <file.ab.json> Execute a validated bytecode file
-  astra debug <file.astra>     Interactive debugger (breakpoints, step over, watch, stack)
+  astra debug <file.astra>     Interactive debugger (conditional breakpoints, expression evaluation, step, watch, stack)
   astra lsp                    Start the Language Server Protocol server
   astra test <file.astra>      Run top-level test_<name> functions
   astra format <file.astra>    Normalize two-space block indentation
@@ -90,48 +90,64 @@ async function projectContext(sourceDir){
 async function debugProgram(program,context){
   const rl=createInterface({input:stdin,output:stdout});
   let mode="step",quit=false,overDepth=0,overStep=0,lastBreakpointLine=null;
-  const breakpoints=new Set(),watches=new Set();
+  const breakpoints=new Map(),watches=new Set();
   const shown=value=>{
     if(value?.kind==="user-function")return "<function "+(value.declaration?.name??"anonymous")+">";
     if(Array.isArray(value))return "<array "+value.length+">";
     if(value instanceof Map)return "<map "+value.size+">";
     if(value?.kind==="instance")return "<instance "+value.klass.name+">";
     if(value?.kind==="task")return "<task>";
+    if(typeof value==="string")return JSON.stringify(value);
     return String(value);
   };
   const variables=runtime=>{
     const result=new Map(),seen=new Set();let scope=runtime.env;
     while(scope){
-      for(const [name,value] of scope.values??[]){
-        if(seen.has(name))continue;
-        seen.add(name);result.set(name,value);
-      }
+      for(const [name,value] of scope.values??[]){if(seen.has(name))continue;seen.add(name);result.set(name,value);}
       scope=scope.parent;
     }
     return result;
+  };
+  const parseExpression=source=>{
+    const body=new Parser(new Lexer("speak "+source).scan()).parse().body;
+    if(body.length!==1||body[0].type!=="Speak")throw new Error("Expected one expression");
+    return body[0].value;
+  };
+  const evaluate=async(source,runtime)=>{
+    const ast=parseExpression(source),previous=runtime.suppressDebugger;
+    runtime.suppressDebugger=true;
+    try{return await runtime.evaluate(ast);}finally{runtime.suppressDebugger=previous;}
   };
   const interpreter=new Interpreter(value=>console.log(" output:",value),{
     ...context,
     debugger:async(event,runtime)=>{
       if(quit)throw new Error("Debug session terminated");
       if(Number.isInteger(event.line)&&event.line!==lastBreakpointLine)lastBreakpointLine=null;
-      const breakpoint=Number.isInteger(event.line)&&breakpoints.has(event.line)&&event.line!==lastBreakpointLine;
-      if(breakpoint)lastBreakpointLine=event.line;
+      let breakpoint=false;
+      const entry=Number.isInteger(event.line)?breakpoints.get(event.line):null;
+      if(entry&&event.line!==lastBreakpointLine){
+        if(entry.condition){
+          try{breakpoint=Boolean(await evaluate(entry.condition,runtime));}
+          catch(error){console.log(" Breakpoint condition error:",error.message);breakpoint=true;}
+        }else breakpoint=true;
+        if(breakpoint)lastBreakpointLine=event.line;
+      }
       const shouldPause=mode==="step"||(mode==="over"&&event.step>overStep&&event.nodeDepth<=overDepth)||breakpoint;
       if(!shouldPause)return;
       mode="pause";
-      const values=variables(runtime);
+      let values=variables(runtime);
       for(const name of watches)console.log(" watch:",name,"=",values.has(name)?shown(values.get(name)):"<not in scope>");
       while(true){
         const position=event.line?(" "+event.line+":"+event.column):"";
         const reason=breakpoint?" breakpoint":"";
-        const prompt="["+event.step+"] "+event.node+position+reason+" (s=step, n=over, b <line>, c=continue, v=variables, w <name>, stack, q) ";
+        const prompt="["+event.step+"] "+event.node+position+reason+" (s=step, n=over, b <line> [if expr], bl, c=continue, v=vars, p <expr>, w <name>, stack, q) ";
         const answer=(await rl.question(prompt)).trim();
         if(answer===""||answer==="s"||answer==="i"){mode="step";return;}
         if(answer==="n"){mode="over";overDepth=event.nodeDepth;overStep=event.step;return;}
         if(answer==="c"){mode="continue";return;}
         if(answer==="q"){quit=true;throw new Error("Debug session terminated");}
-        if(answer==="v"){
+        if(answer==="v"||answer==="vars"){
+          values=variables(runtime);
           console.log(values.size?[...values].map(([name,value])=>name+" = "+shown(value)).join("\n"):"(no variables in scope)");
           continue;
         }
@@ -140,40 +156,44 @@ async function debugProgram(program,context){
           console.log(frames.length?frames.map((frame,index)=>"#"+index+" "+frame.name+" (called at "+(frame.callSite?.line??"?")+":"+(frame.callSite?.column??"?")+")").reverse().join("\n"):"(top-level)");
           continue;
         }
-        const breakpointCommand=answer.match(/^b(?:reak)?\s+(\d+)$/i);
+        if(answer==="bl"||answer==="breakpoints"){
+          console.log(breakpoints.size?[...breakpoints].sort((a,b)=>a[0]-b[0]).map(([line,item])=>line+(item.condition?" if "+item.condition:"")).join("\n"):"No breakpoints.");
+          continue;
+        }
+        const breakpointCommand=answer.match(/^b(?:reak)?\s+(\d+)(?:\s+if\s+(.+))?$/i);
         if(breakpointCommand){
-          const line=Number(breakpointCommand[1]);
-          if(breakpoints.has(line)){breakpoints.delete(line);console.log("Removed breakpoint at line "+line);}
-          else{breakpoints.add(line);console.log("Added breakpoint at line "+line);}
+          const line=Number(breakpointCommand[1]),condition=breakpointCommand[2]?.trim()??null;
+          if(!Number.isSafeInteger(line)||line<1){console.log("Breakpoint line must be a positive integer.");continue;}
+          if(condition){try{parseExpression(condition);}catch(error){console.log("Invalid breakpoint condition:",error.message);continue;}}
+          if(breakpoints.has(line)&&!condition){breakpoints.delete(line);console.log("Removed breakpoint at line "+line);}
+          else{breakpoints.set(line,{condition});console.log("Added breakpoint at line "+line+(condition?" if "+condition:""));}
           continue;
         }
         const watchCommand=answer.match(/^w(?:atch)?\s+([A-Za-z_][A-Za-z0-9_]*)$/i);
         if(watchCommand){
           const name=watchCommand[1];
           if(watches.has(name)){watches.delete(name);console.log("Removed watch: "+name);}
-          else{watches.add(name);console.log("Watching: "+name);console.log(" watch:",name,"=",values.has(name)?shown(values.get(name)):"<not in scope>");}
+          else{watches.add(name);console.log("Watching: "+name);values=variables(runtime);console.log(" watch:",name,"=",values.has(name)?shown(values.get(name)):"<not in scope>");}
           continue;
         }
-        if(answer==="w"||answer==="watch"){
-          console.log(watches.size?"Watching: "+[...watches].join(", "):"No watched variables.");
+        if(answer==="w"||answer==="watch"){console.log(watches.size?"Watching: "+[...watches].join(", "):"No watched variables.");continue;}
+        const printCommand=answer.match(/^(?:p|print|eval)\s+(.+)$/i);
+        if(printCommand){
+          try{console.log(" =",shown(await evaluate(printCommand[1],runtime)));}
+          catch(error){console.log(" Evaluation error:",error.message);}
           continue;
         }
-        if(answer==="b"||answer==="break"){
-          console.log("Usage: b <line> (enter the line number to toggle a breakpoint)");
-          continue;
-        }
+        if(answer==="b"||answer==="break"){console.log("Usage: b <line> [if <expression>]");continue;}
         if(answer==="help"||answer==="h"){
-          console.log("s/Enter step into, n step over, b <line> toggle breakpoint, c continue, v variables, w <name> watch, stack call stack, q quit.");
+          console.log("s/Enter step into, n step over, b <line> [if expr] toggle/set breakpoint, bl list breakpoints, c continue, v variables, p <expr> evaluate expression, w <name> watch, stack call stack, q quit.");
           continue;
         }
         console.log("Unknown debugger command. Enter help for commands.");
       }
     }
   });
-  try{
-    await interpreter.run(program);
-    console.log("Debug session finished.");
-  }finally{rl.close();}
+  try{await interpreter.run(program);console.log("Debug session finished.");}
+  finally{rl.close();}
 }
 async function packageCommand(args){
   const [action,...rest]=args,pm=new PackageManager(process.cwd());

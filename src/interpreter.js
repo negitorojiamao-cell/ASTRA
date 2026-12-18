@@ -98,7 +98,7 @@ export class Interpreter {
     if(this.cancellationMaskDepth===0)throwIfAborted(this.signal);
     this.budget.steps++;this.steps=this.budget.steps;if(this.budget.steps>this.budget.maxSteps)throw new Error("ASTRA: execution-step limit exceeded");
     if(Number.isInteger(node?.line)&&Number.isInteger(node?.column))this.lastLocation={line:node.line,column:node.column};
-    const event={step:this.steps,node:node.type,line:node.line??null,column:node.column??null,callDepth:this.budget.callDepth,nodeDepth:this.debugNodeDepth,callStack:this.callStack.map(frame=>({...frame}))};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);
+    const event={step:this.steps,node:node.type,line:node.line??null,column:node.column??null,callDepth:this.budget.callDepth,nodeDepth:this.debugNodeDepth,callStack:this.callStack.map(frame=>({...frame}))};if(this.trace)this.trace(event);if(this.debugger&&!this.suppressDebugger)await this.debugger(event,this);
   }
   async execute(node){
     const previousDepth=this.debugNodeDepth;this.debugNodeDepth=previousDepth+1;

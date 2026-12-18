@@ -56,3 +56,35 @@ test("debugger supports breakpoints, watches, call-stack inspection and step-ove
     await rm(directory,{recursive:true,force:true});
   }
 });
+
+test("debugger supports conditional breakpoints, listing and expression evaluation",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"astra-debugger-condition-"));
+  try{
+    const file=join(directory,"condition.astra");
+    await writeFile(file,[
+      "value total := 0",
+      "for item in [1, 2, 3] do",
+      "  total += item",
+      "end",
+      "speak total"
+    ].join("\n"),"utf8");
+    const result=await runInteractive(file,["b 3 if item == 2","c","p total + item","bl","c"]);
+    assert.equal(result.status,0,"signal="+result.signal+"\nSTDOUT:\n"+result.stdout+"\nSTDERR:\n"+result.stderr);
+    assert.match(result.stdout,/Added breakpoint at line 3 if item == 2/);
+    assert.match(result.stdout,/= 3/);
+    assert.match(result.stdout,/3 if item == 2/);
+    assert.match(result.stdout,/Debug session finished/);
+  }finally{await rm(directory,{recursive:true,force:true});}
+});
+
+test("debugger rejects invalid conditional breakpoint expressions without terminating",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"astra-debugger-invalid-"));
+  try{
+    const file=join(directory,"invalid.astra");
+    await writeFile(file,"speak 1\nspeak 2","utf8");
+    const result=await runInteractive(file,["b 2 if (","c"]);
+    assert.equal(result.status,0,"STDOUT:\n"+result.stdout+"\nSTDERR:\n"+result.stderr);
+    assert.match(result.stdout,/Invalid breakpoint condition/);
+    assert.match(result.stdout,/Debug session finished/);
+  }finally{await rm(directory,{recursive:true,force:true});}
+});

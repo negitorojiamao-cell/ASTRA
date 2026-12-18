@@ -57,7 +57,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 ## Remaining developer experience / 残る開発体験の課題
 
 - Extend LSP rename/refactoring from imported module aliases to general symbols with scope-aware reference resolution; add scope-aware cross-file references and broader code actions; same-document reference lookup is now implemented. Workspace indexing, workspace symbol search, exported-member navigation, alias rename and duplicate-import quick fixes are now implemented for indexed local `.astra` files.
-- Add conditional breakpoints, expression evaluation and a graphical debugger.
+- Add a graphical debugger with source highlighting, breakpoint gutter, variable tree and step controls. The CLI debugger now supports conditional breakpoints, scoped expression evaluation, breakpoint listing, step-into/over, watches and call-stack inspection.
 - Extend the formatter beyond block indentation and line-ending normalization.
 - Add structured tutorial material and end-to-end examples for modules, packages, async code and the VM.
 - The bytecode compiler, validator and VM runtime already live in separate modules behind a stable public facade. Further refactoring should target VM instruction dispatch, exception routing and shared runtime metadata only when focused conformance coverage is available.

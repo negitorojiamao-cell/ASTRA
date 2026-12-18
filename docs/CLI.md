@@ -37,7 +37,7 @@ On Windows, the repository also includes a PowerShell 5.1 launcher / Windowsで�
 | `astra vm <file.astra> --optimize` | Compile and run with the optional scalar constant-folding pass. / 任意指定のスカラー定数畳み込みを適用してVMで実行します。 |
 | `astra vm <file.astra>` | Compile and execute on the stack VM. The CLI uses the async-capable VM API. / スタックVMでコンパイル・実行します。非同期対応APIを利用します。 |
 | `astra vm-file <file.ab.json>` | Validate and execute saved bytecode. / 保存済みバイトコードを検証して実行します。 |
-| `astra debug <file.astra>` | Interactive AST debugger with breakpoints, step-over, watches and call stack. / ブレークポイント・ステップオーバー・ウォッチ・コールスタックに対応したASTデバッガー。 |
+| `astra debug <file.astra>` | Interactive AST debugger with conditional breakpoints, expression evaluation, step-into/over, watches and call stack. / 条件付きブレークポイント・式評価・ステップイン/オーバー・ウォッチ・コールスタックに対応したASTデバッガー。 |
 | `astra lsp` | Start the stdio Language Server Protocol service. / 標準入出力でLSPサーバーを起動します。 |
 | `astra test <file.astra>` | Run top-level `test_<name>` functions and return a failing exit code if any test fails. / トップレベルの `test_<名前>` 関数を実行し、失敗があれば非ゼロ終了コードを返します。 |
 | `astra format <file.astra>` | Write formatted source to standard output. / 整形結果を標準出力へ出します。 |
@@ -183,3 +183,23 @@ GitHub ActionsではLinux・Windows双方でNode.js 18・20・22を使って回�
 ## Benchmarking / ベンチマーク
 
 Run `npm run benchmark` to compare the same deterministic loop workload across the interpreter, bytecode VM and optimized VM. The command verifies identical output and reports compile/optimization time plus median, p95 and mean execution time. Results are informational and depend on Node.js, hardware and system load; they are not a cross-machine performance guarantee.
+
+## Interactive debugger / 対話型デバッガー
+
+The `astra debug file.astra` command starts in step mode. Commands are entered at each pause:
+
+| Command | Description |
+|---|---|
+| `s` / Enter | Step into the next AST node |
+| `n` | Step over the current node |
+| `b <line>` | Toggle an unconditional line breakpoint |
+| `b <line> if <expression>` | Set a conditional line breakpoint; the expression is evaluated in the current local scope |
+| `bl` | List active breakpoints |
+| `c` | Continue until a breakpoint or program end |
+| `v` | List visible local and outer variables |
+| `p <expression>` | Evaluate and display an expression in the current scope |
+| `w <name>` | Toggle a variable watch |
+| `stack` | Display the language call stack |
+| `q` | End the debug session |
+
+条件式と `p` の式評価は現在の実行スコープを参照します。デバッガー自身の評価によって通常のステップ停止が再帰的に発生しないよう抑制されます。式評価は関数呼び出しなどの副作用を起こす可能性があるため、読み取り専用とは限りません。
