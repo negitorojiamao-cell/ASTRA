@@ -52,6 +52,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -224,8 +226,11 @@ jobs:
       - name: Commit launcher executable for main-branch downloads
         if: github.ref == 'refs/heads/main'
         shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
+          gh auth setup-git
           Copy-Item ".\dist\ASTRA\ASTRA Launcher.exe" ".\ASTRA Launcher.exe" -Force
           Copy-Item ".\dist\ASTRA\ASTRA.ico" ".\ASTRA.ico" -Force
           Copy-Item ".\dist\ASTRA\assets\astra-icon.png" ".\assets\astra-icon.png" -Force
