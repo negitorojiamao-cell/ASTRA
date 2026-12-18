@@ -1,7 +1,7 @@
 ## [Unreleased] — reliability and documentation alignment
 
 ### Added
-- Add deterministic generated parser stress tests and interpreter/VM arithmetic parity cases.
+- Add deterministic generated arithmetic programs to compare interpreter and VM results.
 - Add shared-subset conformance tests that compare interpreter, VM and optimized VM output and runtime failures.
 - Add architecture notes and a CI check for stale or contradictory language-specification claims.
 - Publish version-tagged Windows ZIP releases with SHA-256 checksums.
