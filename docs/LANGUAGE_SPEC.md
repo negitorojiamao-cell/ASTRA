@@ -70,7 +70,7 @@ value best: Score := 100
 value scores: ScoreList := [80, 90, 100]
 ```
 
-Aliases can target built-in, class, and generic collection types. Aliases must refer to types already declared.
+Aliases can target built-in, class, and generic collection types. At the top level, aliases and classes are collected before type validation, so an alias may refer to another top-level alias or class declared later in the file. Circular aliases, including recursion through collection arguments, are rejected.
 
 ### Generic functions
 
@@ -83,7 +83,7 @@ speak identity(42)
 speak identity("ASTRA")
 ```
 
-Generic type parameters are inferred from arguments at runtime. Collection type arguments are validated recursively when a typed value is declared or passed.
+Generic type parameters are inferred from call arguments. An empty collection contributes no element-type evidence; another argument may determine the type parameter. Default parameter expressions must be compatible with their declared type for every permitted generic substitution. Collection type arguments are validated recursively when a typed value is declared or passed.
 
 ## 3. Operators
 
@@ -256,7 +256,7 @@ value task := getScore()
 speak await task
 ```
 
-Calling an async function returns a task. `await` waits for the task and produces its result. `std/async` currently exposes `sleep(milliseconds)` and `resolve(value)`. Sleep durations are clamped to 0–30,000 ms.
+Calling an async function returns a task. `await` waits for a task and produces its result; when its operand is not a task, it returns that value unchanged and preserves its static type. `std/async` currently exposes `sleep(milliseconds)` and `resolve(value)`. Sleep durations are clamped to 0–30,000 ms.
 
 The async implementation uses JavaScript promises and independent interpreter call contexts. It is not a worker-thread runtime and does not provide CPU-parallel execution, cancellation, or structured-concurrency guarantees.
 
