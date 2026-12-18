@@ -83,7 +83,7 @@ speak identity(42)
 speak identity("ASTRA")
 ```
 
-Generic type parameters are inferred from call arguments. An empty collection contributes no element-type evidence; another argument may determine the type parameter. Default parameter expressions must be compatible with their declared type for every permitted generic substitution. Collection type arguments are validated recursively when a typed value is declared or passed.
+Generic type parameters are inferred from call arguments. When arguments use a class and one of its subclasses, inference widens to the assignable parent type; unrelated concrete argument types are rejected rather than depending on argument order. An empty collection contributes no element-type evidence; another argument may determine the type parameter. Default parameter expressions must be compatible with their declared type for every permitted generic substitution. Collection type arguments are validated recursively when a typed value is declared or passed.
 
 ## 3. Operators
 
