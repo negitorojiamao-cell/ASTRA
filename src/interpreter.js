@@ -72,15 +72,15 @@ export class Interpreter {
     }
   }
   async executeTry(node){
-    let pending=null;
+    let pending=null,cancellationMasked=false;
     try{for(const s of node.body)await this.execute(s);}catch(error){
       if(isControl(error))pending=error;
-      else if(error?.name==="AbortError"){pending=error;this.cancellationMaskDepth++;}
+      else if(error?.name==="AbortError"){pending=error;cancellationMasked=true;this.cancellationMaskDepth++;}
       else if(node.handler){const caught=error instanceof AstraThrown?error.value:String(error?.message??error);const scope=new Environment(this.env),old=this.env;scope.define(node.handler.name,caught);this.env=scope;try{for(const s of node.handler.body)await this.execute(s);}catch(next){pending=next;}finally{this.env=old;}}
       else pending=error;
     }
     try{for(const s of node.finalizer)await this.execute(s);}catch(error){pending=error;}
-    finally{if(pending?.name==="AbortError"&&this.cancellationMaskDepth>0)this.cancellationMaskDepth--;}
+    finally{if(cancellationMasked)this.cancellationMaskDepth--;}
     if(pending)throw pending;
   }
   async evaluate(node){
