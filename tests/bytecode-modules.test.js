@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { Lexer } from "../src/lexer.js";
+import { Parser } from "../src/parser.js";
 import {
   BytecodeCompiler as PublicCompiler,
   VirtualMachine as PublicVM,
@@ -16,10 +18,8 @@ test("public bytecode facade preserves direct module exports",()=>{
 });
 
 test("public bytecode facade compiles, validates and executes a program",async()=>{
-  const code=new PublicCompiler().compile({
-    type:"Program",
-    body:[{type:"Speak",value:{type:"Literal",value:"facade-ok"}}]
-  });
+  const ast=new Parser(new Lexer('speak "facade-ok"').scan()).parse();
+  const code=new PublicCompiler().compile(ast);
   assert.equal(publicValidate(code).ok,true);
   const output=[];
   await new PublicVM(value=>output.push(value)).runAsync(code);
