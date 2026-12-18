@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Lexer } from "../src/lexer.js";
 import { Parser } from "../src/parser.js";
 import { Interpreter } from "../src/interpreter.js";
-import { BytecodeCompiler, VirtualMachine } from "../src/bytecode.js";
+import { BytecodeCompiler, VirtualMachine, validateBytecode } from "../src/bytecode.js";
 
 function seededRandom(seed){
   let state=seed>>>0;
@@ -29,5 +29,37 @@ test("deterministic generated arithmetic programs agree across interpreter and V
     await new Interpreter(value=>interpreterOutput.push(value)).run(ast);
     await new VirtualMachine(value=>vmOutput.push(value)).runAsync(new BytecodeCompiler().compile(ast));
     assert.deepEqual(vmOutput,interpreterOutput,"generated case "+index+": "+source);
+  }
+});
+
+test("randomized malformed token streams fail with language diagnostics, never native exceptions",()=>{
+  const random=seededRandom(0xA57A_F022);
+  const fragments=[
+    "value","const","speak","if","then","else","end","fn","return","for","in","do",
+    "(",")","[","]","{","}",":",":=","=","+","-","*","/",",",".",
+    "number","string","true","false","null","identifier","1",'"text"'
+  ];
+  for(let index=0;index<250;index++){
+    const count=1+Math.floor(random()*28),parts=[];
+    for(let token=0;token<count;token++)parts.push(fragments[Math.floor(random()*fragments.length)]);
+    const source=parts.join(random()<0.25?"\\n":" ");
+    try{
+      const ast=parse(source);
+      assert.equal(ast.type,"Program","case "+index+" returned an invalid AST root");
+    }catch(error){
+      assert.ok(error instanceof SyntaxError,"case "+index+" leaked a native exception: "+String(error));
+    }
+  }
+});
+
+test("generated invalid bytecode opcodes are rejected with validator diagnostics",()=>{
+  const random=seededRandom(0xB17EC0DE);
+  const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
+  for(let index=0;index<300;index++){
+    let opcode="INVALID_";
+    const length=1+Math.floor(random()*16);
+    for(let i=0;i<length;i++)opcode+=alphabet[Math.floor(random()*alphabet.length)];
+    const candidate=[{op:opcode,args:[]},{op:"HALT",args:[]}];
+    assert.throws(()=>validateBytecode(candidate),/^Error: ASTRA bytecode:/);
   }
 });
