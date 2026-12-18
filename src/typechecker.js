@@ -296,7 +296,9 @@ export class TypeChecker {
       const previous=bindings.get(pattern);
       if(previous&&!this.compatible(actual,previous)&&!this.compatible(previous,actual)){
         this.error(node,"Generic type "+pattern+" has conflicting argument types "+previous+" and "+actual);
-      }else if(!previous||previous==="any")bindings.set(pattern,actual);
+      }else if(!previous||previous==="any"||(this.compatible(previous,actual)&&!this.compatible(actual,previous))){
+        bindings.set(pattern,actual);
+      }
       return;
     }
     const expected=pattern.match(/^([A-Za-z_][A-Za-z0-9_]*)<(.+)>$/);
