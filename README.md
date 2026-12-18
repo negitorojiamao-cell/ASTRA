@@ -17,6 +17,10 @@
 > **Project status: Development resumed on 2026-12-17.**  
 > Work is proceeding incrementally, beginning with type-system reliability and interpreter/VM consistency. This is still a development-milestone project, not a stable release or production-hardened language toolchain; no release schedule is promised.
 
+## Project focus
+
+ASTRA is an experimental language-toolchain project. Its purpose is to explore the complete path from a small custom language (lexer, parser and AST) through an interpreter, a separate bytecode VM, static diagnostics and editor tooling. It prioritizes explicit language semantics and inspectable implementation rather than claiming to replace mature general-purpose languages. The interpreter is the reference runtime; the VM supports a documented subset and is being brought closer to it through shared conformance tests.
+
 ## Windows application (download from main)
 
 The `main` branch is the distribution source for this project.
@@ -26,7 +30,7 @@ The `main` branch is the distribution source for this project.
 3. Extract the ZIP.
 4. Launch `ASTRA Launcher.exe` from the repository root.
 
-After a successful Windows build, the launcher executable and `ASTRA.ico` are automatically committed back to `main`. You do not need to find a separate Actions artifact. Keep the source, `bin/`, `src/` and `examples/` together in the extracted folder.
+After a successful Windows build on `main`, the launcher executable and `ASTRA.ico` are updated on that branch. Keep the source, `bin/`, `src/` and `examples/` together in the extracted folder. A tagged `v*` build also publishes a versioned Windows ZIP and SHA-256 checksum on the [GitHub Releases page](https://github.com/negitorojiamao-cell/ASTRA/releases). The `main` ZIP is a development snapshot; use a tagged release when one is available.
 
 ### Package contents
 
@@ -169,7 +173,7 @@ The interpreter currently implements:
 - Async functions, task values and `await`.
 - File modules, local packages and standard modules (`std/fs`, `std/path`, `std/time`, `std/csv`, `std/http`, `std/test`, plus math/text/array/JSON/async utilities).
 - An ASTRA test runner: `astra test file.astra` runs top-level `test_<name>` functions.
-- A best-effort static checker with union annotations, source formatter and interactive AST debugger (breakpoints, step-over/in, watch expressions and call stack).
+- A best-effort static checker with union annotations, a syntax-validating indentation formatter, an interactive AST debugger (breakpoints, step-over/in, watches and call stack), and an opt-in bytecode optimizer for conservative scalar constant folding.
 
 The stack bytecode VM has a separate compiler, validator and runtime. It supports a documented subset of the language. See the [language specification](docs/LANGUAGE_SPEC.md) for exact syntax and VM coverage.
 
@@ -207,9 +211,14 @@ For the Windows ZIP wrapper, replace `node .\bin\astra.js` with ` .\ASTRA PowerS
 - Package management is local-folder based and supports semver ranges with exact resolved versions pinned in the lockfile. There is no public package registry or remote resolver.
 - The LSP is an initial single-document implementation; workspace indexing, cross-file navigation, rename/refactoring and code actions remain open.
 - The CLI debugger supports line breakpoints, step-into, step-over, variable inspection, watches and call-stack display; conditional breakpoints and a graphical debugger remain open.
-- Native code generation, bytecode optimization, worker-thread parallelism, task cancellation and a full IDE debugger are not implemented.
+- The bytecode optimizer is opt-in and currently performs conservative scalar constant folding; it is not a general optimizing compiler and does not promise a speedup for every program.
+- Native code generation, worker-thread parallelism, task cancellation and a graphical IDE debugger are not implemented.
 - `std/fs` is project-contained; `std/http` supports HTTP/HTTPS with bounded timeouts.
 - The GUI launcher requires Node.js installed separately and is not digitally signed.
+
+## Licensing status
+
+The repository does not currently grant an open-source reuse license. Its package metadata is marked `UNLICENSED`; public visibility on GitHub does not itself grant permission to redistribute or publish derivative packages. The project owner must choose and add an explicit license before outside reuse or contributions are invited.
 
 ## Build and verification
 
