@@ -1,6 +1,6 @@
 {
   "name": "astra-language",
-  "version": "1.0.0",
+  "version": "2.12.18",
   "description": "ASTRA is an experimental Node.js language toolchain with custom syntax, an interpreter, best-effort static checks, a subset stack VM, async runtime and local packages.",
   "type": "module",
   "private": false,
