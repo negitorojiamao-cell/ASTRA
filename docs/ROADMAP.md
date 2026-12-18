@@ -24,7 +24,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 - Interpreter/VM agreement for empty-array pop semantics and finite arithmetic results; both reject arithmetic overflow to Infinity or NaN.
 - Static inference for heterogeneous return branches, implicit null fallthrough, never-returning and recursive functions, forward-referenced top-level signatures and long class-method call chains.
 - Class inheritance cycle detection and method override checks for contravariant parameters, covariant return types, optional arity and async modifiers; strict override subtyping rejects dynamic `any` hidden in unions.
-- Generic inference ignores empty-collection bottom types when later arguments provide concrete type evidence; generic default parameter expressions are checked against the declared type.
+- Generic inference ignores empty-collection bottom types when later arguments provide concrete type evidence, widens base/subclass arguments to an assignable parent type independent of argument order, and checks generic default expressions against the declared type.
 - Awaiting a non-task value preserves its original static type, matching interpreter and VM behavior; circular type aliases are rejected by both engines.
 - Typed `map.get()` and `array.pop()` return nullable types so missing/empty results must be handled explicitly.
 - Bytecode validation for opcodes, argument counts, jump bounds, function metadata, control-flow boundaries and reachable stack heights.
