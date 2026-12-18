@@ -14,6 +14,7 @@ on:
       - "scripts/build-icon.ps1"
       - "CHANGELOG.md"
       - "docs/**"
+      - "LICENSING.md"
       - ".github/workflows/windows-launcher.yml"
       - "ASTRA.cmd"
       - "ASTRA PowerShell.cmd"
@@ -72,6 +73,7 @@ jobs:
           Copy-Item ".\package.json" ".\dist\ASTRA\package.json"
           Copy-Item ".\README.md" ".\dist\ASTRA\README.md"
           Copy-Item ".\CHANGELOG.md" ".\dist\ASTRA\CHANGELOG.md"
+          Copy-Item ".\LICENSING.md" ".\dist\ASTRA\LICENSING.md"
           # Exercise the actual WinForms constructor and window lifecycle on Windows.
           & "$dist\ASTRA Launcher.exe" --self-test-run-unsaved
           if ($LASTEXITCODE -ne 0) { throw "ASTRA GUI initialization smoke test failed." }
@@ -81,6 +83,7 @@ jobs:
           if (-not (Test-Path ".\dist\ASTRA\assets\astra-icon.png")) { throw "High-resolution PNG icon missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\assets\astra-icon.svg")) { throw "Vector icon master missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\README.ja.md")) { throw "Japanese README missing from package" }
+          if (-not (Test-Path ".\dist\ASTRA\LICENSING.md")) { throw "Licensing status missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\ASTRA PowerShell.cmd")) { throw "PowerShell launcher missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\astra.ps1")) { throw "PowerShell script missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\bin\astra.js")) { throw "ASTRA runtime missing from package" }
