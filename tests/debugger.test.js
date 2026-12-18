@@ -94,11 +94,12 @@ test("CLI sends VM debugger controls through ADP",async()=>{
   try{
     const file=join(directory,"vm-debug.astra");
     await writeFile(file,"value answer := 40 + 2\nspeak answer","utf8");
-    const result=await runInteractive(file,["b 2","c"],"vm",["--debug"]);
+    const result=await runInteractive(file,["b 2 if answer == 42","c","p answer + 1","c"],"vm",["--debug"]);
     assert.equal(result.status,0,"signal="+result.signal+" sent="+result.sent+"\nSTDOUT:\n"+result.stdout+"\nSTDERR:\n"+result.stderr);
-    assert.equal(result.sent,2,result.stdout+"\n"+result.stderr);
-    assert.match(result.stdout,/Added breakpoint at line 2/);
+    assert.equal(result.sent,4,result.stdout+"\n"+result.stderr);
+    assert.match(result.stdout,/Added breakpoint at line 2 if answer == 42/);
     assert.match(result.stdout,/Stopped \(breakpoint\) at 2:/);
+    assert.match(result.stdout,/= 43/);
     assert.match(result.stdout,/Debug session finished/);
   }finally{await rm(directory,{recursive:true,force:true});}
 });

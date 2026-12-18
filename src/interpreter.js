@@ -83,9 +83,13 @@ export class Interpreter {
     if(typeof source!=="string"||!source.trim())throw new TypeError("A debugger expression is required");
     const body=new Parser(new Lexer("speak "+source).scan()).parse().body;
     if(body.length!==1||body[0].type!=="Speak")throw new Error("Expected one expression");
-    const previous=this.suppressDebugger;
-    this.suppressDebugger=true;
-    try{return await this.evaluate(body[0].value);}finally{this.suppressDebugger=previous;}
+    const evaluator=new Interpreter(this.output,{
+      env:this.env,baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,
+      sourceFile:this.sourceFile,collectionConstraints:this.collectionConstraints
+    });
+    evaluator.types=new Map(this.types);
+    evaluator.genericBindings=new Map(this.genericBindings);
+    return await evaluator.evaluate(body[0].value);
   }
   _debugScopeChain(environment=this.env){
     const scopes=[];let current=environment;
