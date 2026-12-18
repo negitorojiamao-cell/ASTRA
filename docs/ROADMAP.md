@@ -51,7 +51,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 
 - Versioned GitHub Releases with a Windows ZIP and SHA-256 checksum are published when a `v*` tag is pushed. The main-branch ZIP remains a development snapshot.
 - The official Windows ZIP bundles the Node.js 22 x64 runtime and license notices; the GUI/CMD/PowerShell launchers are tested with Node.js removed from PATH.
-- Authenticode signing is supported through the `WINDOWS_SIGNING_PFX_BASE64` and `WINDOWS_SIGNING_PFX_PASSWORD` repository secrets. Builds remain unsigned until the owner configures a valid code-signing certificate.
+- Authenticode signing is supported only for tagged GitHub Releases through the `WINDOWS_SIGNING_PFX_BASE64` and `WINDOWS_SIGNING_PFX_PASSWORD` repository secrets. PR and main-branch builds remain unsigned; tagged releases also remain unsigned until the owner configures a valid code-signing certificate.
 - There is no remote package registry, remote package fetching or package signature verification.
 - The repository currently has no open-source reuse license. Package metadata is explicitly marked `UNLICENSED`; the project owner must select a license before outside redistribution or contributions are invited.
 - Native compilation, worker-thread parallelism and structured task cancellation are outside the current milestone.
