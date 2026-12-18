@@ -638,7 +638,13 @@ export class TypeChecker {
     this.functionReturns.set(n,resolvedReturn);
   }
   classFieldType(className,field){
-    const visited=new Set();
+    const chain=[],visited=new Set();
+    let cl=this.classes.get(className);
+    while(cl&&!visited.has(cl.name)){
+      visited.add(cl.name);
+      chain.push(cl);
+      cl=cl.parent?this.classes.get(cl.parent):null;
+    }
     const findWrite=(node,ownerMethod)=>{
       if(!node||typeof node!=="object")return undefined;
       if(Array.isArray(node)){
@@ -649,9 +655,7 @@ export class TypeChecker {
         return undefined;
       }
       if(node.type==="Class")return undefined;
-      if(node.type==="Function"){
-        return findWrite(node.body??[],node);
-      }
+      if(node.type==="Function")return findWrite(node.body??[],node);
       if(node.type==="AssignTarget"&&node.target?.type==="Member"&&node.target.object?.type==="Variable"&&node.target.object.name==="self"&&node.target.property===field){
         return this.expressionShallow(node.value,ownerMethod?.params);
       }
@@ -662,14 +666,11 @@ export class TypeChecker {
       }
       return undefined;
     };
-    let cl=this.classes.get(className);
-    while(cl&&!visited.has(cl.name)){
-      visited.add(cl.name);
-      for(const method of cl.methods){
+    for(let index=chain.length-1;index>=0;index--){
+      for(const method of chain[index].methods){
         const inferred=findWrite(method.body??[],method);
         if(inferred!==undefined)return inferred;
       }
-      cl=cl.parent?this.classes.get(cl.parent):null;
     }
     return"any";
   }
