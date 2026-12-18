@@ -56,7 +56,7 @@ fn display(item: number | string): number | string
 end
 ```
 
-The static checker checks assignment and argument compatibility against union members. Both the interpreter and VM enforce union membership at runtime, including typed collection mutations through dynamic aliases. Flow-sensitive narrowing (for example, proving a value is a string inside a branch) is not implemented yet.
+The static checker checks assignment and argument compatibility against union members. Both the interpreter and VM enforce union membership at runtime, including typed collection mutations through dynamic aliases. Flow-sensitive narrowing is currently limited to simple `== null` and `!= null` guards on variables, including reversed comparisons and a leading `not`. Reassignment invalidates the narrowing. Other type guards (such as proving a union member is a string), compound-condition reasoning and full control-flow proofs are not implemented.
 
 ### Type aliases
 
