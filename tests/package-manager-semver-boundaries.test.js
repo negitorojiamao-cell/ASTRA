@@ -63,6 +63,11 @@ test("compares core version components beyond JavaScript's safe integer range",a
   );
 });
 
+test("rejects unbounded semantic-version tokens and range expressions",async()=>{
+  await assert.rejects(installWithRange("1".repeat(300)+".0.0","*"),/exact semantic version/);
+  await assert.rejects(installWithRange("1.0.0","1".repeat(4100)),/supported semver range/);
+});
+
 test("build metadata does not change semantic-version range precedence",async()=>{
   await installWithRange("1.2.3+build.2","1.2.3+build.1");
 });
