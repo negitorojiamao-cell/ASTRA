@@ -12,8 +12,7 @@ function parseVersion(value){
   if(typeof value!=="string")return null;
   const match=value.match(VALID_VERSION);
   if(!match)return null;
-  const major=Number(match[1]),minor=Number(match[2]),patch=Number(match[3]);
-  if(!Number.isSafeInteger(major)||!Number.isSafeInteger(minor)||!Number.isSafeInteger(patch))return null;
+  const major=BigInt(match[1]),minor=BigInt(match[2]),patch=BigInt(match[3]);
   return {major,minor,patch,prerelease:match[4]??null,build:match[5]??null};
 }
 function comparePrerelease(left,right){
@@ -51,7 +50,7 @@ function validPartial(value){
     const wildcard=part==="*"||/^[xX]$/.test(part);
     if(wildcard)wildcardSeen=true;
     else{
-      if(wildcardSeen||!Number.isSafeInteger(Number(part)))return false;
+      if(wildcardSeen)return false;
     }
   }
   return true;
@@ -90,10 +89,10 @@ function satisfiesVersion(actual,range){
         if(version.prerelease!==null&&
           (version.major!==lower.major||version.minor!==lower.minor||version.patch!==lower.patch))return false;
         let upper;
-        if(prefix==="~")upper={major:lower.major,minor:lower.minor+1,patch:0};
-        else if(lower.major>0)upper={major:lower.major+1,minor:0,patch:0};
-        else if(lower.minor>0)upper={major:0,minor:lower.minor+1,patch:0};
-        else upper={major:0,minor:0,patch:lower.patch+1};
+        if(prefix==="~")upper={major:lower.major,minor:lower.minor+1n,patch:0n};
+        else if(lower.major>0n)upper={major:lower.major+1n,minor:0n,patch:0n};
+        else if(lower.minor>0n)upper={major:0n,minor:lower.minor+1n,patch:0n};
+        else upper={major:0n,minor:0n,patch:lower.patch+1n};
         return compareVersion(actual,upper.major+"."+upper.minor+"."+upper.patch)<0;
       }
       if(validPartial(token)&&(/[xX*]/.test(token)||/^\d+(?:\.\d+)?$/.test(token))){
@@ -102,7 +101,7 @@ function satisfiesVersion(actual,range){
         const values=[version.major,version.minor,version.patch];
         for(let index=0;index<parts.length;index++){
           if(parts[index]==="*"||/^[xX]$/.test(parts[index]))return true;
-          if(Number(parts[index])!==values[index])return false;
+          if(BigInt(parts[index])!==values[index])return false;
         }
         return true;
       }
