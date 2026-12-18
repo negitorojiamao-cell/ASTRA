@@ -296,7 +296,9 @@ export class VirtualMachine {
       if(!values){values=new Set();Object.defineProperty(scope,VM_CONSTANTS,{value:values});}
       constantBindings.set(scope,values);return values;
     };
+    if(!options.rootScope&&!options.scopes?.length)rootScope.set("random",{kind:"bytecode-native-function",name:"random",min:0,max:0,fn:()=>Math.random()});
     let scopes=options.scopes??[rootScope];for(const scope of scopes){ensureConstants(scope);ensureVMTypeInfo(scope);}
+    if(!options.rootScope&&!options.scopes?.length)constantBindings.get(rootScope)?.add("random");
     let iterators=new Map(),pc=options.entry??0,steps=0,activeCode=code;
     const functionRoot=Boolean(options.functionRoot),asyncMode=Boolean(options.asyncMode);
     const frames=[],handlers=[];

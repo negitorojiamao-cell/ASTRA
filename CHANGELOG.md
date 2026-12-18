@@ -1,5 +1,7 @@
 ## [Unreleased] — reliability and documentation alignment
 
+- Added a global `random()` built-in to the interpreter and bytecode VM, with static type information and regression coverage.
+
 ### Added
 - Add deterministic generated arithmetic programs to compare interpreter, VM and optimized VM results.
 - Add malformed-source and malformed-bytecode fuzz cases with deterministic seeds.

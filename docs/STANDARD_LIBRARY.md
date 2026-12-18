@@ -40,7 +40,7 @@ Functions:
 - `random()` returns a pseudo-random number in the range [0, 1).
 - `integer(min, max)` returns a pseudo-random integer in the inclusive range.
 
-The random module is not intended for cryptographic use.
+The global built-in `random()` is also available without importing this module. The random module is not intended for cryptographic use.
 
 ## std/sequence
 

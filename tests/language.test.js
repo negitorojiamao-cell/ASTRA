@@ -79,6 +79,22 @@ test("supports generic functions and inferred return types",async()=>assert.deep
 test("supports built-in standard modules",async()=>assert.deepEqual(await execute(
   'import "std/math" as math\nimport "std/text" as text\nimport "std/sequence" as seq\nspeak math.sqrt(81)\nspeak text.upper("astra")\nfor n in seq.range(1, 4) do\nspeak n\nend'
 ),[9,"ASTRA",1,2,3]));
+test("global random returns a number in the half-open unit interval",async()=>{
+  const source="speak random()";
+  const ast=parse(source),interpreterOutput=[],vmOutput=[];
+  await new Interpreter(v=>interpreterOutput.push(v)).run(ast);
+  new VirtualMachine(v=>vmOutput.push(v)).run(new BytecodeCompiler().compile(ast));
+  for(const value of [...interpreterOutput,...vmOutput])assert.equal(typeof value,"number");
+  for(const value of [...interpreterOutput,...vmOutput])assert.ok(value>=0&&value<1);
+});
+test("type checker accepts the global random function",()=>{
+  const result=new TypeChecker().check(parse("value sample: number := random()"));
+  assert.equal(result.ok,true);
+});
+test("global random cannot be redeclared",()=>assert.throws(
+  ()=>new TypeChecker().check(parse("value random := 1")),
+  /Duplicate declaration random/
+));
 test("supports async functions and await",async()=>assert.deepEqual(await execute(
   'async fn getValue(): number\nreturn 42\nend\nspeak await getValue()'
 ),[42]));
@@ -1401,7 +1417,7 @@ test("VM matches interpreter collection and string member methods",async()=>{
 
 
 test("VM and interpreter agree on random.integer safe-integer boundary",async()=>{
-  const source='import "std/random" as random\nspeak random.integer(9007199254740992, 9007199254740992)';
+  const source='import "std/random" as rng\nspeak rng.integer(9007199254740992, 9007199254740992)';
   const ast=parse(source),interpreterOutput=[],vmOutput=[];
   await new Interpreter(v=>interpreterOutput.push(v)).run(ast);
   new VirtualMachine(v=>vmOutput.push(v)).run(new BytecodeCompiler().compile(ast));

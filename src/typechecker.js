@@ -24,7 +24,8 @@ export class TypeChecker {
   }
   check(program){
     this.errors=[];this.global=new Map();this.aliases=new Map();this.aliasNodes=new Map();this.classes=new Map();this.functionReturns=new Map();this.inferenceMode=false;
-    const topLevelValues=new Map();
+    this.global.set("random",{kind:"function",node:{name:"random",params:[],returnType:"number",typeParams:[]}});
+    const topLevelValues=new Map([["random",null]]);
     for(const node of program.body){
       const name=["Declare","Function","Class","Import"].includes(node.type)?node.name:null;
       if(name){
@@ -46,6 +47,7 @@ export class TypeChecker {
     this.validateAliasCycles();
     const scope=this.cloneScope(this.global);
     scope.declared=new Set(this.global.keys());
+    scope.readonly.add("random");
     scope.hoisted=new Set(this.global.keys());
     const inferenceFunctions=[];
     for(const node of program.body){
