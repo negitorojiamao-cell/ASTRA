@@ -55,3 +55,16 @@ test("generic functions infer array element type from later arguments when the a
   assert.deepEqual(interpreterOutput,[1,7]);
   assert.deepEqual(vmOutput,interpreterOutput);
 });
+
+test("await returns ordinary values unchanged in both runtimes",async()=>{
+  const ast=parse([
+    "speak await 42",
+    'speak await "ASTRA"',
+    "speak await true"
+  ].join("\n"));
+  const interpreted=[],vmOutput=[];
+  await new Interpreter(value=>interpreted.push(value)).run(ast);
+  await new VirtualMachine(value=>vmOutput.push(value)).runAsync(new BytecodeCompiler().compile(ast));
+  assert.deepEqual(interpreted,[42,"ASTRA",true]);
+  assert.deepEqual(vmOutput,interpreted);
+});
