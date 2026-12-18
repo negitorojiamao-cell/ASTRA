@@ -66,6 +66,7 @@ const contracts=[
     required:["npm run benchmark","median, p95 and mean execution time"],
     forbidden:[]
   },
+  {
     file:"docs/WINDOWS_DISTRIBUTION.md",
     required:["Node.js 22 x64","WINDOWS_SIGNING_PFX_BASE64","WINDOWS_SIGNING_PFX_PASSWORD","UNLICENSED"],
     forbidden:["Node.js must be installed separately for the official ZIP"]
