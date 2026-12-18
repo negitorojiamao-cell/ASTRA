@@ -22,6 +22,26 @@ on:
       - "bin/**"
       - "src/**"
       - "examples/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - "launcher/**"
+      - "README.md"
+      - "README.ja.md"
+      - "assets/**"
+      - "package.json"
+      - "scripts/check-docs.js"
+      - "scripts/build-icon.ps1"
+      - "CHANGELOG.md"
+      - "docs/**"
+      - "LICENSING.md"
+      - ".github/workflows/windows-launcher.yml"
+      - "ASTRA.cmd"
+      - "ASTRA PowerShell.cmd"
+      - "astra.ps1"
+      - "bin/**"
+      - "src/**"
+      - "examples/**"
   workflow_dispatch:
 
 permissions:
