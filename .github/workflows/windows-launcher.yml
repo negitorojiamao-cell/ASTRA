@@ -134,9 +134,20 @@ jobs:
             Write-Warning "No signing certificate was configured; this package will contain an unsigned launcher."
           }
 
-          # Exercise the actual WinForms constructor and window lifecycle on Windows.
-          & "$dist\ASTRA Launcher.exe" --self-test-run-unsaved
-          if ($LASTEXITCODE -ne 0) { throw "ASTRA GUI initialization smoke test failed." }
+          # Verify the packaged GUI and both CLI launchers without relying on Node.js in PATH.
+          $savedPath = $env:PATH
+          try {
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+            & "$dist\ASTRA Launcher.exe" --self-test-run-unsaved
+            if ($LASTEXITCODE -ne 0) { throw "ASTRA GUI self-test failed without a system Node.js installation." }
+            $powershellExe = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+            & $powershellExe -NoProfile -ExecutionPolicy Bypass -File "$dist\astra.ps1" run "$dist\examples\hello.astra"
+            if ($LASTEXITCODE -ne 0) { throw "Packaged PowerShell launcher failed without Node.js on PATH." }
+            & $env:ComSpec /c "`"$dist\ASTRA.cmd`" run `"$dist\examples\hello.astra`""
+            if ($LASTEXITCODE -ne 0) { throw "Packaged CMD launcher failed without Node.js on PATH." }
+          } finally {
+            $env:PATH = $savedPath
+          }
 
           if (-not (Test-Path ".\dist\ASTRA\ASTRA Launcher.exe")) { throw "Launcher EXE missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\ASTRA.ico")) { throw "Windows icon missing from package" }
