@@ -18,7 +18,8 @@
     "check:docs": "node ./scripts/check-docs.js",
     "test:conformance": "node --test tests/conformance.test.js",
     "test:fuzz": "node --test tests/fuzz.test.js",
-    "test:fuzz:stress": "node --test tests/fuzz.test.js"
+    "test:fuzz:stress": "node --test tests/fuzz.test.js",
+    "benchmark": "node ./scripts/benchmark.js"
   },
   "exports": {
     "./lexer": "./src/lexer.js",
