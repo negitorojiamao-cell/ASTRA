@@ -293,3 +293,15 @@ test("instance methods must explicitly declare self as the first parameter",()=>
   ].join("\n");
   assert.throws(()=>check(source),/must declare self as its first parameter/);
 });
+
+test("resolves long chains of backward-referenced function signatures",()=>{
+  const lines=[];
+  lines.push("fn function0(): number","  return 1","end");
+  for(let index=1;index<=60;index++){
+    lines.push("fn function"+index+"()","  return function"+(index-1)+"()","end");
+  }
+  lines.push("value result: number := function60()");
+  assert.equal(check(lines.join("\n")).ok,true);
+  const invalid=lines.slice(0,-1).concat("value result: string := function60()");
+  assert.throws(()=>check(invalid.join("\n")),/Cannot assign number to string/);
+});
