@@ -38,7 +38,8 @@
     "README.md",
     "README.ja.md",
     "assets/",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "LICENSING.md"
   ],
   "repository": {
     "type": "git",
