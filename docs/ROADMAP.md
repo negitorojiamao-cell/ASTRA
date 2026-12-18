@@ -26,6 +26,8 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 - A CLI debugger with line breakpoints, step-into/over, watches, local-variable inspection and call-stack display.
 - A syntax-validating formatter that normalizes block indentation and line endings while preserving expression layout.
 - An opt-in bytecode optimizer for conservative scalar constant folding, with validation and regression tests.
+- Cooperative `AbortSignal` cancellation in the interpreter and VM, checked at execution boundaries and propagated to nested language functions and module runtimes. Pending native I/O and arbitrary host promises are not forcibly interrupted.
+- Seeded stateful interpreter/VM/optimized-VM differential fuzzing for mutable variables, closures, branches and loops.
 - An initial stdio LSP implementation and tests for protocol initialization, diagnostics, completion and same-document navigation.
 - A scheduled deterministic fuzz workflow runs expanded seeded arithmetic parity, malformed-source, opcode and bytecode-operand campaigns; broader coverage-guided and stateful fuzzing remains future work.
 - A Windows build workflow that compiles and smoke-tests the GUI launcher.
@@ -33,7 +35,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 ## Remaining reliability work / 残る信頼性課題
 
 - Expand interpreter/VM/optimized-VM differential conformance tests across every shared syntax feature and error path.
-- Extend the scheduled campaign with stateful AST generation, type-checker mutation sequences, coverage-guided parser exploration and runtime fault injection. The current nightly suite is deterministic and bounded; it does not yet provide coverage-guided fuzzing or proof of full semantic correctness.
+- Extend the scheduled campaign with coverage-guided parser exploration, type-checker mutation sequences and runtime fault injection. Stateful differential fuzzing now covers a bounded set of generated mutable programs, but the overall campaign remains deterministic and does not provide coverage-guided exploration or proof of full semantic correctness.
 - The current scheduled deterministic fuzz campaign is broader than the pull-request smoke checks, but it is still not a substitute for coverage-guided fuzzing or a proof of semantic correctness.
 - Establish stable machine-readable diagnostic codes and precise source spans for all front-end and runtime errors.
 - Expand hostile-input tests for malformed bytecode, path traversal, symlinks, corrupted lockfiles and package metadata.
