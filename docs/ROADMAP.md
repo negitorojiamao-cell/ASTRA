@@ -56,7 +56,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 
 ## Remaining developer experience / 残る開発体験の課題
 
-- Extend LSP rename/refactoring from imported module aliases to general symbols with scope-aware reference resolution; add import-aware cross-file references and broader code actions. Workspace indexing, workspace symbol search, exported-member navigation, alias rename and duplicate-import quick fixes are now implemented for indexed local `.astra` files.
+- Extend LSP rename/refactoring from imported module aliases to general symbols with scope-aware reference resolution; add scope-aware cross-file references and broader code actions; same-document reference lookup is now implemented. Workspace indexing, workspace symbol search, exported-member navigation, alias rename and duplicate-import quick fixes are now implemented for indexed local `.astra` files.
 - Add conditional breakpoints, expression evaluation and a graphical debugger.
 - Extend the formatter beyond block indentation and line-ending normalization.
 - Add structured tutorial material and end-to-end examples for modules, packages, async code and the VM.
