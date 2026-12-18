@@ -242,6 +242,13 @@ export class TypeChecker {
     const leftTypes=this.possibleTypes(left),rightTypes=this.possibleTypes(right);
     return leftTypes.every(a=>rightTypes.every(b=>a==="any"||b==="any"||a==="never"||b==="never"||this.compatible(a,b)||this.compatible(b,a)));
   }
+  isSubtype(actual,expected){
+    actual=this.canonical(this.typeName(actual));
+    expected=this.canonical(this.typeName(expected));
+    if(actual==="never"||actual===expected||expected==="any")return true;
+    if(actual==="any"||expected==="never")return false;
+    return this.compatible(actual,expected);
+  }
   isGeneric(type,ctx){return typeof type==="string"&&ctx.generics.has(type);}
   isAbrupt(node){
     if(["Return","Throw","Break","Continue"].includes(node?.type))return true;
@@ -374,7 +381,7 @@ export class TypeChecker {
           if(!childParameter)continue;
           const parentType=parentParameter.annotation??"any";
           const childType=childParameter.annotation??"any";
-          if(!this.compatible(parentType,childType)){
+          if(!this.isSubtype(parentType,childType)){
             this.error(method,"Override parameter "+childParameter.name+" must accept "+parentType+", but accepts "+childType);
           }
         }
@@ -386,7 +393,7 @@ export class TypeChecker {
         if(method.name!=="init"){
           const parentReturn=overridden.returnType??this.functionReturns.get(overridden)??"any";
           const childReturn=method.returnType??this.functionReturns.get(method)??"any";
-          if(!this.compatible(childReturn,parentReturn)){
+          if(!this.isSubtype(childReturn,parentReturn)){
             this.error(method,"Override return type "+childReturn+" is not compatible with parent return type "+parentReturn);
           }
         }
@@ -586,7 +593,10 @@ export class TypeChecker {
   }
   functionNode(n,parent,className=null,parentClass=null){
     const scope=this.cloneScope(parent),generics=new Set(n.typeParams??[]),returns=[];
-    if(className){scope.readonly.delete("self");scope.set("self",className);}
+    if(className){
+      scope.readonly.delete("self");scope.set("self",className);
+      if(!n.params.length||n.params[0].name!=="self")this.error(n,"Method "+className+"."+n.name+" must declare self as its first parameter");
+    }
     if(parentClass){scope.readonly.delete("super");scope.set("super",parentClass);}
     const ctx={returnType:"any",returnTypes:returns,inFunction:true,generics,loop:0,superType:parentClass,narrowings:new Map()};
     if(n.returnType)this.validateTypeAnnotation(n.returnType,generics,n);
