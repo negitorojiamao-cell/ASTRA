@@ -19,6 +19,7 @@
 
 ### Changed
 - Treat catch bindings as dynamic values instead of assuming strings; explicit thrown payloads retain their original runtime values.
+- Infer mutable class-field unions from all writes across methods and inheritance rather than trusting the first assignment found.
 - Validate exception-handler state through bytecode control flow, including branch merges and handler cleanup before return/HALT.
 - Add flow-sensitive nullable-union narrowing for `== null` / `!= null` guards and safe short-circuit `and` / `or` combinations; writes, calls and `await` conservatively invalidate facts.
 - Infer function return unions from all return paths, include null for possible fallthrough, infer never for non-returning functions, and resolve recursive/forward-referenced top-level functions and long method call chains with per-function fixed-point passes.
