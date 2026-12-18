@@ -52,6 +52,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          architecture: x64
       - name: Locate Visual Studio C# compiler
         id: compiler
         shell: powershell
@@ -72,10 +76,27 @@ jobs:
         env:
           CSC: ${{ steps.compiler.outputs.CSC }}
           REFS: ${{ steps.compiler.outputs.REFS }}
+          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
         run: |
           $ErrorActionPreference = "Stop"
           $dist = ".\dist\ASTRA"
           New-Item -ItemType Directory -Force -Path "$dist\assets" | Out-Null
+          $nodeSource = (Get-Command node.exe -ErrorAction Stop).Source
+          $nodeVersion = (& $nodeSource --version).Trim()
+          if ($nodeVersion -notmatch '^v22\.') { throw "Expected the bundled Node.js 22 runtime, found $nodeVersion" }
+          $runtimeDirectory = Join-Path $dist "runtime"
+          $runtimeLicenses = Join-Path $runtimeDirectory "licenses"
+          New-Item -ItemType Directory -Force -Path $runtimeLicenses | Out-Null
+          Copy-Item $nodeSource (Join-Path $runtimeDirectory "node.exe")
+          Set-Content -Path (Join-Path $runtimeDirectory "NODE_VERSION.txt") -Value $nodeVersion -Encoding ascii
+          $nodeInstallDirectory = Split-Path -Parent $nodeSource
+          $licenseFiles = Get-ChildItem -LiteralPath $nodeInstallDirectory -File |
+            Where-Object { $_.Name -match '(?i)license|notice|copyright' }
+          if (-not $licenseFiles) { throw "Node.js license/notice files were not found beside the bundled runtime." }
+          foreach ($licenseFile in $licenseFiles) {
+            Copy-Item -LiteralPath $licenseFile.FullName -Destination $runtimeLicenses
+          }
           & ".\scripts\build-icon.ps1" -OutputDirectory $dist
           if (-not $?) { throw "Icon generation failed." }
           Copy-Item ".\assets\astra-icon.svg" "$dist\assets\astra-icon.svg"
@@ -94,6 +115,25 @@ jobs:
           Copy-Item ".\README.md" ".\dist\ASTRA\README.md"
           Copy-Item ".\CHANGELOG.md" ".\dist\ASTRA\CHANGELOG.md"
           Copy-Item ".\LICENSING.md" ".\dist\ASTRA\LICENSING.md"
+          # Sign before generating the downloadable ZIP when certificate secrets are configured.
+
+          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_BASE64)) {
+            if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_PASSWORD)) {
+              throw "WINDOWS_SIGNING_PFX_PASSWORD is required when a signing certificate is configured."
+            }
+            $pfxPath = Join-Path $env:RUNNER_TEMP "astra-code-signing.pfx"
+            [System.IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64))
+            $signtool = (Get-Command signtool.exe -ErrorAction Stop).Source
+            $launcherPath = Join-Path $dist "ASTRA Launcher.exe"
+            & $signtool sign /f $pfxPath /p $env:WINDOWS_SIGNING_PFX_PASSWORD /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $launcherPath
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed." }
+            $signature = Get-AuthenticodeSignature -FilePath $launcherPath
+            if ($signature.Status -ne "Valid") { throw "Authenticode signature validation failed: $($signature.Status)" }
+            Remove-Item -LiteralPath $pfxPath -Force
+          } else {
+            Write-Warning "No signing certificate was configured; this package will contain an unsigned launcher."
+          }
+
           # Exercise the actual WinForms constructor and window lifecycle on Windows.
           & "$dist\ASTRA Launcher.exe" --self-test-run-unsaved
           if ($LASTEXITCODE -ne 0) { throw "ASTRA GUI initialization smoke test failed." }
@@ -107,6 +147,11 @@ jobs:
           if (-not (Test-Path ".\dist\ASTRA\ASTRA PowerShell.cmd")) { throw "PowerShell launcher missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\astra.ps1")) { throw "PowerShell script missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\bin\astra.js")) { throw "ASTRA runtime missing from package" }
+          if (-not (Test-Path ".\dist\ASTRA\runtime\node.exe")) { throw "Bundled Node.js runtime missing from package" }
+          if (-not (Test-Path ".\dist\ASTRA\runtime\NODE_VERSION.txt")) { throw "Bundled Node.js version metadata missing from package" }
+          & ".\dist\ASTRA\runtime\node.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "Bundled Node.js runtime did not execute." }
+          if (-not (Get-ChildItem ".\dist\ASTRA\runtime\licenses" -File)) { throw "Bundled Node.js license notices missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\examples\hello.astra")) { throw "Runnable example missing from package" }
 
           $archive = ".\\dist\\ASTRA-Windows-x64.zip"
