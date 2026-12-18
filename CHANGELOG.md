@@ -18,7 +18,7 @@
 - Clarify ASTRA's current project focus and distinguish main-branch development snapshots from tagged releases.
 
 ### Still open
-- A formally sound static type system, long-running property-based fuzz campaigns, complete interpreter/VM parity, remote package registry, package signature verification and long-running fuzz campaigns remain future work.
+- A formally sound static type system, complete interpreter/VM parity, coverage-guided/stateful fuzzing, remote package registry and package signature verification remain future work.
 
 ## [Unreleased] — interactive debugger
 
