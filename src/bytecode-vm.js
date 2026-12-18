@@ -41,6 +41,7 @@ export class VirtualMachine {
     this.sourceFile=options.sourceFile??null;
     this.lastDebugEvent=null;
     this.lastDebugContext=null;
+    this.debuggerStoppedErrors=options.debuggerStoppedErrors??new WeakSet();
     this.signal=options.signal??options.budget?.signal??null;
     this.cancellationMaskDepth=options.cancellationMaskDepth??0;
     this.typeAliases=options.typeAliases??new Map();
@@ -76,7 +77,9 @@ export class VirtualMachine {
       if(this.debuggerSession&&this.debuggerSession.getState().status!=="terminated")this.debuggerSession.terminate(0);
       return this.debuggerSession?{...result,debugState:this.getDebugState()}:result;
     }catch(error){
-      if(this.debuggerSession&&this.debuggerSession.getState().status!=="paused"&&this.debuggerSession.getState().status!=="terminated"){
+      const alreadyStopped=error!==null&&(typeof error==="object"||typeof error==="function")&&this.debuggerStoppedErrors.has(error);
+      if(this.debuggerSession&&!alreadyStopped&&this.debuggerSession.getState().status!=="paused"&&this.debuggerSession.getState().status!=="terminated"){
+        if(error!==null&&(typeof error==="object"||typeof error==="function"))this.debuggerStoppedErrors.add(error);
         const event=this.lastDebugEvent??{step:this.budget.steps,node:"Error",filePath:this.sourceFile,line:null,column:null,callDepth:this.budget.callDepth};
         const state=this.debuggerSession.stopOnError(error,event,this.lastDebugContext??{scopes:[]});
         if(state?.status==="paused")await this.debuggerSession.waitForResume?.();
@@ -96,7 +99,7 @@ export class VirtualMachine {
     const scope=this.prepareFunctionScope(fn,args,receiver),info=ensureVMTypeInfo(scope);
     const runner=new VirtualMachine(this.output,{
       maxSteps:this.maxSteps,budget:this.budget,baseDir:this.baseDir,projectDir:this.projectDir,
-      dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,debuggerSession:this.debuggerSession,sourceFile:this.sourceFile,signal:this.cancellationMaskDepth>0?null:this.signal,
+      dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,debuggerSession:this.debuggerSession,sourceFile:this.sourceFile,debuggerStoppedErrors:this.debuggerStoppedErrors,signal:this.cancellationMaskDepth>0?null:this.signal,
       typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
     });
     if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA VM: call-depth limit exceeded");}
@@ -481,7 +484,9 @@ export class VirtualMachine {
           pc=handler.catchPc;
         }else{
           if(pendingAbort&&error!==pendingAbort){pendingAbort=null;this.cancellationMaskDepth=Math.max(0,this.cancellationMaskDepth-1);}
-          if(this.debuggerSession&&this.debuggerSession.getState().status!=="paused"){
+          const alreadyStopped=error!==null&&(typeof error==="object"||typeof error==="function")&&this.debuggerStoppedErrors.has(error);
+          if(this.debuggerSession&&!alreadyStopped&&this.debuggerSession.getState().status!=="paused"){
+            if(error!==null&&(typeof error==="object"||typeof error==="function"))this.debuggerStoppedErrors.add(error);
             if(frames.length)frames[frames.length-1].debugScopes=scopes.slice();
             const errorContext=this._debugContext(scopes,frames,position);
             this.lastDebugContext=errorContext;
@@ -670,7 +675,7 @@ export class VirtualMachine {
       const code=new BytecodeCompiler({filePath:realPath}).compile(program);
       const child=new VirtualMachine(this.output,{
         maxSteps:this.maxSteps,budget:this.budget,baseDir:dirname(realPath),projectDir:this.projectDir,
-        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,debuggerSession:this.debuggerSession,sourceFile:realPath,signal:this.cancellationMaskDepth>0?null:this.signal,
+        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,debuggerSession:this.debuggerSession,sourceFile:realPath,debuggerStoppedErrors:this.debuggerStoppedErrors,signal:this.cancellationMaskDepth>0?null:this.signal,
         typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
       });
       const result=await child.runAsync(code);
