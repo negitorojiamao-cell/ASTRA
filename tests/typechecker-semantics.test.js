@@ -252,3 +252,44 @@ test("class assignability, inherited methods and field lookup work beyond 100 le
   const invalid=lines.slice(0,-1).concat("value score: string := root.value()");
   assert.throws(()=>check(invalid.join("\n")),/Cannot assign number to string/);
 });
+
+test("override checking treats any as dynamic rather than as a proof of subtyping",()=>{
+  const narrowAnyParameter=[
+    "class Base",
+    "  fn convert(self, input): any",
+    "    return input",
+    "  end",
+    "end",
+    "class Derived extends Base",
+    "  fn convert(self, input: number): number",
+    "    return input",
+    "  end",
+    "end"
+  ].join("\n");
+  assert.throws(()=>check(narrowAnyParameter),/Override parameter input must accept any, but accepts number/);
+
+  const anyReturn=[
+    "class Base",
+    "  fn value(self): number",
+    "    return 1",
+    "  end",
+    "end",
+    "class Derived extends Base",
+    "  fn value(self)",
+    "    return self.unknownField",
+    "  end",
+    "end"
+  ].join("\n");
+  assert.throws(()=>check(anyReturn),/Override return type any is not compatible with parent return type number/);
+});
+
+test("instance methods must explicitly declare self as the first parameter",()=>{
+  const source=[
+    "class Example",
+    "  fn invalid()",
+    "    return 1",
+    "  end",
+    "end"
+  ].join("\n");
+  assert.throws(()=>check(source),/must declare self as its first parameter/);
+});
