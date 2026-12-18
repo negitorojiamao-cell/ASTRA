@@ -200,6 +200,7 @@ node .\bin\astra.js format .\examples\hello.astra --check
 npm test
 npm run check:examples
 npm run check:docs
+npm run benchmark
 ```
 
 Windows ZIP版のラッパーを使う場合、先頭の `node .\bin\astra.js` を ` .\ASTRA PowerShell.cmd` に置き換えてください。
