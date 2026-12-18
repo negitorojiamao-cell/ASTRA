@@ -75,6 +75,7 @@ export class Interpreter {
     };
     for(const node of classes)createClass(node.name);
     // Resolve aliases only after all top-level class names are available.
+    this.validateTypeAliasCycles();
     for(const node of aliases)this.validateTypeAnnotation(node.target);
   }
   async run(program){
@@ -119,7 +120,7 @@ export class Interpreter {
       case "Break":if(this.loopDepth===0)throw new Error(this.functionDepth?"Loop control cannot cross a function boundary":"break used outside a loop");throw new BreakSignal();
       case "Continue":if(this.loopDepth===0)throw new Error(this.functionDepth?"Loop control cannot cross a function boundary":"continue used outside a loop");throw new ContinueSignal();
       case "Try":await this.executeTry(node);break;
-      case "TypeAlias":if(this.types.has(node.name))throw new Error("Type "+node.name+" is already declared");this.validateTypeAnnotation(node.target);this.types.set(node.name,this.types.get(node.target)??node.target);break;
+      case "TypeAlias":if(this.types.has(node.name))throw new Error("Type "+node.name+" is already declared");this.validateTypeAnnotation(node.target);this.types.set(node.name,this.types.get(node.target)??node.target);this.validateTypeAliasCycles();break;
       case "Import":await this.importModule(node);break;
       case "ExpressionStatement":await this.evaluate(node.expression);break;
       default:throw new Error("Unknown ASTRA statement: "+node.type);
@@ -457,6 +458,29 @@ export class Interpreter {
     if(!constraints.some(item=>JSON.stringify(item)===signature)){
       constraints.push(constraint);this.collectionConstraints.set(value,constraints);
     }
+  }
+  validateTypeAliasCycles(){
+    const builtins=new Set(["number","string","boolean","null","array","list","map","Map","function","any","task","promise"]);
+    const aliases=new Set([...this.types].filter(([name,value])=>!builtins.has(name)&&typeof value==="string"&&value!==name).map(([name])=>name));
+    const state=new Map();
+    const visitType=type=>{
+      if(typeof type!=="string")return;
+      const union=splitUnionTypes(type);
+      if(union.length>1){for(const part of union)visitType(part);return;}
+      const match=type.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:<(.+)>)?$/);
+      if(!match)return;
+      if(aliases.has(match[1]))visitAlias(match[1]);
+      if(match[2])for(const part of splitTypeArgs(match[2]))visitType(part);
+    };
+    const visitAlias=name=>{
+      const status=state.get(name)??0;
+      if(status===2)return;
+      if(status===1)throw new Error("Circular type alias involving "+name);
+      state.set(name,1);
+      visitType(this.types.get(name));
+      state.set(name,2);
+    };
+    for(const name of aliases)visitAlias(name);
   }
   validateTypeAnnotation(annotation){
     if(typeof annotation!=="string"||!annotation)throw new Error("Invalid type annotation");
