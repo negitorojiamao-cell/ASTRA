@@ -49,19 +49,21 @@ export class TypeChecker {
     scope.hoisted=new Set(this.global.keys());
     const inferenceNodes=program.body.filter(node=>node.type==="Function"||node.type==="Class");
     const declarationErrors=this.errors.slice();
-    const inferencePasses=Math.min(32,Math.max(1,inferenceNodes.length+1));
+    const inferencePasses=Math.min(128,Math.max(1,inferenceNodes.length+1));
+    const inferNode=node=>{
+      if(node.type==="Function")this.functionNode(node,scope);
+      else{
+        const classScope=this.cloneScope(scope);
+        classScope.set("self",node.name);
+        if(node.parent)classScope.set("super",node.parent);
+        for(const method of node.methods)this.functionNode(method,classScope,node.name,node.parent);
+      }
+    };
     for(let pass=0;pass<inferencePasses;pass++){
       const previous=[...this.functionReturns.values()].join("\\0");
       this.errors=[];
-      for(const node of [...inferenceNodes].reverse()){
-        if(node.type==="Function")this.functionNode(node,scope);
-        else{
-          const classScope=this.cloneScope(scope);
-          classScope.set("self",node.name);
-          if(node.parent)classScope.set("super",node.parent);
-          for(const method of node.methods)this.functionNode(method,classScope,node.name,node.parent);
-        }
-      }
+      for(const node of [...inferenceNodes].reverse())inferNode(node);
+      for(const node of inferenceNodes)inferNode(node);
       const next=[...this.functionReturns.values()].join("\\0");
       if(next===previous)break;
     }
