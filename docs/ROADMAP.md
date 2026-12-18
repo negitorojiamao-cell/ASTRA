@@ -21,15 +21,16 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 
 - VM support for functions, recursion, closures, classes, inheritance, exceptions, modules and async tasks within its documented subset.
 - Bytecode validation for opcodes, argument counts, jump bounds, function metadata, control-flow boundaries and reachable stack heights.
-- Local semver constraints: exact versions, caret, tilde, comparator sets, wildcards and OR alternatives. Resolved installations are pinned exactly in the manifest and lockfile.
+- Local semver constraints: exact versions, caret, tilde, comparator sets, trailing wildcards and OR alternatives. Prerelease/build syntax and numeric core components are validated; installed versions are pinned exactly in the manifest and lockfile.
 - Lockfile version 2 with SHA-256 package integrity, dependency graph checks, cycle checks and transactional package mutations.
 - A CLI debugger with line breakpoints, step-into/over, watches, local-variable inspection and call-stack display.
 - A syntax-validating formatter that normalizes block indentation and line endings while preserving expression layout.
-- An opt-in bytecode optimizer for conservative scalar constant folding, with validation and regression tests.
+- An opt-in bytecode optimizer for conservative scalar constant folding, with validation and regression tests that protect jump targets, finally handlers, function entries and class-method entries.
 - Cooperative `AbortSignal` cancellation in the interpreter and VM, checked at execution boundaries and propagated to nested language functions and module runtimes. Pending native I/O and arbitrary host promises are not forcibly interrupted.
-- Seeded stateful interpreter/VM/optimized-VM differential fuzzing for mutable variables, closures, branches and loops.
-- An initial stdio LSP implementation and tests for protocol initialization, diagnostics, completion and same-document navigation.
-- A scheduled deterministic fuzz workflow runs expanded seeded arithmetic parity, malformed-source, opcode and bytecode-operand campaigns; broader coverage-guided and stateful fuzzing remains future work.
+- Seeded stateful interpreter/VM/optimized-VM differential fuzzing for mutable variables, arrays, closures, branches and loops.
+- Local package installation rejects symlinks and non-regular filesystem entries, and validates semantic-version prerelease/build identifiers, safe core numbers and wildcard placement.
+- An initial stdio LSP implementation with bounded message framing, stale document-version rejection and tests for protocol initialization, diagnostics, completion and same-document navigation.
+- A scheduled deterministic fuzz workflow runs seeded arithmetic parity, stateful differential programs, malformed-source, opcode and bytecode-operand campaigns. Coverage-guided generation, larger stateful campaigns and runtime fault injection remain future work.
 - A Windows build workflow that compiles and smoke-tests the GUI launcher.
 
 ## Remaining reliability work / 残る信頼性課題
