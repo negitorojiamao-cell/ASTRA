@@ -417,3 +417,21 @@ test("propagates inferred return types through long class-method call chains",()
   const invalid=lines.slice(0,-1).concat("value result: string := Chain().value0()");
   assert.throws(()=>check(invalid.join("\n")),/Cannot assign number to string/);
 });
+
+test("generic default parameters must be valid for every inferred type",()=>{
+  const unsafe=[
+    "fn choose<T>(input: T, fallback: T = 1): T",
+    "  return fallback",
+    "end",
+    'value result: string := choose("text")'
+  ].join("\n");
+  assert.throws(()=>check(unsafe),/Default value for fallback has type number, expected T/);
+
+  const safe=[
+    "fn choose<T>(input: T, fallback: T = input): T",
+    "  return fallback",
+    "end",
+    'value result: string := choose("text")'
+  ].join("\n");
+  assert.equal(check(safe).ok,true);
+});
