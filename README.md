@@ -8,7 +8,7 @@
 
 | Item | Details |
 |---|---|
-| Project version | 1.0.0 development milestone (not a stable language release) |
+| Project version | `v2.12.18` (development-paused snapshot; not a stable language release) |
 | Source extension | `.astra` |
 | Runtime | Node.js 18 or later |
 | Windows GUI | Windows 10/11 and .NET Framework 4.8 (Node.js 22 x64 is bundled in the official ZIP) |
