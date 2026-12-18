@@ -435,3 +435,11 @@ test("generic default parameters must be valid for every inferred type",()=>{
   ].join("\n");
   assert.equal(check(safe).ok,true);
 });
+
+test("string concatenation retains a string result when the other operand is dynamic",()=>{
+  const source=[
+    "value dynamic: any := false",
+    'value text: string := dynamic + "suffix"'
+  ].join("\n");
+  assert.equal(check(source).ok,true);
+});
