@@ -39,7 +39,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 - Expand hostile-input tests for malformed bytecode, path traversal, symlinks, corrupted lockfiles and package metadata.
 - Improve static analysis. The checker remains best-effort and is not formally sound; current flow-sensitive narrowing is limited to nullable guards and safe short-circuit combinations (`and` true branch / `or` false branch), while general type predicates and richer control-flow reasoning remain open. Variable declarations require an initializer, so uninitialized local declarations are not currently part of the language.
 - Define bytecode format compatibility and versioning guarantees.
-- Add repeatable interpreter-vs-VM benchmarks before making performance claims.
+- Add multi-workload and memory-profile benchmarks. The current `npm run benchmark` harness compares one deterministic loop workload across the interpreter, VM and optimized VM, verifies output parity, and reports median/p95 timings without enforcing a speedup threshold.
 
 ## Remaining developer experience / 残る開発体験の課題
 
