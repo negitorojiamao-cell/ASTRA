@@ -6,6 +6,7 @@ import { Parser } from "./parser.js";
 import { resolveProjectFile, parseCSV, stringifyCSV, httpRequest } from "./stdlib.js";
 import { BytecodeCompiler } from "./bytecode-compiler.js";
 import { validateBytecode } from "./bytecode-validator.js";
+import { throwIfAborted } from "./runtime-control.js";
 
 const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));return rel===""||(!rel.startsWith(".."+sep)&&rel!==".."&&!isAbsolute(rel));};
 const splitVMUnionTypes=source=>{const out=[];let angle=0,round=0,start=0;for(let i=0;i<source.length;i++){const c=source[i];if(c==="<")angle++;else if(c===">")angle--;else if(c==="(")round++;else if(c===")")round--;else if(c==="|"&&angle===0&&round===0){out.push(source.slice(start,i).trim());start=i+1;}}out.push(source.slice(start).trim());return out;};
@@ -36,18 +37,21 @@ export class VirtualMachine {
     this.moduleCache=options.moduleCache??new Map();
     this.loadingModules=options.loadingModules??new Set();
     this.trace=options.trace??null;
+    this.signal=options.signal??options.budget?.signal??null;
     this.typeAliases=options.typeAliases??new Map();
     this.classTypes=options.classTypes??new Map();
     this.collectionConstraints=options.collectionConstraints??new WeakMap();
   }
   run(code){
     validateBytecode(code);
+    throwIfAborted(this.signal,"ASTRA VM");
     const iterator=this.execute(code),step=iterator.next();
     if(!step.done)throw new Error("ASTRA VM: asynchronous bytecode requires runAsync()");
     return step.value;
   }
   async runAsync(code){
     validateBytecode(code);
+    throwIfAborted(this.signal,"ASTRA VM");
     return this.consumeAsync(this.execute(code,{asyncMode:true}));
   }
   async consumeAsync(iterator){
@@ -62,7 +66,7 @@ export class VirtualMachine {
     const scope=this.prepareFunctionScope(fn,args,receiver),info=ensureVMTypeInfo(scope);
     const runner=new VirtualMachine(this.output,{
       maxSteps:this.maxSteps,budget:this.budget,baseDir:this.baseDir,projectDir:this.projectDir,
-      dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,
+      dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,signal:this.signal,
       typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
     });
     if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA VM: call-depth limit exceeded");}
@@ -232,6 +236,7 @@ export class VirtualMachine {
       throw new Error("ASTRA VM: unknown variable '"+name+"'");
     };
     while(pc<activeCode.length){
+      throwIfAborted(this.signal,"ASTRA VM");
       steps++;this.budget.steps++;if(this.budget.steps>this.budget.maxSteps)throw new Error("ASTRA VM: instruction limit exceeded");
       const instruction=activeCode[pc++],a=instruction.args;
       try{switch(instruction.op){
@@ -581,7 +586,7 @@ export class VirtualMachine {
       const code=new BytecodeCompiler().compile(program);
       const child=new VirtualMachine(this.output,{
         maxSteps:this.maxSteps,budget:this.budget,baseDir:dirname(realPath),projectDir:this.projectDir,
-        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,
+        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,signal:this.signal,
         typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
       });
       const result=await child.runAsync(code);
@@ -631,7 +636,7 @@ export class VirtualMachine {
       if(hasTopLevelAwait)throw new Error("ASTRA VM: asynchronous bytecode requires runAsync()");
       const child=new VirtualMachine(this.output,{
         maxSteps:this.maxSteps,baseDir:dirname(realPath),projectDir:this.projectDir,
-        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,
+        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,signal:this.signal,
         typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
       });
       const result=child.run(code);
