@@ -1,12 +1,5 @@
 @echo off
 setlocal
-where node.exe >nul 2>nul
-if errorlevel 1 (
-  echo ERROR: Node.js 18 or later was not found on PATH.
-  echo Install Node.js, then reopen this window.
-  pause
-  exit /b 1
-)
 pushd "%~dp0"
 if "%~1"=="" (
   echo Running the ASTRA sample program...
