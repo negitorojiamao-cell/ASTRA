@@ -210,7 +210,7 @@ test("checks every possible union operand pair for comparisons",()=>{
     "value mixed: number | string := maybe(true)",
     "speak mixed < 5"
   ].join("\n");
-  assert.throws(()=>check(source),/Cannot compare incompatible operand types number \| string and number/);
+  assert.throws(()=>check(source),/Cannot compare different types across possible union values: number \| string and number/);
 });
 
 test("infers all possible results of overloaded string and numeric addition",()=>{
