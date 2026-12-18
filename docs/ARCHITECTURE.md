@@ -50,6 +50,7 @@ The interpreter is the reference runtime. The bytecode VM is an independent exec
 8. Optimizations must preserve observable output and runtime failure behavior. Each optimization needs tests against both the interpreter and unoptimized VM.
 9. A `catch` binding is dynamically typed because explicit `throw` preserves arbitrary values while host/runtime failures are exposed as messages. The checker must not assume every caught payload is a string.
 10. Bytecode control-flow validation tracks the active exception-handler stack at each reachable instruction. Branches must agree on both operand-stack height and handler state, and normal returns or HALT may not leak active handlers.
+11. A bytecode `RETURN` requires a return value and no active exception handler; it consumes that value and discards the rest of the current frame's operand stack when restoring the caller. `HALT` remains strict and requires an empty root stack.
 11. An inferred class-field type is established by the first assignment found in base-to-derived class order and source order within methods (including nested blocks). Subsequent writes are checked against that type. If the first write cannot be inferred precisely, the field widens to dynamic `any`.
 
 ## Cooperative cancellation API
