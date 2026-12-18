@@ -37,7 +37,7 @@ test("rejects wildcard ranges with concrete components after the wildcard",async
   }
 });
 
-test("rejects invalid prerelease identifiers and unsafe core version integers",async()=>{
+test("rejects invalid prerelease and build metadata identifiers",async()=>{
   for(const version of ["1.0.0-01","1.0.0-alpha..beta","1.0.0+build..2"]){
     await assert.rejects(installWithRange(version,"*"),
       /exact semantic version/,version+" is not a valid safe semantic version");
