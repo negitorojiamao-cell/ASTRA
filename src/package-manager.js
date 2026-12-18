@@ -158,13 +158,14 @@ async function realContained(root,path,label){
   if(!within(realRoot,realPath))throw new Error(label+" resolves outside its allowed directory");
   return realPath;
 }
-async function rejectSymlinks(root){
+async function rejectSymlinks(root,prefix=""){
   const info=await lstat(root);if(info.isSymbolicLink())throw new Error("Package folders cannot be symlinks");
   if(!info.isDirectory())throw new Error("Package source must be a directory");
   for(const entry of await readdir(root,{withFileTypes:true})){
-    const child=join(root,entry.name),meta=await lstat(child);
-    if(meta.isSymbolicLink())throw new Error("Package contains a symbolic link: "+entry.name);
-    if(meta.isDirectory())await rejectSymlinks(child);
+    const child=join(root,entry.name),relativePath=prefix?prefix+"/"+entry.name:entry.name,meta=await lstat(child);
+    if(meta.isSymbolicLink())throw new Error("Package contains a symbolic link: "+relativePath);
+    if(meta.isDirectory())await rejectSymlinks(child,relativePath);
+    else if(!meta.isFile())throw new Error("Package contains an unsupported filesystem entry: "+relativePath);
   }
 }
 function safeRelative(value,label){
