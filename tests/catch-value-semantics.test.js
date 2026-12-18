@@ -58,3 +58,34 @@ test("interpreter, VM and optimized VM preserve thrown payload values",async()=>
   assert.deepEqual(vmOutput,interpreterOutput);
   assert.deepEqual(optimizedOutput,interpreterOutput);
 });
+
+test("class field inference unions writes from every method",()=>{
+  const ast=parse([
+    "class MutableBox",
+    "  fn init(self)",
+    "    self.value = 1",
+    "  end",
+    "  fn setText(self)",
+    '    self.value = "text"',
+    "  end",
+    "end",
+    "value box: MutableBox := MutableBox()",
+    "box.setText()",
+    "value result: number | string := box.value"
+  ].join("\\n"));
+  assert.equal(new TypeChecker().check(ast).ok,true);
+  const unsafe=parse([
+    "class MutableBox",
+    "  fn init(self)",
+    "    self.value = 1",
+    "  end",
+    "  fn setText(self)",
+    '    self.value = "text"',
+    "  end",
+    "end",
+    "value box: MutableBox := MutableBox()",
+    "box.setText()",
+    "value result: number := box.value"
+  ].join("\\n"));
+  assert.throws(()=>new TypeChecker().check(unsafe),/Cannot assign number \\| string to number/);
+});
