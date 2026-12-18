@@ -38,6 +38,7 @@ export class VirtualMachine {
     this.loadingModules=options.loadingModules??new Set();
     this.trace=options.trace??null;
     this.signal=options.signal??options.budget?.signal??null;
+    this.cancellationMaskDepth=options.cancellationMaskDepth??0;
     this.typeAliases=options.typeAliases??new Map();
     this.classTypes=options.classTypes??new Map();
     this.collectionConstraints=options.collectionConstraints??new WeakMap();
@@ -66,7 +67,7 @@ export class VirtualMachine {
     const scope=this.prepareFunctionScope(fn,args,receiver),info=ensureVMTypeInfo(scope);
     const runner=new VirtualMachine(this.output,{
       maxSteps:this.maxSteps,budget:this.budget,baseDir:this.baseDir,projectDir:this.projectDir,
-      dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,signal:this.signal,
+      dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,signal:this.cancellationMaskDepth>0?null:this.signal,
       typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
     });
     if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA VM: call-depth limit exceeded");}
@@ -385,7 +386,7 @@ export class VirtualMachine {
           else stack.push(pending);
           break;
         }
-        case "THROW":{const value=pop();if(value?.kind==="bytecode-abort")throw value.error;throw new BytecodeThrown(value);}
+        case "THROW":{const value=pop();if(value?.kind==="bytecode-abort"){this.cancellationMaskDepth=Math.max(0,this.cancellationMaskDepth-1);throw value.error;}throw new BytecodeThrown(value);}
         case "RETURN":{
           const value=pop();
           if(!frames.length){if(functionRoot)return value;throw new Error("ASTRA VM: RETURN outside a function");}
@@ -403,7 +404,7 @@ export class VirtualMachine {
           if(handlers[i].frameDepth<=frames.length&&(!cancellation||handlers[i].cancellationFinalizer)){handlerIndex=i;break;}
         }
         if(handlerIndex>=0){
-          if(cancellation)pendingAbort=error;
+          if(cancellation){pendingAbort=error;this.cancellationMaskDepth++;}
           const handler=handlers[handlerIndex];
           while(frames.length>handler.frameDepth){
             const frame=frames.pop();this.budget.callDepth--;
@@ -414,7 +415,7 @@ export class VirtualMachine {
           stack.push(cancellation?{kind:"bytecode-abort",error}:error instanceof BytecodeThrown?error.value:String(error?.message??error));
           pc=handler.catchPc;
         }else{
-          if(pendingAbort&&error!==pendingAbort)pendingAbort=null;
+          if(pendingAbort&&error!==pendingAbort){pendingAbort=null;this.cancellationMaskDepth=Math.max(0,this.cancellationMaskDepth-1);}
           while(frames.length){frames.pop();this.budget.callDepth--;}
           const source=instruction.source;
           if(source&&!error.astDiagnostic){
@@ -593,7 +594,7 @@ export class VirtualMachine {
       const code=new BytecodeCompiler().compile(program);
       const child=new VirtualMachine(this.output,{
         maxSteps:this.maxSteps,budget:this.budget,baseDir:dirname(realPath),projectDir:this.projectDir,
-        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,signal:this.signal,
+        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,signal:this.cancellationMaskDepth>0?null:this.signal,
         typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
       });
       const result=await child.runAsync(code);
@@ -643,7 +644,7 @@ export class VirtualMachine {
       if(hasTopLevelAwait)throw new Error("ASTRA VM: asynchronous bytecode requires runAsync()");
       const child=new VirtualMachine(this.output,{
         maxSteps:this.maxSteps,baseDir:dirname(realPath),projectDir:this.projectDir,
-        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,signal:this.signal,
+        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,signal:this.cancellationMaskDepth>0?null:this.signal,
         typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
       });
       const result=child.run(code);
