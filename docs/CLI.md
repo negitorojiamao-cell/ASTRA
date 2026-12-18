@@ -35,9 +35,12 @@ On Windows, the repository also includes a PowerShell 5.1 launcher / Windowsで�
 | `astra compile <file.astra> [output.ab.json]` | Compile VM-supported syntax to validated JSON bytecode. / VM対応構文をJSONバイトコードへ変換します。 |
 | `astra compile <file.astra> --optimize` | Apply conservative scalar constant folding before writing bytecode. / バイトコード保存前に保守的なスカラー定数畳み込みを適用します。 |
 | `astra vm <file.astra> --optimize` | Compile and run with the optional scalar constant-folding pass. / 任意指定のスカラー定数畳み込みを適用してVMで実行します。 |
+| `astra vm <file.astra> --debug` | Compile and run on the VM under the interactive ADP debugger. / VMで実行し、ADPデバッガーを起動します。 |
 | `astra vm <file.astra>` | Compile and execute on the stack VM. The CLI uses the async-capable VM API. / スタックVMでコンパイル・実行します。非同期対応APIを利用します。 |
 | `astra vm-file <file.ab.json>` | Validate and execute saved bytecode. / 保存済みバイトコードを検証して実行します。 |
-| `astra debug <file.astra>` | Interactive AST debugger with conditional breakpoints, expression evaluation, step-into/over, watches and call stack. / 条件付きブレークポイント・式評価・ステップイン/オーバー・ウォッチ・コールスタックに対応したASTデバッガー。 |
+| `astra vm-file <file.ab.json> --debug` | Debug validated saved bytecode with the VM debugger. / 検証済み保存バイトコードをVMデバッガーで実行します。 |
+| `astra debug <file.astra>` | Interactive interpreter debugger with conditional breakpoints, expression evaluation, stepping, variable inspection/expansion, watches and call stack. / 条件付きブレークポイント・式評価・ステップ実行・変数確認／展開・ウォッチ・コールスタックに対応したInterpreterデバッガー。 |
+| `astra debug <file.astra> --vm` | Use the same debugger with the bytecode VM. / 同じデバッガーをバイトコードVMで使用します。 |
 | `astra lsp` | Start the stdio Language Server Protocol service. / 標準入出力でLSPサーバーを起動します。 |
 | `astra test <file.astra>` | Run top-level `test_<name>` functions and return a failing exit code if any test fails. / トップレベルの `test_<名前>` 関数を実行し、失敗があれば非ゼロ終了コードを返します。 |
 | `astra format <file.astra>` | Write formatted source to standard output. / 整形結果を標準出力へ出します。 |
@@ -203,3 +206,25 @@ The `astra debug file.astra` command starts in step mode. Commands are entered a
 | `q` | End the debug session |
 
 条件式と `p` の式評価は現在の実行スコープを参照します。デバッガー自身の評価によって通常のステップ停止が再帰的に発生しないよう抑制されます。式評価は関数呼び出しなどの副作用を起こす可能性があるため、読み取り専用とは限りません。
+
+
+## Debugger and ADP v1 / デバッガーとADP v1
+
+The interpreter and bytecode VM share a `DebugSession` and `DebugAdapter`. The CLI routes its interactive commands through the adapter instead of maintaining a separate debugger state for each engine. ADP v1 validates JSON request, response and event envelopes and exposes commands for initialization, breakpoint management, continue/step control, state inspection, variable expansion, expression evaluation and termination.
+
+InterpreterとバイトコードVMは、共通の `DebugSession` と `DebugAdapter` を使用します。CLIはエンジンごとに別々のデバッグ状態を持たず、対話コマンドをアダプター経由で処理します。ADP v1はJSONリクエスト・レスポンス・イベント形式を検証し、初期化、ブレークポイント管理、続行／ステップ制御、状態確認、変数展開、式評価、終了の各操作を提供します。
+
+Interactive commands / 対話コマンド:
+
+| Input | Behavior / 動作 |
+|---|---|
+| `b <line> [if <expression>]` | Set a line breakpoint, optionally conditional. Enter without a condition to remove that line's breakpoint. / 条件付き行ブレークポイントを設定。条件なしで同じ行を入力すると削除。 |
+| `bl` | List breakpoints and hit counts. / 一覧とヒット数を表示。 |
+| `enable <line>` / `disable <line>` | Toggle a breakpoint. / 有効／無効を切り替え。 |
+| `s`, `n`, `out`, `c` | Step into, step over, step out, continue. / ステップイン、オーバー、アウト、続行。 |
+| `v`, `p <expression>`, `x <id>` | Inspect variables, evaluate an expression, expand a snapshot value. / 変数確認、式評価、スナップショット値の展開。 |
+| `w <name>`, `stack`, `q` | Toggle a watch, show call stack, terminate debugging. / 監視変数切替、コールスタック表示、デバッグ終了。 |
+
+The current adapter is an in-process API used by the CLI; the repository does not yet expose a standalone ADP stdio/socket server or a graphical debugger.
+
+現在のアダプターはCLIが使用するプロセス内APIです。独立したADP stdio／ソケットサーバーとGUIデバッガーは未実装です。

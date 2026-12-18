@@ -174,7 +174,7 @@ The interpreter currently implements:
 - Async functions, task values and `await`.
 - File modules, local packages and standard modules (`std/fs`, `std/path`, `std/time`, `std/csv`, `std/http`, `std/test`, plus math/text/array/JSON/async utilities).
 - An ASTRA test runner: `astra test file.astra` runs top-level `test_<name>` functions.
-- A best-effort static checker with union annotations, a syntax-validating indentation formatter, an interactive AST debugger (breakpoints, step-over/in, watches and call stack), and an opt-in bytecode optimizer for conservative scalar constant folding.
+- A best-effort static checker with union annotations, a syntax-validating indentation formatter, an interactive debugger shared by the interpreter and bytecode VM through ADP v1 (breakpoints, conditional breakpoints, stepping, expression evaluation, variable inspection/expansion, watches and call stack), and an opt-in bytecode optimizer for conservative scalar constant folding.
 
 The stack bytecode VM has a separate compiler, validator and runtime. It supports a documented subset of the language. See the [language specification](docs/LANGUAGE_SPEC.md) for exact syntax and VM coverage.
 
@@ -194,8 +194,11 @@ node .\bin\astra.js compile .\examples\vm.astra
 node .\bin\astra.js compile .\examples\vm.astra --optimize
 node .\bin\astra.js vm .\examples\vm.astra
 node .\bin\astra.js vm .\examples\vm.astra --optimize
+node .\bin\astra.js vm .\examples\vm.astra --debug
 node .\bin\astra.js vm-file .\program.ab.json
+node .\bin\astra.js vm-file .\program.ab.json --debug
 node .\bin\astra.js debug .\examples\hello.astra
+node .\bin\astra.js debug .\examples\hello.astra --vm
 node .\bin\astra.js format .\examples\hello.astra --check
 npm test
 npm run check:examples
@@ -204,6 +207,28 @@ npm run benchmark
 ```
 
 For the Windows ZIP wrapper, replace `node .\bin\astra.js` with ` .\ASTRA PowerShell.cmd`.
+
+### Interactive debugger (ADP v1)
+
+The CLI debugger uses the same ADP v1 session and adapter for both execution engines. `debug` selects the tree-walking interpreter by default; add `--vm` to debug the bytecode VM. The `vm` and `vm-file` commands accept `--debug` to enter the same interactive debugger.
+
+| Command | Action |
+|---|---|
+| `b <line> [if <expression>]` | Add a line breakpoint, optionally with an ASTRA expression condition. Enter `b <line>` again without a condition to remove it. |
+| `bl` | List breakpoints, enabled state and hit counts. |
+| `enable <line>` / `disable <line>` | Enable or disable a breakpoint. |
+| `s` | Step into. |
+| `n` | Step over. |
+| `out` | Step out. |
+| `c` | Continue execution. |
+| `v` | Show variables in the stopped stack frames. |
+| `p <expression>` | Evaluate an ASTRA expression against the current stopped scope. |
+| `x <id>` | Expand a variable from the current immutable value snapshot. |
+| `w <name>` | Toggle a watched variable; its current preview is printed at each stop. |
+| `stack` | Show the call stack. |
+| `q` | Terminate the debug session. |
+
+ADP v1 defines validated JSON request/response and event envelopes, execution state, source positions, breakpoints, stack frames and bounded variable snapshots. Its command set includes `initialize`, `setBreakpoints`, `removeBreakpoint`, `setBreakpointEnabled`, `continue`, `stepInto`, `stepOver`, `stepOut`, `getState`, `expandVariable`, `evaluate` and `terminate`. The current CLI uses the adapter in-process; a standalone stdio/socket ADP server and a graphical debugger are not included.
 
 ## Known limitations
 
@@ -214,7 +239,7 @@ For the Windows ZIP wrapper, replace `node .\bin\astra.js` with ` .\ASTRA PowerS
 - Async execution uses JavaScript promises; it does not provide worker-thread parallelism, cancellation or structured-concurrency guarantees. HTTP calls have per-request timeouts, but ASTRA tasks cannot yet be cancelled.
 - Package management is local-folder based and supports semver ranges with exact resolved versions pinned in the lockfile. There is no public package registry or remote resolver.
 - The LSP is an initial single-document implementation; workspace indexing, cross-file navigation, rename/refactoring and code actions remain open.
-- The CLI debugger supports line breakpoints, step-into, step-over, variable inspection, watches and call-stack display; conditional breakpoints and a graphical debugger remain open.
+- The CLI debugger is integrated with ADP v1 for both the interpreter and VM. It supports conditional line breakpoints, enable/disable/remove, step-into/over/out, expression evaluation, variable inspection and expansion, watches, call-stack display and error stops. ADP currently runs through an in-process adapter; a standalone protocol server and graphical debugger are not implemented.
 - The bytecode optimizer is opt-in and currently performs conservative scalar constant folding; it is not a general optimizing compiler and does not promise a speedup for every program.
 - Native code generation, worker-thread parallelism, task cancellation and a graphical IDE debugger are not implemented.
 - `std/fs` is project-contained; `std/http` supports HTTP/HTTPS with bounded timeouts.
@@ -239,8 +264,9 @@ GitHub Actions validates the configured Node.js 18, 20 and 22 matrix on Linux an
 
 ## Development status — resumed
 
-**Development resumed on 2026-12-17.** The current work starts with the reliability foundations: union type annotations, static-checker correctness, interpreter/VM parity and stronger regression tests.
+**Development resumed on 2026-12-17.** As of 2026-12-18, the ADP v1 debugger foundation is connected to both the interpreter and bytecode VM, and the CLI can control either engine through the shared adapter. The debugger test suite and configured Node.js/Windows CI matrix pass for the current changes.
 
+- Current engineering work emphasizes runtime consistency, debugger correctness and regression coverage; passing CI only validates the exercised paths.
 - Features are being implemented in small, verified increments.
 - The current milestone is still not a stable language release.
 - The repository, source code and Windows application remain publicly available.

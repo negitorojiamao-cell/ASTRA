@@ -174,7 +174,7 @@ ASTRA
 - 非同期関数・タスク値・`await`。
 - ファイルモジュール・ローカルパッケージ・標準モジュール（`std/fs`・`std/path`・`std/time`・`std/csv`・`std/http`・`std/test`、およびmath/text/array/JSON/async系）。
 - `astra test file.astra` によるASTRAコード内のテスト実行。トップレベルの `test_<名前>` 関数を自動検出します。
-- Union型に対応した補助的な静的チェッカー・構文検証付きの字下げフォーマッター・対話型ASTデバッガー（ブレークポイント・ステップイン/オーバー・変数監視・コールスタック）。また、保守的なスカラー定数畳み込みを行うオプション式バイトコード最適化器があります。
+- Union型に対応した補助的な静的チェッカー、構文検証付きの字下げフォーマッター、ADP v1を通じてインタプリタとバイトコードVMで共通利用できる対話型デバッガー（条件付きブレークポイント、ステップ実行、式評価、変数確認・展開、ウォッチ、コールスタック）を備えます。また、保守的なスカラー定数畳み込みを行うオプション式バイトコード最適化器があります。
 
 スタック型バイトコードVMは、独立したコンパイラ・バリデーター・ランタイムを持ちます。対応範囲は言語仕様に記載されたサブセットです。正確な構文とVM対応状況は[言語仕様（日本語）](docs/LANGUAGE_SPEC_JA.md)を参照してください。
 
@@ -194,8 +194,11 @@ node .\bin\astra.js compile .\examples\vm.astra
 node .\bin\astra.js compile .\examples\vm.astra --optimize
 node .\bin\astra.js vm .\examples\vm.astra
 node .\bin\astra.js vm .\examples\vm.astra --optimize
+node .\bin\astra.js vm .\examples\vm.astra --debug
 node .\bin\astra.js vm-file .\program.ab.json
+node .\bin\astra.js vm-file .\program.ab.json --debug
 node .\bin\astra.js debug .\examples\hello.astra
+node .\bin\astra.js debug .\examples\hello.astra --vm
 node .\bin\astra.js format .\examples\hello.astra --check
 npm test
 npm run check:examples
@@ -204,6 +207,28 @@ npm run benchmark
 ```
 
 Windows ZIP版のラッパーを使う場合、先頭の `node .\bin\astra.js` を ` .\ASTRA PowerShell.cmd` に置き換えてください。
+
+### 対話型デバッガー（ADP v1）
+
+CLIデバッガーは、InterpreterとVMの両方で共通のADP v1セッション・アダプターを使用します。通常の `debug` はInterpreterで起動し、`--vm` を付けるとバイトコードVMをデバッグします。通常実行用の `vm` と `vm-file` にも `--debug` を指定でき、同じ対話型デバッガーに入ります。
+
+| コマンド | 動作 |
+|---|---|
+| `b <行番号> [if <式>]` | 行ブレークポイントを設定。ASTRA式による条件も指定可能。条件なしで同じ行に再入力すると削除。 |
+| `bl` | ブレークポイント一覧、有効状態、ヒット数を表示。 |
+| `enable <行番号>` / `disable <行番号>` | ブレークポイントを有効化／無効化。 |
+| `s` | ステップイン。 |
+| `n` | ステップオーバー。 |
+| `out` | ステップアウト。 |
+| `c` | 実行を続行。 |
+| `v` | 停止中のスタックフレームの変数を表示。 |
+| `p <式>` | 停止時点のスコープを使ってASTRA式を評価。 |
+| `x <id>` | 現在の不変スナップショットから変数を展開。 |
+| `w <名前>` | 監視変数を切り替え。停止するたびに現在の値の概要を表示。 |
+| `stack` | コールスタックを表示。 |
+| `q` | デバッグセッションを終了。 |
+
+ADP v1は、検証付きJSONリクエスト／レスポンス／イベント形式、実行状態、ソース位置、ブレークポイント、スタックフレーム、上限付き変数スナップショットを定義します。コマンドは `initialize`、`setBreakpoints`、`removeBreakpoint`、`setBreakpointEnabled`、`continue`、`stepInto`、`stepOver`、`stepOut`、`getState`、`expandVariable`、`evaluate`、`terminate` です。現在のCLIはプロセス内アダプター経由で利用します。独立したstdio／ソケット型ADPサーバーとGUIデバッガーはまだ実装していません。
 
 ## 現在の制限事項
 
@@ -214,7 +239,7 @@ Windows ZIP版のラッパーを使う場合、先頭の `node .\bin\astra.js` �
 - 非同期処理はJavaScript Promiseを利用します。ワーカースレッドによる並列実行・タスクキャンセル・構造化並行性は未対応です。HTTPリクエストには個別タイムアウトがあります。
 - パッケージ管理はローカルフォルダー方式です。`^`・`~`・比較演算子・ワイルドカードによるsemver範囲指定とlockfileへの正確なバージョン固定に対応します。公開レジストリ・リモート解決はありません。
 - LSPは同一ファイル中心の初期版です。ワークスペース索引・複数ファイル間ジャンプ・リネーム・コードアクションは未実装です。
-- CLIデバッガーは行ブレークポイント・ステップイン/オーバー・変数確認・ウォッチ・コールスタック表示に対応します。条件付きブレークポイントとGUIデバッガーは未実装です。
+- CLIデバッガーはADP v1を通じてInterpreterとVMの両方に接続しています。条件付き行ブレークポイント、有効化／無効化／削除、ステップイン／オーバー／アウト、式評価、変数確認・展開、ウォッチ、コールスタック、エラー停止に対応します。ADPは現在プロセス内アダプターとして動作し、独立したプロトコルサーバーとGUIデバッガーは未実装です。
 - バイトコード最適化器は任意指定で、現時点では安全なスカラー定数畳み込みのみを行います。汎用的な最適化コンパイラではなく、すべてのプログラムで高速化を保証するものではありません。
 - ネイティブコード生成・ワーカースレッド並列処理・タスクキャンセル・GUIデバッガーは未実装です。
 - `std/fs` はプロジェクトフォルダ内に限定し、`std/http` はHTTP/HTTPSと上限付きタイムアウトに対応します。
@@ -239,8 +264,9 @@ GitHub ActionsはLinuxとWindowsでNode.js 18・20・22のマトリクスを検�
 
 ## 開発状況 — 開発再開
 
-**2026年12月17日にASTRAの開発を再開しました。** 現在はUnion型注釈、静的チェッカーの正確性、インタプリタ・VMの互換性、回帰テストの強化から取り組んでいます。
+**2026年12月17日にASTRAの開発を再開しました。** 2026年12月18日現在、ADP v1のデバッガー基盤をInterpreterとバイトコードVMの両方に接続し、共通アダプターを通じてCLIから操作できるようになりました。今回のデバッガーテストと、設定済みのNode.js／Windows CIマトリクスは成功しています。
 
+- 現在の開発では、実行系の一貫性、デバッガーの正確性、回帰テストの強化を重視します。CI成功は検証された経路のみを保証します。
 - 機能は小さな単位で実装し、テストと検証を通して反映します。
 - 現在のマイルストーンは安定版リリースではありません。
 - リポジトリ、ソースコード、Windows版は引き続き公開・ダウンロード可能です。
