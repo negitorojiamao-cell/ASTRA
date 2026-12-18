@@ -50,7 +50,35 @@ export class BytecodeCompiler {
       this.patch(supplied,0,this.instructions.length);
     }
   }
-  compile(program){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.activeTryDepth=0;this.tryStack=[];this.currentLocation=null;for(const node of program.body)this.statement(node);this.emit("HALT");return this.instructions;}
+  compile(program){
+    this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.activeTryDepth=0;this.tryStack=[];this.currentLocation=null;
+    const body=program.body??[];
+    const aliases=body.filter(node=>node.type==="TypeAlias");
+    const imports=body.filter(node=>node.type==="Import");
+    const functions=body.filter(node=>node.type==="Function");
+    const classNodes=new Map();
+    for(const node of body)if(node.type==="Class"){
+      if(classNodes.has(node.name))throw new Error("ASTRA VM compile error: duplicate class "+node.name);
+      classNodes.set(node.name,node);
+    }
+    const orderedClasses=[],state=new Map();
+    const visitClass=name=>{
+      const status=state.get(name)??0;
+      if(status===2)return;
+      if(status===1)throw new Error("ASTRA VM compile error: circular class inheritance involving "+name);
+      const node=classNodes.get(name);if(!node)return;
+      state.set(name,1);
+      if(node.parent&&classNodes.has(node.parent))visitClass(node.parent);
+      state.set(name,2);orderedClasses.push(node);
+    };
+    for(const name of classNodes.keys())visitClass(name);
+    // The type checker exposes top-level declarations before checking statements.
+    // Emit the same declaration prelude so both execution engines share that rule.
+    for(const node of [...aliases,...imports,...functions,...orderedClasses])this.statement(node);
+    const hoisted=new Set([...aliases,...imports,...functions,...orderedClasses]);
+    for(const node of body)if(!hoisted.has(node))this.statement(node);
+    this.emit("HALT");return this.instructions;
+  }
   statement(node){
     const previous=this.currentLocation;
     this.currentLocation={line:node.line??previous?.line??null,column:node.column??previous?.column??null};
