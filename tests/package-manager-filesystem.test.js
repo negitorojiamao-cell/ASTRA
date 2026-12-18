@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { PackageManager } from "../src/package-manager.js";
 
 test("package manager rejects non-regular filesystem entries",async t=>{
-  if(process.platform==="win32")t.skip("named pipes are not created with mkfifo on Windows");
+  if(process.platform==="win32"){t.skip("named pipes are not created with mkfifo on Windows");return;}
   const directory=await mkdtemp(join(tmpdir(),"astra-package-special-file-"));
   try{
     const project=join(directory,"project"),source=join(directory,"source");
@@ -17,7 +17,7 @@ test("package manager rejects non-regular filesystem entries",async t=>{
     }));
     await writeFile(join(source,"main.astra"),"speak 1\n");
     const fifo=spawnSync("mkfifo",[join(source,"pipe")],{encoding:"utf8"});
-    if(fifo.error||fifo.status!==0)t.skip("mkfifo is unavailable in this environment");
+    if(fifo.error||fifo.status!==0){t.skip("mkfifo is unavailable in this environment");return;}
     const manager=new PackageManager(project);
     await manager.init("filesystem-test");
     await assert.rejects(manager.add("unsafe",source),/unsupported filesystem entry/);
