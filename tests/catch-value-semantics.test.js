@@ -59,8 +59,8 @@ test("interpreter, VM and optimized VM preserve thrown payload values",async()=>
   assert.deepEqual(optimizedOutput,interpreterOutput);
 });
 
-test("class field inference unions writes from every method",()=>{
-  const ast=parse([
+test("class field types follow the first write and reject inconsistent writes",()=>{
+  const inconsistent=parse([
     "class MutableBox",
     "  fn init(self)",
     "    self.value = 1",
@@ -68,24 +68,37 @@ test("class field inference unions writes from every method",()=>{
     "  fn setText(self)",
     '    self.value = "text"',
     "  end",
-    "end",
-    "value box: MutableBox := MutableBox()",
-    "box.setText()",
-    "value result: number | string := box.value"
-  ].join("\n"));
-  assert.equal(new TypeChecker().check(ast).ok,true);
-  const unsafe=parse([
+    "end"
+  ].join("\\n"));
+  assert.throws(()=>new TypeChecker().check(inconsistent),/member type number/);
+
+  const nestedInconsistent=parse([
     "class MutableBox",
     "  fn init(self)",
     "    self.value = 1",
     "  end",
+    "  fn setText(self, enabled: boolean)",
+    "    if enabled then",
+    '      self.value = "text"',
+    "    end",
+    "  end",
+    "end"
+  ].join("\\n"));
+  assert.throws(()=>new TypeChecker().check(nestedInconsistent),/member type number/);
+});
+
+test("inherited field writes preserve the parent field type",()=>{
+  const source=parse([
+    "class ParentBox",
+    "  fn init(self)",
+    "    self.value = 1",
+    "  end",
+    "end",
+    "class ChildBox extends ParentBox",
     "  fn setText(self)",
     '    self.value = "text"',
     "  end",
-    "end",
-    "value box: MutableBox := MutableBox()",
-    "box.setText()",
-    "value result: number := box.value"
-  ].join("\n"));
-  assert.throws(()=>new TypeChecker().check(unsafe),/Cannot assign number \| string to number/);
+    "end"
+  ].join("\\n"));
+  assert.throws(()=>new TypeChecker().check(source),/member type number/);
 });
