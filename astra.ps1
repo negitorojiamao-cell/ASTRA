@@ -5,7 +5,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$bundledNode = Join-Path $PSScriptRoot "runtime\\node.exe"
+$bundledNode = Join-Path $PSScriptRoot "runtime\node.exe"
 if (Test-Path -LiteralPath $bundledNode -PathType Leaf) {
     $nodePath = $bundledNode
 } else {
@@ -13,7 +13,7 @@ if (Test-Path -LiteralPath $bundledNode -PathType Leaf) {
     $nodePath = $node.Source
 }
 
-$cli = Join-Path $PSScriptRoot "bin\\astra.js"
+$cli = Join-Path $PSScriptRoot "bin\astra.js"
 if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) {
     throw "ASTRA CLI was not found at: $cli"
 }
