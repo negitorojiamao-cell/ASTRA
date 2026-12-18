@@ -11,7 +11,7 @@
 | プロジェクトバージョン | 1.0.0 開発マイルストーン（安定版リリースではありません） |
 | ソース拡張子 | `.astra` |
 | 実行環境 | Node.js 18以降 |
-| Windows GUI | Windows 10/11、.NET Framework 4.8、Node.js |
+| Windows GUI | Windows 10/11、.NET Framework 4.8（公式ZIPにNode.js 22 x64を同梱） |
 | 実行時パッケージ | 通常実行にサードパーティnpmパッケージは不要 |
 
 > **開発状況：2026年12月17日に開発を再開しました。**  
@@ -44,6 +44,7 @@ ASTRAは、独自言語の処理系を一通り構築する実験的なプロジ
 | `ASTRA.cmd` | コマンドライン用ラッパー |
 | `astra.ps1` | PowerShell CLIエントリーポイント |
 | `bin/`、`src/` | ASTRAの実行環境と言語実装 |
+| `runtime/` | ポータブルNode.js 22 x64とライセンス通知 |
 | `examples/` | `.astra` のサンプルプログラム |
 | `docs/` | 言語仕様・CLI・VMのドキュメント |
 | `README.md`、`README.ja.md` | 英語・日本語の説明書 |
@@ -51,11 +52,11 @@ ASTRAは、独自言語の処理系を一通り構築する実験的なプロジ
 ### 必要環境
 
 - Windows 10 または Windows 11。
-- Node.js 18以降をインストールし、`PATH` から `node.exe` を実行できること。
-- GUIランチャーはインストール済みのNode.jsを利用します。**EXE単体にNode.js実行環境は内蔵されていません。**
+- 公式Windows ZIPにはポータブルNode.js 22 x64を同梱しています。**GUI・CMD・PowerShellランチャーの利用に別途Node.jsをインストールする必要はありません。**
+- 同梱ランタイムがないソースチェックアウトでは、`PATH` 上のNode.js 18以降にフォールバックします。
 - ZIP版の利用にGit、Python、グローバルnpmインストールは必要ありません。
 
-ランチャーEXEには現在、信頼された認証局によるデジタル署名は付いていません。Windows SmartScreenや発行元不明の警告が表示される場合があります。信頼済みの発行元として署名済みとは扱いません。
+リポジトリSecretsに `WINDOWS_SIGNING_PFX_BASE64` と `WINDOWS_SIGNING_PFX_PASSWORD` を設定すると、WindowsビルドでAuthenticode署名を適用します。Secretsが設定されていないビルドは未署名のままで、Windows SmartScreenや発行元不明の警告が表示される場合があります。
 
 ### GUIの起動方法
 
@@ -216,7 +217,8 @@ Windows ZIP版のラッパーを使う場合、先頭の `node .\bin\astra.js` �
 - バイトコード最適化器は任意指定で、現時点では安全なスカラー定数畳み込みのみを行います。汎用的な最適化コンパイラではなく、すべてのプログラムで高速化を保証するものではありません。
 - ネイティブコード生成・ワーカースレッド並列処理・タスクキャンセル・GUIデバッガーは未実装です。
 - `std/fs` はプロジェクトフォルダ内に限定し、`std/http` はHTTP/HTTPSと上限付きタイムアウトに対応します。
-- GUIランチャーには別途Node.jsが必要で、デジタル署名も付いていません。
+- 公式Windows ZIPにはNode.js 22 x64を同梱します。ソースチェックアウトにはNode.js 18以降が必要です。
+- ランチャーはコード署名用Secretsが設定された場合のみ署名され、それ以外は未署名です。
 
 ## ライセンスの状態
 
