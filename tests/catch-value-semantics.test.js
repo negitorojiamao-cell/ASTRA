@@ -69,7 +69,7 @@ test("class field types follow the first write and reject inconsistent writes",(
     '    self.value = "text"',
     "  end",
     "end"
-  ].join("\\n"));
+  ].join("\n"));
   assert.throws(()=>new TypeChecker().check(inconsistent),/member type number/);
 
   const nestedInconsistent=parse([
@@ -83,7 +83,7 @@ test("class field types follow the first write and reject inconsistent writes",(
     "    end",
     "  end",
     "end"
-  ].join("\\n"));
+  ].join("\n"));
   assert.throws(()=>new TypeChecker().check(nestedInconsistent),/member type number/);
 });
 
@@ -99,6 +99,6 @@ test("inherited field writes preserve the parent field type",()=>{
     '    self.value = "text"',
     "  end",
     "end"
-  ].join("\\n"));
+  ].join("\n"));
   assert.throws(()=>new TypeChecker().check(source),/member type number/);
 });
