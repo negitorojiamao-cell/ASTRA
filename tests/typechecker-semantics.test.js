@@ -1,0 +1,145 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Lexer } from "../src/lexer.js";
+import { Parser } from "../src/parser.js";
+import { TypeChecker } from "../src/typechecker.js";
+
+function parse(source){
+  return new Parser(new Lexer(source).scan()).parse();
+}
+function check(source){
+  return new TypeChecker().check(parse(source));
+}
+
+test("typed map.get is nullable instead of silently dynamic",()=>{
+  const safe=[
+    'value scores: map<string, number> := {"Ada": 10}',
+    'value maybeScore: number | null := scores.get("missing")'
+  ].join("\n");
+  assert.equal(check(safe).ok,true);
+  const unsafe=[
+    'value scores: map<string, number> := {"Ada": 10}',
+    'value score: number := scores.get("Ada")'
+  ].join("\n");
+  assert.throws(()=>check(unsafe),/Cannot assign number \| null to number/);
+  const arithmetic=[
+    'value scores: map<string, number> := {"Ada": 10}',
+    'speak scores.get("Ada") + 1'
+  ].join("\n");
+  assert.throws(()=>check(arithmetic),/Operator \+ expects numbers/);
+});
+
+test("typed array.pop is nullable and requires an empty-result guard",()=>{
+  const safe=[
+    "value values: array<number> := []",
+    "value popped: number | null := values.pop()"
+  ].join("\n");
+  assert.equal(check(safe).ok,true);
+  const unsafe=[
+    "fn first(values: array<number>): number",
+    "  return values.pop()",
+    "end"
+  ].join("\n");
+  assert.throws(()=>check(unsafe),/Return type number \| null does not match number/);
+  const arithmetic=[
+    "value values: array<number> := [1]",
+    "speak values.pop() + 1"
+  ].join("\n");
+  assert.throws(()=>check(arithmetic),/Operator \+ expects numbers/);
+});
+
+test("class inheritance cycles are rejected",()=>{
+  assert.throws(()=>check([
+    "class Alpha extends Beta",
+    "end",
+    "class Beta extends Alpha",
+    "end"
+  ].join("\n")),/Circular class inheritance/);
+});
+
+test("method overrides enforce contravariant parameters and covariant returns",()=>{
+  const valid=[
+    "class Animal",
+    "end",
+    "class Dog extends Animal",
+    "end",
+    "class Base",
+    "  fn convert(self, input: Dog): Animal",
+    "    return input",
+    "  end",
+    "end",
+    "class Derived extends Base",
+    "  fn convert(self, input: Animal): Dog",
+    "    return Dog()",
+    "  end",
+    "end",
+    "value instance: Base := Derived()"
+  ].join("\n");
+  assert.equal(check(valid).ok,true);
+
+  const narrowParameter=[
+    "class Animal",
+    "end",
+    "class Dog extends Animal",
+    "end",
+    "class Base",
+    "  fn process(self, input: Animal): Animal",
+    "    return input",
+    "  end",
+    "end",
+    "class Derived extends Base",
+    "  fn process(self, input: Dog): Animal",
+    "    return input",
+    "  end",
+    "end"
+  ].join("\n");
+  assert.throws(()=>check(narrowParameter),/Override parameter input must accept Animal, but accepts Dog/);
+
+  const wideReturn=[
+    "class Animal",
+    "end",
+    "class Dog extends Animal",
+    "end",
+    "class Base",
+    "  fn create(self): Dog",
+    "    return Dog()",
+    "  end",
+    "end",
+    "class Derived extends Base",
+    '  fn create(self): string',
+    '    return "not an animal"',
+    "  end",
+    "end"
+  ].join("\n");
+  assert.throws(()=>check(wideReturn),/Override return type string is not compatible with parent return type Dog/);
+});
+
+test("method overrides preserve optional arity and async behavior",()=>{
+  const missingOptional=[
+    "class Base",
+    "  fn render(self, label: string = \"default\"): string",
+    "    return label",
+    "  end",
+    "end",
+    "class Derived extends Base",
+    "  fn render(self, label: string): string",
+    "    return label",
+    "  end",
+    "end"
+  ].join("\n");
+  assert.throws(()=>check(missingOptional),/must accept every argument list/);
+
+  const asyncMismatch=[
+    "class Base",
+    "  async fn load(self): string",
+    '    return "base"',
+    "  end",
+    "end",
+    "class Derived extends Base",
+    "  fn load(self): string",
+    '    return "derived"',
+    "  end",
+    "end"
+  ].join("\n");
+  assert.throws(()=>check(asyncMismatch),/must preserve the async modifier/);
+});
