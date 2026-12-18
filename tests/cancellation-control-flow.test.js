@@ -57,3 +57,59 @@ test("VM cancellation bypasses language catch but executes finally",async()=>{
   await assert.rejects(vm.runAsync(code),isAbort);
   assert.deepEqual(output,["work","finally"]);
 });
+
+test("nested finalizers run inner-to-outer while cancellation bypasses both catches",async()=>{
+  const source=[
+    "try",
+    "  try",
+    "    while true do",
+    "      speak \"work\"",
+    "    end",
+    "  catch innerError",
+    "    speak \"inner-caught\"",
+    "  finally",
+    "    speak \"inner-finally\"",
+    "  end",
+    "catch outerError",
+    "  speak \"outer-caught\"",
+    "finally",
+    "  speak \"outer-finally\"",
+    "end"
+  ].join("\n");
+  const interpreterController=new AbortController(),vmController=new AbortController();
+  const interpreterOutput=[],vmOutput=[];
+  const interpreter=new Interpreter(value=>{
+    interpreterOutput.push(value);
+    if(value==="work")interpreterController.abort("stop");
+  },{signal:interpreterController.signal});
+  const bytecode=new BytecodeCompiler().compile(parse(source));
+  const vm=new VirtualMachine(value=>{
+    vmOutput.push(value);
+    if(value==="work")vmController.abort("stop");
+  },{signal:vmController.signal});
+  await assert.rejects(interpreter.run(parse(source)),isAbort);
+  await assert.rejects(vm.runAsync(bytecode),isAbort);
+  assert.deepEqual(interpreterOutput,["work","inner-finally","outer-finally"]);
+  assert.deepEqual(vmOutput,interpreterOutput);
+});
+
+test("a failing finally block replaces the pending cancellation in both runtimes",async()=>{
+  const source=[
+    "try",
+    "  while true do",
+    "    speak \"work\"",
+    "  end",
+    "finally",
+    "  throw \"cleanup failed\"",
+    "end"
+  ].join("\n");
+  const interpreterController=new AbortController(),vmController=new AbortController();
+  const interpreter=new Interpreter(value=>{
+    if(value==="work")interpreterController.abort("stop");
+  },{signal:interpreterController.signal});
+  const vm=new VirtualMachine(value=>{
+    if(value==="work")vmController.abort("stop");
+  },{signal:vmController.signal});
+  await assert.rejects(interpreter.run(parse(source)),/cleanup failed/);
+  await assert.rejects(vm.runAsync(new BytecodeCompiler().compile(parse(source))),/cleanup failed/);
+});
