@@ -289,7 +289,7 @@ import "mylib" as lib
 speak lib.answer
 ```
 
-The package manager supports local folder copying, recursive local dependencies declared in `astra-package.json`, and an `astra.lock.json` record with SHA-256 content integrity. Dependency versions are exact local version pins; there is no public registry, semantic-version range solver, signature verification, or remote package source.
+The package manager copies local package folders and resolves recursive local dependencies declared in `astra-package.json`. Dependency constraints support exact versions, caret ranges (for example `^1.2.0`), tilde ranges (for example `~1.2.0`), comparator sets (for example `>=1.0.0 <2.0.0`), wildcard ranges (for example `1.x`) and OR alternatives separated by `||`. Each installed dependency is recorded as an exact version in the project manifest and version 2 lockfile. The lockfile stores SHA-256 content integrity and is checked against installed package metadata. Packages must still be supplied from local folders: remote URLs, a public registry, signature verification and automatic network fetching are not implemented.
 
 ## 8. CLI and development tools
 
@@ -301,10 +301,19 @@ The package manager supports local folder copying, recursive local dependencies 
 - `astra debug file.astra`: interactive AST debugger. Press Enter/`s` to step into, `n` to step over, `b <line>` to toggle a line breakpoint, `c` to continue, `v` to inspect variables, `w <name>` to watch a variable, `stack` to view the call stack, or `q` to quit.
 - `astra test file.astra`: run top-level zero-argument `test_<name>` functions in deterministic name order; continue after failures and exit nonzero if any fail or no tests are present.
 - `astra format file.astra [--write|--check]`: normalize or verify two-space block indentation; expression layout is preserved.
-- `astra pkg init|add|install|remove`: manage local packages.
+- `astra lsp`: start the initial stdio Language Server Protocol service.
+- `astra pkg init|add|install|remove`: manage local packages and local semver-constrained dependencies.
 - `npm test`: run the automated regression suite.
 
 The static checker infers function and method return types from reachable `return` statements and checks their consistency; explicit return annotations are checked against each return. It remains best-effort. Union annotations are supported, but flow-sensitive narrowing and full control-flow proof are not implemented. It can miss errors or report false positives in unsupported or dynamic code. Runtime checks remain authoritative.
+
+### Editor tooling
+
+ASTRA includes an initial single-document stdio Language Server Protocol service, started with `node ./bin/astra.js lsp`. It provides full-document synchronization, syntax and static-type diagnostics, basic keyword/type/symbol completion, hover information, same-document definition lookup and document symbols. Workspace indexing, import-aware cross-file navigation, rename/refactoring and code actions are not implemented.
+
+### Optional bytecode optimization
+
+The `astra compile` and `astra vm` commands accept the opt-in `--optimize` flag. The current optimizer performs conservative scalar constant folding and preserves runtime failure behavior for operations such as division by zero. It is not a general optimizing compiler and does not guarantee a speedup for every workload.
 
 ## 9. Bytecode VM compatibility
 
@@ -328,4 +337,4 @@ VM file imports are restricted to the project directory (or installed local pack
 
 The interpreter enforces a total execution-step budget and a per-loop iteration limit. The VM has its own instruction budget. These safeguards reduce accidental runaway programs; they are not a sandbox against hostile code.
 
-Not implemented in this release: native-code compilation, bytecode optimization, inheritance beyond single inheritance, static methods, access modifiers, interfaces/traits, package registry/semver solving, module hot reload, cancellation, worker-thread parallelism, a full IDE debugger, a language server, and a formally sound static type system.
+Not implemented in this milestone: native-code compilation, inheritance beyond single inheritance, static methods, access modifiers, interfaces/traits, a remote package registry or package signature verification, module hot reload, task cancellation, worker-thread parallelism, conditional debugger breakpoints, a graphical IDE debugger, LSP workspace indexing/cross-file navigation/refactoring/code actions, and a formally sound static type system. The static checker remains best-effort; runtime checks remain authoritative.
