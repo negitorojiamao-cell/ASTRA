@@ -645,39 +645,110 @@ export class TypeChecker {
       chain.push(cl);
       cl=cl.parent?this.classes.get(cl.parent):null;
     }
-    const findWrite=(node,ownerMethod)=>{
+    const findWrite=(node,ownerMethod,ownerClassName)=>{
       if(!node||typeof node!=="object")return undefined;
       if(Array.isArray(node)){
         for(const child of node){
-          const found=findWrite(child,ownerMethod);
+          const found=findWrite(child,ownerMethod,ownerClassName);
           if(found!==undefined)return found;
         }
         return undefined;
       }
       if(node.type==="Class")return undefined;
-      if(node.type==="Function")return findWrite(node.body??[],node);
+      if(node.type==="Function")return findWrite(node.body??[],node,ownerClassName);
       if(node.type==="AssignTarget"&&node.target?.type==="Member"&&node.target.object?.type==="Variable"&&node.target.object.name==="self"&&node.target.property===field){
-        return this.expressionShallow(node.value,ownerMethod?.params);
+        return this.expressionShallow(node.value,ownerMethod?.params,ownerClassName);
       }
       for(const [key,value] of Object.entries(node)){
         if(["line","column","token"].includes(key))continue;
-        const found=findWrite(value,ownerMethod);
+        const found=findWrite(value,ownerMethod,ownerClassName);
         if(found!==undefined)return found;
       }
       return undefined;
     };
     for(let index=chain.length-1;index>=0;index--){
       for(const method of chain[index].methods){
-        const inferred=findWrite(method.body??[],method);
+        const inferred=findWrite(method.body??[],method,chain[index].name);
         if(inferred!==undefined)return inferred;
       }
     }
     return"any";
   }
-  expressionShallow(node,params){
+  expressionShallow(node,params,ownerClassName=null,seen=new Set()){
     if(!node)return"any";
     if(node.type==="Literal")return node.value===null?"null":typeof node.value;
-    const param=params?.find(p=>p.name===node.name);return param?.annotation??"any";
+    if(node.type==="Variable"){
+      if(node.name==="self"&&ownerClassName)return ownerClassName;
+      const param=params?.find(p=>p.name===node.name);
+      return param?.annotation??(param?.hasDefault?this.expressionShallow(param.defaultValue,params,ownerClassName,seen):"any");
+    }
+    if(node.type==="Unary"){
+      const inner=this.expressionShallow(node.value,params,ownerClassName,seen);
+      return node.op==="not"?"boolean":inner==="number"?"number":"any";
+    }
+    if(node.type==="Binary"){
+      if(["and","or","==","!=","<","<=",">",">="].includes(node.op))return"boolean";
+      const left=this.expressionShallow(node.left,params,ownerClassName,seen);
+      const right=this.expressionShallow(node.right,params,ownerClassName,seen);
+      if(node.op==="+"){
+        if(left==="string"||right==="string")return"string";
+        if(left==="number"&&right==="number")return"number";
+        return"any";
+      }
+      return left==="number"&&right==="number"?"number":"any";
+    }
+    if(node.type==="Array"){
+      return"array<"+this.commonType(node.elements.map(item=>this.expressionShallow(item,params,ownerClassName,seen)))+">";
+    }
+    if(node.type==="Map"){
+      const keys=node.entries.map(entry=>this.expressionShallow(entry.key,params,ownerClassName,seen));
+      const values=node.entries.map(entry=>this.expressionShallow(entry.value,params,ownerClassName,seen));
+      return"map<"+this.commonType(keys)+","+this.commonType(values)+">";
+    }
+    if(node.type==="Await"){
+      const awaited=this.expressionShallow(node.value,params,ownerClassName,seen);
+      const match=typeof awaited==="string"?awaited.match(/^(?:task|promise)<(.+)>$/):null;
+      return match?match[1]:awaited;
+    }
+    if(node.type==="Index"){
+      const object=this.expressionShallow(node.object,params,ownerClassName,seen);
+      const generic=typeof object==="string"?object.match(/^(?:array|list|map)<(.+)>$/):null;
+      if(generic){
+        const args=splitTypes(generic[1]);
+        return object.startsWith("map<")?args[1]??"any":args[0]??"any";
+      }
+      return object==="string"?"string":"any";
+    }
+    if(node.type==="Member"){
+      const object=this.expressionShallow(node.object,params,ownerClassName,seen);
+      if(object==="string"&&node.property==="length")return"number";
+      if((object==="array"||object==="list"||object.startsWith?.("array<")||object.startsWith?.("list<"))&&node.property==="length")return"number";
+      if((object==="map"||object==="Map"||object.startsWith?.("map<"))&&["size","length"].includes(node.property))return"number";
+      if(this.classes.has(object))return this.classFieldType(object,node.property);
+      return"any";
+    }
+    if(node.type==="Call"){
+      if(node.callee?.type==="Variable"){
+        const value=this.global.get(node.callee.name);
+        if(value?.kind==="class")return value.node.name;
+        if(value?.kind==="function"){
+          const fn=value.node,ret=fn.returnType??this.functionReturns.get(fn)??"any";
+          return fn.async?"task<"+ret+">":ret;
+        }
+      }
+      if(node.callee?.type==="Member"){
+        const receiver=this.expressionShallow(node.callee.object,params,ownerClassName,seen);
+        const method=this.findClassMethod(receiver,node.callee.property);
+        if(method){
+          const ret=method.returnType??this.functionReturns.get(method)??"any";
+          return method.async?"task<"+ret+">":ret;
+        }
+        const builtin=this.builtinMethod(receiver,node.callee.property);
+        if(builtin)return builtin.node.returnType??"any";
+      }
+      return"any";
+    }
+    return"any";
   }
   expression(n,scope,ctx){
     switch(n.type){
