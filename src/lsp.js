@@ -236,8 +236,8 @@ export function createLanguageServer(input,output){
         if(separator<0){if(buffer.length>MAX_HEADER_BYTES)buffer=Buffer.alloc(0);return;}
         if(separator>MAX_HEADER_BYTES){buffer=buffer.subarray(separator+4);continue;}
         const header=buffer.subarray(0,separator).toString("ascii");
-        const lengthHeaders=header.split("\\r\\n").filter(line=>/^Content-Length\\s*:/i.test(line));
-        const match=lengthHeaders.length===1?lengthHeaders[0].match(/^Content-Length\\s*:\\s*(\\d+)\\s*$/i):null;
+        const lengthHeaders=header.split("\r\n").filter(line=>/^Content-Length\s*:/i.test(line));
+        const match=lengthHeaders.length===1?lengthHeaders[0].match(/^Content-Length\s*:\s*(\d+)\s*$/i):null;
         if(!match){buffer=buffer.subarray(separator+4);continue;}
         expectedLength=Number(match[1]);
         buffer=buffer.subarray(separator+4);
