@@ -197,3 +197,34 @@ test("functions that always throw infer never rather than null",()=>{
   ].join("\n");
   assert.equal(check(source).ok,true);
 });
+
+test("checks every possible union operand pair for comparisons",()=>{
+  const source=[
+    "fn maybe(flag: boolean): number | string",
+    "  if flag then",
+    "    return 1",
+    "  else",
+    '    return "one"',
+    "  end",
+    "end",
+    "value mixed: number | string := maybe(true)",
+    "speak mixed < 5"
+  ].join("\n");
+  assert.throws(()=>check(source),/Cannot compare incompatible operand types number \| string and number/);
+});
+
+test("infers all possible results of overloaded string and numeric addition",()=>{
+  const safe=[
+    "fn maybe(flag: boolean): number | string",
+    "  if flag then",
+    "    return 1",
+    "  else",
+    '    return "one"',
+    "  end",
+    "end",
+    "value mixed: number | string := maybe(true)",
+    "value result: number | string := mixed + 1"
+  ].join("\n");
+  assert.equal(check(safe).ok,true);
+  assert.throws(()=>check(safe.replace("number | string := mixed + 1","number := mixed + 1")),/Cannot assign number \| string to number/);
+});
