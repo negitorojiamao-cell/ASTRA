@@ -209,6 +209,7 @@ export class VirtualMachine {
     let iterators=new Map(),pc=options.entry??0,steps=0,activeCode=code;
     const functionRoot=Boolean(options.functionRoot),asyncMode=Boolean(options.asyncMode);
     const frames=[],handlers=[];
+    let pendingAbort=null;
     const pop=()=>{
       if(!stack.length){
         const pcNow=pc-1,history=activeCode.slice(Math.max(0,pcNow-5),pcNow+1).map(item=>item.op).join(" -> ");
@@ -236,10 +237,11 @@ export class VirtualMachine {
       throw new Error("ASTRA VM: unknown variable '"+name+"'");
     };
     while(pc<activeCode.length){
-      throwIfAborted(this.signal,"ASTRA VM");
       steps++;this.budget.steps++;if(this.budget.steps>this.budget.maxSteps)throw new Error("ASTRA VM: instruction limit exceeded");
       const instruction=activeCode[pc++],a=instruction.args;
-      try{switch(instruction.op){
+      try{
+        if(!pendingAbort)throwIfAborted(this.signal,"ASTRA VM");
+        switch(instruction.op){
         case "CONST":stack.push(a[0]);break;
         case "LOAD":stack.push(get(a[0]));break;
         case "DECLARE":define(a[0],pop());break;
@@ -374,7 +376,7 @@ export class VirtualMachine {
           scopes=[...fn.closureScopes,scope];iterators=new Map();activeCode=fn.code??activeCode;pc=fn.entry;break;
         }
         case "IMPORT":{const imported=asyncMode?yield this.importModuleAsync(a[0]):this.importModule(a[0]);define(a[1],imported);break;}
-        case "TRY_BEGIN":handlers.push({catchPc:a[0],stackDepth:stack.length,scopes:scopes.slice(),iterators:new Map(iterators),frameDepth:frames.length,code:activeCode});break;
+        case "TRY_BEGIN":case "TRY_BEGIN_FINALLY":handlers.push({catchPc:a[0],stackDepth:stack.length,scopes:scopes.slice(),iterators:new Map(iterators),frameDepth:frames.length,code:activeCode,cancellationFinalizer:instruction.op==="TRY_BEGIN_FINALLY"});break;
         case "TRY_END":{const active=handlers[handlers.length-1];if(!active||active.frameDepth!==frames.length)throw new Error("ASTRA VM: exception handler stack mismatch");handlers.pop();break;}
         case "AWAIT":{
           const pending=pop();
@@ -383,7 +385,7 @@ export class VirtualMachine {
           else stack.push(pending);
           break;
         }
-        case "THROW":throw new BytecodeThrown(pop());
+        case "THROW":{const value=pop();if(value?.kind==="bytecode-abort")throw value.error;throw new BytecodeThrown(value);}
         case "RETURN":{
           const value=pop();
           if(!frames.length){if(functionRoot)return value;throw new Error("ASTRA VM: RETURN outside a function");}
@@ -395,9 +397,13 @@ export class VirtualMachine {
         case "HALT":if(frames.length)throw new Error("ASTRA VM: HALT inside a function");return{stack,environment:rootScope,steps};
         default:throw new Error("ASTRA VM: unknown opcode "+instruction.op);
       }}catch(error){
+        const cancellation=error?.name==="AbortError";
         let handlerIndex=-1;
-        for(let i=handlers.length-1;i>=0;i--)if(handlers[i].frameDepth<=frames.length){handlerIndex=i;break;}
+        for(let i=handlers.length-1;i>=0;i--){
+          if(handlers[i].frameDepth<=frames.length&&(!cancellation||handlers[i].cancellationFinalizer)){handlerIndex=i;break;}
+        }
         if(handlerIndex>=0){
+          if(cancellation)pendingAbort=error;
           const handler=handlers[handlerIndex];
           while(frames.length>handler.frameDepth){
             const frame=frames.pop();this.budget.callDepth--;
@@ -405,9 +411,10 @@ export class VirtualMachine {
           }
           handlers.length=handlerIndex;
           stack.length=handler.stackDepth;scopes=handler.scopes;iterators=handler.iterators;activeCode=handler.code;
-          stack.push(error instanceof BytecodeThrown?error.value:String(error?.message??error));
+          stack.push(cancellation?{kind:"bytecode-abort",error}:error instanceof BytecodeThrown?error.value:String(error?.message??error));
           pc=handler.catchPc;
         }else{
+          if(pendingAbort&&error!==pendingAbort)pendingAbort=null;
           while(frames.length){frames.pop();this.budget.callDepth--;}
           const source=instruction.source;
           if(source&&!error.astDiagnostic){
