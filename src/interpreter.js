@@ -250,7 +250,17 @@ export class Interpreter {
     const name=match[1],inner=match[2];
     const builtins=["number","string","boolean","null","array","list","map","function","any","task","promise","Map"];
     if(generics.has(name)){
-      if(bindings.has(name)&&bindings.get(name)!==actual&&bindings.get(name)!=="any")throw new Error("Generic type "+name+" inferred as both "+bindings.get(name)+" and "+actual);
+      const previous=bindings.get(name);
+      if(previous&&previous!==actual&&previous!=="any"){
+        // Keep the wider existing class type when the new argument is a subclass.
+        if(value?.kind==="instance"&&this.isSubclass(value.klass,previous))return;
+        // Widen a previously inferred subclass when the new argument is its parent.
+        const previousClass=this.env.has(previous)?this.env.get(previous):null;
+        if(previousClass?.kind==="class"&&this.isSubclass(previousClass,actual)){
+          bindings.set(name,actual);return;
+        }
+        throw new Error("Generic type "+name+" inferred as both "+previous+" and "+actual);
+      }
       bindings.set(name,actual);
       return;
     }
