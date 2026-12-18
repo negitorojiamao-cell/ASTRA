@@ -43,7 +43,7 @@ The interpreter is the reference runtime. The bytecode VM is an independent exec
 1. The interpreter is the semantic reference. A VM implementation change must include a parity test for every affected shared construct.
 2. The VM must reject unsupported syntax during compilation. Its supported subset must not be described as the full language.
 3. The bytecode validator is a format and structural validation layer, not a security sandbox for hostile programs.
-4. Project file and package paths must remain inside their declared project/package boundaries after path and symlink resolution.
+4. Project file and package paths must remain inside their declared project/package boundaries after path and symlink resolution. Package trees must contain only regular files and directories; symlinks and special filesystem entries are rejected.
 5. Static checking is best-effort. Runtime validation remains required; a successful `astra check` is not a proof of program safety or correctness.
 6. An `AbortSignal` may be supplied as the interpreter or VM constructor's `signal` option. Cancellation is cooperative at AST-node or bytecode-instruction boundaries and is propagated to nested language functions and modules. It does not forcibly interrupt pending native I/O or arbitrary host promises.
 7. Optimizations must preserve observable output and runtime failure behavior. Each optimization needs tests against both the interpreter and unoptimized VM.
@@ -76,7 +76,8 @@ cannot be forcibly interrupted unless that operation supports its own cancellati
 - Shared interpreter/VM behavior should use differential output and error tests, including mutable state, closures, loops and cancellation.
 - Optimizer tests should compare optimized VM output and failures with the unoptimized VM and interpreter.
 - Runtime cancellation tests should cover both root execution and nested asynchronous language functions.
-- Package tests should cover version constraints, transitive graphs, lockfile integrity, rollback and path escapes.
+- Package tests should cover strict semantic-version grammar and range edges, transitive graphs, lockfile integrity, rollback, symlinks, special filesystem entries and path escapes.
+- LSP tests should cover monotonic document versions, malformed/oversized headers and message-body bounds.
 - CI success is evidence only for the executed test corpus; it is not a formal proof.
 
 ## Refactoring direction
