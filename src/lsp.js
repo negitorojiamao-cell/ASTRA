@@ -13,7 +13,8 @@ const KEYWORDS=[
 ];
 const TYPES=["number","string","boolean","null","array","array<T>","map<K, V>","function","task<T>","any"];
 const MODULES=["std/math","std/text","std/array","std/random","std/sequence","std/json","std/async","std/test","std/fs","std/path","std/time","std/http","std/csv"];
-const BUILTINS=["abs","floor","ceil","round","sqrt","sin","cos","tan","log","exp","min","max","pow","length","upper","lower","trim","contains","split","join","push","pop","sort","reverse","range","random","integer","sleep","resolve","assert","equal","notEqual","deepEqual","fail"];
+const BUILTINS=["abs","floor","ceil","round","sqrt","sin","cos","tan","log","exp","min","max","pow","length","upper","lower","trim","contains","split","join","push","pop","sort","reverse","range","random","integer","uniform","randrange","choice","choices","shuffle","sample","seed","sleep","resolve","assert","equal","notEqual","deepEqual","fail"];
+const RANDOM_MODULE_MEMBERS=["random","integer","uniform","randrange","choice","choices","shuffle","sample","seed"];
 const WORD_DOCS={
   value:"Declares a mutable variable. Example: value count: number := 1.",
   const:"Declares an immutable binding.",
@@ -122,7 +123,7 @@ function analyzeDocument(doc){
 function completionItems(doc,position,allDocuments){
   const offset=sourcePosition(doc.text,position),before=doc.text.slice(0,offset);
   const member=before.match(/\b([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)?$/);
-  if(member){const target=importedDocument(doc,member[1],allDocuments);if(target){const prefix=member[2]??"";return target.symbols.filter(s=>s.node?.exported&&s.name.toLowerCase().startsWith(prefix.toLowerCase())).map(s=>({label:s.name,kind:KIND[s.type]??6,detail:s.detail})).slice(0,200);}}
+  if(member){const target=importedDocument(doc,member[1],allDocuments);if(target){const prefix=member[2]??"";return target.symbols.filter(s=>s.node?.exported&&s.name.toLowerCase().startsWith(prefix.toLowerCase())).map(s=>({label:s.name,kind:KIND[s.type]??6,detail:s.detail})).slice(0,200);}const imported=doc.symbols.find(s=>s.type==="Import"&&s.name===member[1]&&s.node?.source==="std/random");if(imported){const prefix=member[2]??"";return RANDOM_MODULE_MEMBERS.filter(name=>name.toLowerCase().startsWith(prefix.toLowerCase())).map(label=>({label,kind:3,detail:"std/random function"}));}}
   const match=before.match(/[A-Za-z_][A-Za-z0-9_]*$/),prefix=match?match[0]:"";
   const candidates=[
     ...KEYWORDS.map(label=>({label,kind:14,detail:"ASTRA keyword"})),
