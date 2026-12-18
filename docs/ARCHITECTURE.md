@@ -13,7 +13,7 @@ src/lexer.js -> src/parser.js -> Program AST
                               v          v
                      src/typechecker.js  src/interpreter.js
 
-Program AST -> src/bytecode.js -> validated stack bytecode -> VirtualMachine
+Program AST -> src/bytecode-compiler.js -> bytecode-validator.js -> VirtualMachine
                                          |
                                          v
                                   src/optimizer.js
@@ -28,7 +28,9 @@ The interpreter is the reference runtime. The bytecode VM is an independent exec
 | Front end | `src/lexer.js`, `src/parser.js` | Tokens, syntax and source locations |
 | Static analysis | `src/typechecker.js` | Best-effort type compatibility and diagnostics |
 | Interpreter | `src/interpreter.js` | Reference language semantics and runtime values |
-| Bytecode VM | `src/bytecode.js` | Compiler, validator and VM runtime (currently co-located) |
+| Bytecode compiler | `src/bytecode-compiler.js` | AST-to-stack-bytecode compiler |
+| Bytecode validator | `src/bytecode-validator.js` | Opcode, metadata, control-flow and stack validation |
+| Bytecode VM facade/runtime | `src/bytecode.js` | Stable public exports and VM execution runtime |
 | Optimization | `src/optimizer.js` | Optional conservative bytecode constant folding |
 | Modules | `src/stdlib.js`, `src/package-manager.js` | Built-ins, local modules and package integrity |
 | Editor services | `src/lsp.js`, `launcher/Program.cs` | Stdio LSP and Windows editor/launcher |
