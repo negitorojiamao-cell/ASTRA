@@ -91,6 +91,10 @@ test("type checker accepts the global random function",()=>{
   const result=new TypeChecker().check(parse("value sample: number := random()"));
   assert.equal(result.ok,true);
 });
+test("global random cannot be redeclared",()=>assert.throws(
+  ()=>new TypeChecker().check(parse("value random := 1")),
+  /Duplicate declaration random/
+));
 test("supports async functions and await",async()=>assert.deepEqual(await execute(
   'async fn getValue(): number\nreturn 42\nend\nspeak await getValue()'
 ),[42]));
