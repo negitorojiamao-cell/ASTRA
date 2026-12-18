@@ -18,6 +18,8 @@
 - Hoist top-level functions, classes, type aliases and imports consistently in the interpreter and bytecode compiler, with parent-first initialization for top-level class hierarchies.
 
 ### Changed
+- Treat catch bindings as dynamic values instead of assuming strings; explicit thrown payloads retain their original runtime values.
+- Validate exception-handler state through bytecode control flow, including branch merges and handler cleanup before return/HALT.
 - Add flow-sensitive nullable-union narrowing for `== null` / `!= null` guards and safe short-circuit `and` / `or` combinations; writes, calls and `await` conservatively invalidate facts.
 - Infer function return unions from all return paths, include null for possible fallthrough, infer never for non-returning functions, and resolve recursive/forward-referenced top-level functions and long method call chains with per-function fixed-point passes.
 - Enforce class inheritance acyclicity and method override contracts, including contravariant parameters, covariant returns, optional-argument compatibility and async-modifier preservation.
