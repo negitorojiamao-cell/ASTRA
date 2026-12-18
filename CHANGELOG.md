@@ -1,19 +1,23 @@
 ## [Unreleased] — reliability and documentation alignment
 
 ### Added
-- Add deterministic generated arithmetic programs to compare interpreter and VM results.
+- Add deterministic generated arithmetic programs to compare interpreter, VM and optimized VM results.
+- Add malformed-source and malformed-bytecode fuzz cases with deterministic seeds.
+- Split the bytecode compiler, validator and VM runtime into dedicated modules while preserving the public `src/bytecode.js` facade.
+- Bundle Node.js 22 x64 and its license notices in the official Windows ZIP; validate the GUI and CLI launchers without Node.js on `PATH`.
+- Add optional Authenticode signing for tagged releases when certificate secrets are configured.
 - Add shared-subset conformance tests that compare interpreter, VM and optimized VM output and runtime failures.
 - Add architecture notes and a CI check for stale or contradictory language-specification claims.
 - Publish version-tagged Windows ZIP releases with SHA-256 checksums.
 
 ### Changed
-- Add limited flow-sensitive null-guard narrowing for union-typed variables; assignments invalidate the active narrowing.
+- Add flow-sensitive nullable-union narrowing for `== null` / `!= null` guards and safe short-circuit `and` / `or` combinations; writes, calls and `await` conservatively invalidate facts.
 - Align English/Japanese language specifications and the roadmap with implemented LSP, local semver ranges and optional bytecode constant folding.
 - Mark package metadata as `UNLICENSED` until the repository owner chooses an explicit reuse license.
 - Clarify ASTRA's current project focus and distinguish main-branch development snapshots from tagged releases.
 
 ### Still open
-- A formally sound static type system, long-running property-based fuzz campaigns, complete interpreter/VM parity, remote package registry and package signing remain future work.
+- A formally sound static type system, long-running property-based fuzz campaigns, complete interpreter/VM parity, remote package registry, package signature verification and long-running fuzz campaigns remain future work.
 
 ## [Unreleased] — interactive debugger
 
