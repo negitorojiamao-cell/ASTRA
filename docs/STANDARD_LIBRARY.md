@@ -39,8 +39,15 @@ Functions:
 
 - `random()` returns a pseudo-random number in the range [0, 1).
 - `integer(min, max)` returns a pseudo-random integer in the inclusive range.
+- `uniform(a, b)` returns a floating-point value between a and b.
+- `randrange(stop)` / `randrange(start, stop, step?)` chooses an integer from a range; stop is excluded.
+- `choice(array)` chooses one array item.
+- `choices(array, count?)` chooses items with replacement and returns an array.
+- `shuffle(array)` shuffles an array in place.
+- `sample(array, count)` chooses distinct items and returns a new array.
+- `seed(value)` accepts a safe integer or string and resets the reproducible random sequence.
 
-The global built-in `random()` is also available without importing this module. The random module is not intended for cryptographic use.
+All module functions share one random state. ASTRA uses its own seeded generator, so seeded output is not guaranteed to match Python's sequence. The global `random()` remains independent for backward compatibility. Do not use these functions for cryptographic purposes.
 
 ## std/sequence
 

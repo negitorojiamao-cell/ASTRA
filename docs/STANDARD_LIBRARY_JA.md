@@ -38,8 +38,15 @@ speak math.PI
 
 - `random()`：0以上1未満の疑似乱数を返します。
 - `integer(min, max)`：minからmaxまでを含む整数の疑似乱数を返します。
+- `uniform(a, b)`：aからbまでの範囲の小数を返します。
+- `randrange(stop)`、`randrange(start, stop, step?)`：指定範囲から整数を選びます。stopは含みません。
+- `choice(array)`：配列から1つ選びます。
+- `choices(array, count?)`：重複を許して複数選び、配列で返します。
+- `shuffle(array)`：配列をその場でシャッフルします。
+- `sample(array, count)`：重複なしでcount個を選び、新しい配列で返します。
+- `seed(value)`：整数または文字列のシードを設定し、同じシードから再現可能な乱数列を生成します。
 
-モジュールをimportせずに使える組み込み関数としても `random()` を提供します。暗号用途には使用しないでください。
+モジュール内の関数は同じ乱数状態を共有します。シード指定時のアルゴリズムはASTRA独自であり、Pythonと同じ数列になることは保証しません。モジュールをimportせずに使える組み込み関数 `random()` は従来どおり独立した疑似乱数を返します。暗号用途には使用しないでください。
 
 ## std/sequence — 数列
 

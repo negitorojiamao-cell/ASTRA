@@ -5,6 +5,7 @@ import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
 import { resolveProjectFile, parseCSV, stringifyCSV, httpRequest } from "./stdlib.js";
 import { throwIfAborted, observeTask } from "./runtime-control.js";
+import { createRandomFunctions } from "./random.js";
 
 class Environment {
   constructor(parent=null){this.parent=parent;this.values=new Map();this.types=new Map();this.constants=new Set();}
@@ -408,7 +409,7 @@ export class Interpreter {
     if(source==="std/math"){for(const [n,f] of Object.entries({abs:Math.abs,floor:Math.floor,ceil:Math.ceil,round:Math.round,sqrt:Math.sqrt,sin:Math.sin,cos:Math.cos,tan:Math.tan,log:Math.log,exp:Math.exp}))add(n,1,1,a=>f(this.number(a[0])));for(const [n,f] of Object.entries({min:Math.min,max:Math.max,pow:Math.pow}))add(n,2,2,a=>f(...a.map(v=>this.number(v))));mod.exports.PI=Math.PI;mod.exports.E=Math.E;return mod;}
     if(source==="std/text"){add("length",1,1,a=>String(a[0]).length);add("upper",1,1,a=>String(a[0]).toUpperCase());add("lower",1,1,a=>String(a[0]).toLowerCase());add("trim",1,1,a=>String(a[0]).trim());add("contains",2,2,a=>String(a[0]).includes(String(a[1])));add("split",2,2,a=>String(a[0]).split(String(a[1])));add("join",2,2,a=>{if(!Array.isArray(a[0]))throw new Error("text.join expects an array");return a[0].join(String(a[1]));});return mod;}
     if(source==="std/array"){add("length",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.length expects an array");return a[0].length;});add("push",2,2,a=>{if(!Array.isArray(a[0]))throw new Error("array.push expects an array");this.checkCollectionMutation(a[0],null,a[1]);a[0].push(a[1]);return a[0].length;});add("pop",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.pop expects an array");return a[0].pop();});add("sort",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.sort expects an array");return [...a[0]].sort((x,y)=>typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)));});add("reverse",1,1,a=>{if(!Array.isArray(a[0]))throw new Error("array.reverse expects an array");return [...a[0]].reverse();});return mod;}
-    if(source==="std/random"){return{kind:"module",exports:{random:{kind:"native-function",name:"random",min:0,max:0,fn:()=>Math.random()},integer:{kind:"native-function",name:"integer",min:2,max:2,fn:a=>{const min=this.number(a[0]),max=this.number(a[1]);if(!Number.isInteger(min)||!Number.isInteger(max)||max<min)throw new Error("random.integer expects integer min <= max");return Math.floor(Math.random()*(max-min+1))+min;}}}};}
+    if(source==="std/random"){return{kind:"module",exports:createRandomFunctions((name,min,max,fn)=>({kind:"native-function",name:"random."+name,min,max,fn}),value=>this.number(value),"random")};}
     if(source==="std/json"){
       const toAstra=value=>{
         if(Array.isArray(value))return value.map(toAstra);

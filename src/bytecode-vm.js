@@ -8,6 +8,7 @@ import { BytecodeCompiler } from "./bytecode-compiler.js";
 import { Interpreter } from "./interpreter.js";
 import { validateBytecode } from "./bytecode-validator.js";
 import { throwIfAborted, observeTask } from "./runtime-control.js";
+import { createRandomFunctions } from "./random.js";
 
 const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));return rel===""||(!rel.startsWith(".."+sep)&&rel!==".."&&!isAbsolute(rel));};
 const splitVMUnionTypes=source=>{const out=[];let angle=0,round=0,start=0;for(let i=0;i<source.length;i++){const c=source[i];if(c==="<")angle++;else if(c===">")angle--;else if(c==="(")round++;else if(c===")")round--;else if(c==="|"&&angle===0&&round===0){out.push(source.slice(start,i).trim());start=i+1;}}out.push(source.slice(start).trim());return out;};
@@ -576,8 +577,7 @@ export class VirtualMachine {
       return module;
     }
     if(source==="std/random"){
-      add("random",0,0,()=>Math.random());
-      add("integer",2,2,args=>{const min=number(args[0]),max=number(args[1]);if(!Number.isInteger(min)||!Number.isInteger(max)||max<min)throw new Error("ASTRA VM: random.integer expects integer min <= max");return Math.floor(Math.random()*(max-min+1))+min;});
+      for(const [name,fn] of Object.entries(createRandomFunctions((name,min,max,fn)=>({kind:"bytecode-native-function",name:"std/random."+name,min,max,fn}),number,"ASTRA VM random"))){module.exports.set(name,fn);}
       return module;
     }
     if(source==="std/sequence"){

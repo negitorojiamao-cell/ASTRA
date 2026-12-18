@@ -1,5 +1,7 @@
 ## [Unreleased] — reliability and documentation alignment
 
+- Expanded `std/random` with Python-style `uniform`, `randrange`, `choice`, `choices`, `shuffle`, `sample`, and reproducible `seed` support across the interpreter and bytecode VM.
+
 - Added a global `random()` built-in to the interpreter and bytecode VM, with static type information and regression coverage.
 
 ### Added
