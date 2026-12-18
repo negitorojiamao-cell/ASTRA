@@ -662,10 +662,10 @@ export class TypeChecker {
       case "Super":return ctx.superType??"any";
       case "Await":{
         const awaited=this.expression(n.value,scope,ctx);
-        // A called closure may mutate any captured binding, so discard all flow facts.
-        ctx.narrowings?.clear();
         const t=this.canonical(this.typeName(awaited));
         const match=t.match(/^(?:task|promise)<(.+)>$/);
+        // Only an actual/dynamic task or an effectful operand can mutate captured bindings.
+        if(match||t==="any"||this.conditionMayMutate(n.value))ctx.narrowings?.clear();
         // Runtime await returns non-task values unchanged, so preserve their static type.
         return match?match[1]:t;
       }
