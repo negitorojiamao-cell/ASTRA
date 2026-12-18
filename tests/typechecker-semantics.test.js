@@ -143,3 +143,57 @@ test("method overrides preserve optional arity and async behavior",()=>{
   ].join("\n");
   assert.throws(()=>check(asyncMismatch),/must preserve the async modifier/);
 });
+
+test("infers union return types across branches",()=>{
+  const source=[
+    "fn lookup(found: boolean)",
+    "  if found then",
+    "    return 42",
+    "  else",
+    '    return "missing"',
+    "  end",
+    "end",
+    "value result: number | string := lookup(true)"
+  ].join("\n");
+  assert.equal(check(source).ok,true);
+  assert.throws(()=>check(source.replace("number | string","number")),/Cannot assign number \| string to number/);
+});
+
+test("includes implicit null in return inference when a function can fall through",()=>{
+  const source=[
+    "fn maybe(flag: boolean)",
+    "  if flag then",
+    "    return 42",
+    "  end",
+    "end",
+    "value result: number | null := maybe(true)"
+  ].join("\n");
+  assert.equal(check(source).ok,true);
+  assert.throws(()=>check(source.replace("number | null","number")),/Cannot assign number \| null to number/);
+});
+
+test("infers forward-referenced function returns before checking call sites",()=>{
+  const source=[
+    "fn caller(input: number)",
+    "  return later(input)",
+    "end",
+    "fn later(input: number)",
+    "  return input + 1",
+    "end",
+    "value result: number := caller(1)"
+  ].join("\n");
+  assert.equal(check(source).ok,true);
+  assert.throws(()=>check(source.replace("value result: number","value result: string")),/Cannot assign number to string/);
+});
+
+test("functions that always throw infer never rather than null",()=>{
+  const source=[
+    "fn fail()",
+    '  throw "failure"',
+    "end",
+    "fn use(): number",
+    "  return fail()",
+    "end"
+  ].join("\n");
+  assert.equal(check(source).ok,true);
+});
