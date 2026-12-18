@@ -1,6 +1,9 @@
 import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
 import { TypeChecker } from "./typechecker.js";
+import { readdirSync, readFileSync, lstatSync } from "node:fs";
+import { dirname, extname, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const KEYWORDS=[
   "value","const","speak","if","then","else","end","while","do","true","false",
@@ -26,6 +29,10 @@ const DECLARATIONS=new Set(["Declare","Function","Class","TypeAlias","Import"]);
 const KIND={Declare:13,Function:12,Class:5,TypeAlias:25,Import:2};
 const MAX_HEADER_BYTES=16*1024;
 const MAX_BODY_BYTES=8*1024*1024;
+const MAX_WORKSPACE_FILES=1000;
+const MAX_WORKSPACE_FILE_BYTES=512*1024;
+const MAX_WORKSPACE_TOTAL_BYTES=16*1024*1024;
+const SKIP_WORKSPACE_DIRS=new Set([".git","node_modules",".astra","dist","coverage",".cache"]);
 
 function zeroPosition(node){
   return {line:Math.max(0,(node.line??1)-1),character:Math.max(0,(node.column??1)-1)};
@@ -77,7 +84,7 @@ function currentWord(text,position){
   let start=character,end=character;
   while(start>0&&/[A-Za-z0-9_]/.test(line[start-1]))start--;
   while(end<line.length&&/[A-Za-z0-9_]/.test(line[end]))end++;
-  return {word:line.slice(start,end),line,start,end};
+  return {word:line.slice(start,end),line,start,end,lineIndex:Math.max(0,Math.min(position?.line??0,lines.length-1))};
 }
 function diagnostic(message,code){
   let line=1,column=1,text=String(message);
@@ -108,11 +115,14 @@ function analyzeDocument(doc){
     try{if(!tokens.length)tokens=new Lexer(doc.text).scan();}catch{}
     diagnostics.push(diagnostic(error.message,"ASTRA_SYNTAX"));
   }
+  if(ast)diagnostics.push(...duplicateImportDiagnostics(ast,doc.text));
   doc.ast=ast;doc.tokens=tokens;doc.symbols=symbols;doc.diagnostics=diagnostics;
   return diagnostics;
 }
-function completionItems(doc,position){
+function completionItems(doc,position,allDocuments){
   const offset=sourcePosition(doc.text,position),before=doc.text.slice(0,offset);
+  const member=before.match(/\\b([A-Za-z_][A-Za-z0-9_]*)\\.([A-Za-z_][A-Za-z0-9_]*)?$/);
+  if(member){const target=importedDocument(doc,member[1],allDocuments);if(target){const prefix=member[2]??"";return target.symbols.filter(s=>s.node?.exported&&s.name.toLowerCase().startsWith(prefix.toLowerCase())).map(s=>({label:s.name,kind:KIND[s.type]??6,detail:s.detail})).slice(0,200);}}
   const match=before.match(/[A-Za-z_][A-Za-z0-9_]*$/),prefix=match?match[0]:"";
   const candidates=[
     ...KEYWORDS.map(label=>({label,kind:14,detail:"ASTRA keyword"})),
@@ -126,21 +136,24 @@ function completionItems(doc,position){
   for(const item of candidates)if(item.label.toLowerCase().startsWith(prefix.toLowerCase())&&!unique.has(item.label))unique.set(item.label,item);
   return [...unique.values()].slice(0,200);
 }
-function hoverInfo(doc,position){
-  const {word}=currentWord(doc.text,position);
+function hoverInfo(doc,position,allDocuments){
+  const info=currentWord(doc.text,position),word=info.word;
   if(!word)return null;
+  const member=info.line.slice(0,info.start).match(/\\b([A-Za-z_][A-Za-z0-9_]*)\\.\\s*$/);
+  if(member){const target=importedDocument(doc,member[1],allDocuments);const exported=target?.symbols.find(s=>s.name===word&&s.node?.exported);if(exported)return {contents:{kind:"markdown",value:"**"+exported.detail+"**\\n\\nExported by `"+target.uri+"`."},range:{start:{line:info.lineIndex,character:info.start},end:{line:info.lineIndex,character:info.end}}};}
   const symbol=[...doc.symbols].reverse().find(item=>item.name===word);
   if(symbol)return {contents:{kind:"markdown",value:"**"+symbol.detail+"**\n\nDefined in this document."},range:symbol.range};
   if(WORD_DOCS[word])return {contents:{kind:"markdown",value:"**"+word+"**\n\n"+WORD_DOCS[word]}};
   if(TYPES.includes(word))return {contents:{kind:"markdown",value:"ASTRA type: "+word}};
   return null;
 }
-function definitionLocation(doc,position){
-  const {word}=currentWord(doc.text,position);
-  if(!word)return null;
-  const symbol=[...doc.symbols].reverse().find(item=>item.name===word);
-  if(!symbol)return null;
-  return {uri:doc.uri,range:symbol.selectionRange};
+function definitionLocation(doc,position,allDocuments){
+  const info=currentWord(doc.text,position),word=info.word;if(!word)return null;
+  const member=info.line.slice(0,info.start).match(/\\b([A-Za-z_][A-Za-z0-9_]*)\\.\\s*$/);
+  if(member){const target=importedDocument(doc,member[1],allDocuments);const exported=target?.symbols.find(s=>s.name===word&&s.node?.exported);if(exported)return {uri:target.uri,range:exported.selectionRange};}
+  const imported=doc.symbols.find(s=>s.type==="Import"&&s.name===word);
+  if(imported){const target=importedDocument(doc,word,allDocuments);if(target){const first=target.symbols.find(s=>s.node?.exported);return {uri:target.uri,range:first?.selectionRange??{start:{line:0,character:0},end:{line:0,character:0}}};}}
+  const symbol=[...doc.symbols].reverse().find(s=>s.name===word);return symbol?{uri:doc.uri,range:symbol.selectionRange}:null;
 }
 function documentSymbols(doc){
   return doc.symbols.map(symbol=>({
@@ -149,9 +162,74 @@ function documentSymbols(doc){
   }));
 }
 
+function uriToPath(uri){try{return fileURLToPath(uri);}catch{return null;}}
+function workspaceFileUri(docUri,source,allDocuments){
+  if(typeof source!=="string"||source.startsWith("std/"))return null;
+  const file=uriToPath(docUri);if(!file)return null;
+  const target=resolve(dirname(file),source),candidates=extname(target)?[target]:[target,target+".astra",resolve(target,"index.astra")];
+  for(const candidate of candidates){const uri=pathToFileURL(candidate).href;if(allDocuments.has(uri))return uri;}
+  return pathToFileURL(candidates[0]).href;
+}
+function importedDocument(doc,alias,allDocuments){
+  const imported=doc.symbols.find(s=>s.type==="Import"&&s.name===alias);if(!imported)return null;
+  const uri=workspaceFileUri(doc.uri,imported.node.source,allDocuments);return uri?allDocuments.get(uri)??null:null;
+}
+function scanWorkspace(roots){
+  const index=new Map();let totalBytes=0;
+  for(const rootUri of roots){
+    const root=uriToPath(rootUri);if(!root)continue;
+    function visit(directory){
+      if(index.size>=MAX_WORKSPACE_FILES||totalBytes>=MAX_WORKSPACE_TOTAL_BYTES)return;
+      let entries;try{entries=readdirSync(directory,{withFileTypes:true});}catch{return;}
+      for(const entry of entries){
+        if(index.size>=MAX_WORKSPACE_FILES||totalBytes>=MAX_WORKSPACE_TOTAL_BYTES)return;
+        if(entry.isDirectory()){if(!SKIP_WORKSPACE_DIRS.has(entry.name)&&!entry.name.startsWith("."))visit(resolve(directory,entry.name));continue;}
+        if(!entry.isFile()||!entry.name.toLowerCase().endsWith(".astra"))continue;
+        const file=resolve(directory,entry.name),uri=pathToFileURL(file).href;
+        try{const stat=lstatSync(file);if(!stat.isFile()||stat.size>MAX_WORKSPACE_FILE_BYTES||totalBytes+stat.size>MAX_WORKSPACE_TOTAL_BYTES)continue;
+          const text=readFileSync(file,"utf8");totalBytes+=Buffer.byteLength(text,"utf8");
+          const doc={uri,text,version:0,ast:null,tokens:[],symbols:[],diagnostics:[],workspaceIndexed:true};analyzeDocument(doc);index.set(uri,doc);
+        }catch{}
+      }
+    }
+    visit(root);
+  }
+  return index;
+}
+function workspaceSymbols(query,allDocuments){
+  const needle=String(query??"").toLowerCase(),items=[];
+  for(const doc of allDocuments.values())for(const symbol of doc.symbols){if(!needle||symbol.name.toLowerCase().includes(needle)){items.push({name:symbol.name,kind:KIND[symbol.type]??13,containerName:symbol.uri,location:{uri:symbol.uri,range:symbol.selectionRange}});if(items.length>=500)return items;}}
+  return items;
+}
+function importedAliasAt(doc,position){
+  const info=currentWord(doc.text,position);
+  if(doc.symbols.some(s=>s.type==="Import"&&s.name===info.word))return info.word;
+  const member=info.line.slice(0,info.start).match(/\\b([A-Za-z_][A-Za-z0-9_]*)\\.\\s*$/);
+  return member&&doc.symbols.some(s=>s.type==="Import"&&s.name===member[1])?member[1]:null;
+}
+function aliasRenameEdits(doc,alias,newName){
+  const edits=[];
+  for(let i=0;i<doc.tokens.length;i++){const token=doc.tokens[i];if(token.type!=="IDENT"||token.value!==alias)continue;
+    if(doc.tokens[i-1]?.value!=="as"&&doc.tokens[i+1]?.value!==".")continue;
+    edits.push({range:{start:{line:token.line-1,character:token.column-1},end:{line:token.line-1,character:token.column-1+alias.length}},newText:newName});
+  }
+  return edits;
+}
+function duplicateImportDiagnostics(ast,source){
+  const seen=new Set(),out=[];for(const node of ast?.body??[]){if(node.type!=="Import")continue;const key=node.source+"\\0"+node.name;if(seen.has(key)){out.push({range:rangeFor(node,node.name,source),severity:2,code:"ASTRA_DUPLICATE_IMPORT",source:"ASTRA",message:"Duplicate import declaration '"+node.name+"'."});}else seen.add(key);}return out;
+}
+function duplicateImportCodeActions(doc,range){
+  const lines=doc.text.split("\\n"),seen=new Set(),edits=[];
+  for(let line=0;line<lines.length;line++){const match=lines[line].match(/^\\s*import\\s+"([^"]+)"\\s+as\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*$/);if(!match)continue;const key=match[1]+"\\0"+match[2];if(seen.has(key)){if(!range||(line>=range.start.line&&line<=range.end.line))edits.push({range:{start:{line,character:0},end:{line,character:lines[line].length}},newText:""});}else seen.add(key);}
+  return edits.length?[{title:"Remove duplicate ASTRA imports",kind:"quickfix",edit:{changes:{[doc.uri]:edits}}}]:[];
+}
+
 export function createLanguageServer(input,output){
   const documents=new Map();
+  let workspaceRoots=[],workspaceIndex=new Map();
   let buffer=Buffer.alloc(0),expectedLength=null,shutdown=false,disposed=false;
+  function refreshWorkspace(){workspaceIndex=scanWorkspace(workspaceRoots);}
+  function allDocuments(){const all=new Map(workspaceIndex);for(const [uri,doc] of documents)all.set(uri,doc);return all;}
   function send(message){
     const body=Buffer.from(JSON.stringify(message),"utf8");
     output.write(Buffer.from("Content-Length: "+body.length+"\r\n\r\n","ascii"));
@@ -164,24 +242,35 @@ export function createLanguageServer(input,output){
     notify("textDocument/publishDiagnostics",{uri:doc.uri,version:doc.version,diagnostics:analyzeDocument(doc)});
   }
   function document(uri){
-    return documents.get(uri)??{uri,text:"",version:0,ast:null,symbols:[],diagnostics:[]};
+    return documents.get(uri)??workspaceIndex.get(uri)??{uri,text:"",version:0,ast:null,tokens:[],symbols:[],diagnostics:[]};
   }
   function handle(message){
     const method=message.method,params=message.params??{},id=message.id;
     if(method==="initialize"){
+      workspaceRoots=(params.workspaceFolders??[]).map(folder=>folder?.uri).filter(Boolean);
+      if(!workspaceRoots.length&&params.rootUri)workspaceRoots=[params.rootUri];
+      refreshWorkspace();
       response(id,{
         capabilities:{
           textDocumentSync:1,
           completionProvider:{resolveProvider:false,triggerCharacters:["."]},
           hoverProvider:true,
           definitionProvider:true,
-          documentSymbolProvider:true
+          documentSymbolProvider:true,
+          workspaceSymbolProvider:{resolveProvider:false},
+          referencesProvider:true,
+          renameProvider:{prepareProvider:true},
+          codeActionProvider:{codeActionKinds:["quickfix"]},
+          workspace:{workspaceFolders:{supported:true,changeNotifications:true}}
         },
         serverInfo:{name:"ASTRA Language Server",version:"1.0.0"}
       });
       return;
     }
     if(method==="initialized"||method==="$/setTrace")return;
+    if(method==="workspace/didChangeWorkspaceFolders"){for(const folder of params.event?.removed??[])workspaceRoots=workspaceRoots.filter(uri=>uri!==folder.uri);for(const folder of params.event?.added??[])if(folder?.uri&&!workspaceRoots.includes(folder.uri))workspaceRoots.push(folder.uri);refreshWorkspace();return;}
+    if(method==="workspace/didChangeWatchedFiles"){refreshWorkspace();return;}
+    if(method==="workspace/symbol"){response(id,workspaceSymbols(params.query,allDocuments()));return;}
     if(method==="shutdown"){shutdown=true;response(id,null);return;}
     if(method==="exit"){disposed=true;return;}
     if(method==="textDocument/didOpen"){
@@ -211,20 +300,24 @@ export function createLanguageServer(input,output){
     }
     if(method==="textDocument/completion"){
       const doc=document(params.textDocument?.uri);
-      response(id,{isIncomplete:false,items:completionItems(doc,params.position??{})});return;
+      response(id,{isIncomplete:false,items:completionItems(doc,params.position??{},allDocuments())});return;
     }
     if(method==="textDocument/hover"){
       const doc=document(params.textDocument?.uri);
-      response(id,hoverInfo(doc,params.position??{}));return;
+      response(id,hoverInfo(doc,params.position??{},allDocuments()));return;
     }
     if(method==="textDocument/definition"){
       const doc=document(params.textDocument?.uri);
-      response(id,definitionLocation(doc,params.position??{}));return;
+      response(id,definitionLocation(doc,params.position??{},allDocuments()));return;
     }
     if(method==="textDocument/documentSymbol"){
       const doc=document(params.textDocument?.uri);
       response(id,documentSymbols(doc));return;
     }
+    if(method==="textDocument/codeAction"){const doc=document(params.textDocument?.uri);response(id,duplicateImportCodeActions(doc,params.range));return;}
+    if(method==="textDocument/prepareRename"){const doc=document(params.textDocument?.uri),alias=importedAliasAt(doc,params.position??{});if(!alias){response(id,null);return;}const info=currentWord(doc.text,params.position??{});response(id,{range:{start:{line:info.lineIndex,character:info.start},end:{line:info.lineIndex,character:info.end}},placeholder:info.word||alias});return;}
+    if(method==="textDocument/rename"){const doc=document(params.textDocument?.uri),alias=importedAliasAt(doc,params.position??{}),newName=String(params.newName??"");if(!alias||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(newName)||KEYWORDS.includes(newName)){errorResponse(id,-32602,"Rename is supported for imported module aliases and requires a valid non-keyword identifier.");return;}if(doc.symbols.some(s=>s.name===newName&&s.name!==alias)){errorResponse(id,-32602,"The new name conflicts with an existing declaration.");return;}const edits=aliasRenameEdits(doc,alias,newName);response(id,edits.length?{changes:{[doc.uri]:edits}}:null);return;}
+    if(method==="textDocument/references"){const doc=document(params.textDocument?.uri),alias=importedAliasAt(doc,params.position??{});if(!alias){response(id,[]);return;}const locations=[];for(let i=0;i<doc.tokens.length;i++){const token=doc.tokens[i];if(token.type==="IDENT"&&token.value===alias&&(doc.tokens[i-1]?.value==="as"||doc.tokens[i+1]?.value==="."))locations.push({uri:doc.uri,range:{start:{line:token.line-1,character:token.column-1},end:{line:token.line-1,character:token.column-1+alias.length}}});}response(id,locations);return;}
     if(id!==undefined)errorResponse(id,-32601,"Method not found: "+method);
   }
   function onData(chunk){

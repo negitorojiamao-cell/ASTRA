@@ -180,7 +180,7 @@ The stack bytecode VM has a separate compiler, validator and runtime. It support
 
 ## Editor integration (LSP)
 
-ASTRA includes a stdio Language Server Protocol service. Configure an LSP client to start `node ./bin/astra.js lsp` from the repository root. It currently provides syntax/type diagnostics, basic completion, hover, same-file definition lookup and document symbols. Workspace-wide indexing, cross-file navigation, rename/refactoring and code actions are not implemented yet.
+ASTRA includes a stdio Language Server Protocol service. Configure an LSP client to start `node ./bin/astra.js lsp` from the repository root. It provides syntax/type diagnostics, completion, hover, document symbols, bounded workspace indexing and workspace symbol search. Imports can navigate to exported declarations in local `.astra` files; imported module aliases can be renamed, and duplicate imports have a quick fix. General symbol refactoring and broad code actions remain future work.
 
 ## CLI reference
 

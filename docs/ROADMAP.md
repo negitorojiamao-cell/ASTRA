@@ -11,7 +11,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 - A separate stack bytecode compiler, validator and VM for a documented language subset.
 - Local file modules, local package installation, local transitive dependency resolution and semver range constraints.
 - A CLI, syntax-validating indentation formatter, optional scalar constant-folding optimizer and interactive AST debugger.
-- A stdio LSP service with diagnostics, completion, hover, same-document definition lookup and document symbols.
+- A stdio LSP service with diagnostics, completion, hover, document symbols, bounded workspace indexing, workspace symbol search, import-aware navigation to exported local-module declarations, imported-alias rename and duplicate-import quick fixes.
 - A Windows WinForms editor/launcher; the official ZIP bundles Node.js 22 x64 and source checkouts can fall back to Node.js on PATH.
 - CI on Node.js 18, 20 and 22 across Linux and Windows, with Windows PowerShell 5.1 launcher smoke coverage.
 
@@ -39,7 +39,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 - Cooperative `AbortSignal` cancellation in the interpreter and VM, checked at execution boundaries and propagated to nested language functions and module runtimes. Pending native I/O and arbitrary host promises are not forcibly interrupted.
 - Seeded stateful interpreter/VM/optimized-VM differential fuzzing for mutable variables, arrays, closures, branches and loops.
 - Local package installation rejects symlinks and non-regular filesystem entries, and validates semantic-version prerelease/build identifiers, arbitrary-precision core numbers with bounded token lengths and trailing wildcard placement.
-- An initial stdio LSP implementation with bounded message framing, stale document-version rejection and tests for protocol initialization, diagnostics, completion and same-document navigation.
+- A stdio LSP implementation with bounded message framing, stale document-version rejection, bounded workspace indexing, workspace symbol search, import-aware exported-symbol navigation, imported-module alias rename, duplicate-import quick fixes and protocol regression tests.
 - A scheduled deterministic fuzz workflow runs seeded arithmetic parity, stateful differential programs, malformed-source, opcode and bytecode-operand campaigns. Coverage-guided generation, larger stateful campaigns and runtime fault injection remain future work.
 - A Windows build workflow that compiles and smoke-tests the GUI launcher.
 
@@ -56,7 +56,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 
 ## Remaining developer experience / 残る開発体験の課題
 
-- Extend the LSP with workspace indexing, import-aware cross-file navigation, rename/refactoring and code actions.
+- Extend LSP rename/refactoring from imported module aliases to general symbols with scope-aware reference resolution; add import-aware cross-file references and broader code actions. Workspace indexing, workspace symbol search, exported-member navigation, alias rename and duplicate-import quick fixes are now implemented for indexed local `.astra` files.
 - Add conditional breakpoints, expression evaluation and a graphical debugger.
 - Extend the formatter beyond block indentation and line-ending normalization.
 - Add structured tutorial material and end-to-end examples for modules, packages, async code and the VM.

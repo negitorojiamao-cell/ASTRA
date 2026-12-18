@@ -76,9 +76,9 @@ end
 
 ## Language Server Protocol / 言語サーバー
 
-Start the language server from the project root or configure your editor to launch `node ./bin/astra.js lsp` (or the installed `astra lsp` command) using stdio. The current server supports full-document synchronization, syntax and static-type diagnostics, basic keyword/type/symbol completion, hover details, same-document definition lookup, and document symbols. It does not yet provide workspace-wide indexing, import-aware cross-file navigation, rename/refactoring, or code actions.
+Start the language server from the project root or configure your editor to launch `node ./bin/astra.js lsp` (or the installed `astra lsp` command) using stdio. The server supports full-document synchronization, syntax and static-type diagnostics, keyword/type/symbol completion, hover, document symbols, bounded workspace indexing, workspace symbol search, and import-aware navigation to exported declarations in local `.astra` files. It also supports renaming imported module aliases and a quick fix for duplicate imports. Workspace indexing skips hidden/build/dependency directories, symbolic links, files larger than 512 KiB, and stops at 1,000 files or 16 MiB total. General symbol rename/refactoring, cross-file references and broader code actions remain future work.
 
-エディタ側のLSPクライアントから標準入出力方式で `node ./bin/astra.js lsp`（またはインストール済みの `astra lsp`）を起動します。現時点では全文同期、構文・静的型診断、キーワード・型・識別子補完、ホバー情報、同一ファイル内の定義ジャンプ、ドキュメントシンボルに対応します。ワークスペース全体の索引、importをまたぐ複数ファイル間ジャンプ、リネーム・リファクタリング、コードアクションは未対応です。
+エディタ側のLSPクライアントから標準入出力方式で `node ./bin/astra.js lsp`（またはインストール済みの `astra lsp`）を起動します。全文同期、構文・静的型診断、キーワード・型・識別子補完、ホバー、ドキュメントシンボルに加え、上限付きワークスペース索引、ワークスペースシンボル検索、ローカル `.astra` ファイルのexport宣言へのimport越し定義ジャンプに対応します。import別名のリネームと重複importのクイックフィックスも利用できます。索引対象は隠し/ビルド/依存関係フォルダー、シンボリックリンク、512 KiB超のファイルを除外し、最大1,000ファイルまたは合計16 MiBで停止します。一般的なシンボルのリファクタリング、複数ファイル参照検索、広範なコードアクションは今後の課題です。
 
 ## VM execution / VMでの実行
 

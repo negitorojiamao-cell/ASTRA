@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { createLanguageServer } from "../src/lsp.js";
 
 function client(){
@@ -148,5 +152,53 @@ test("LSP ignores document changes with invalid non-integer versions",()=>{
     const items=messages.find(message=>message.id===12)?.result?.items??[];
     assert.ok(items.some(item=>item.label==="alpha"));
     assert.ok(!items.some(item=>item.label==="beta"));
+  }finally{c.close();}
+});
+
+
+test("LSP indexes workspace files and resolves exported members across imports",()=>{
+  const root=mkdtempSync(join(tmpdir(),"astra-lsp-workspace-")),c=client();
+  try{
+    const modulePath=join(root,"math.astra"),mainPath=join(root,"main.astra");
+    writeFileSync(modulePath,"export fn double(x: number): number\\nreturn x * 2\\nend\\n");
+    const mainUri=pathToFileURL(mainPath).href,moduleUri=pathToFileURL(modulePath).href;
+    const source='import "math.astra" as math\\nspeak math.double(21)\\n';
+    const initialized=c.send({jsonrpc:"2.0",id:20,method:"initialize",params:{rootUri:pathToFileURL(root).href}});
+    assert.equal(initialized.find(m=>m.id===20)?.result.capabilities.workspaceSymbolProvider.resolveProvider,false);
+    c.send({jsonrpc:"2.0",method:"textDocument/didOpen",params:{textDocument:{uri:mainUri,languageId:"astra",version:1,text:source}}});
+    const definition=c.send({jsonrpc:"2.0",id:21,method:"textDocument/definition",params:{textDocument:{uri:mainUri},position:{line:1,character:14}}});
+    assert.equal(definition.find(m=>m.id===21)?.result?.uri,moduleUri);
+    const symbols=c.send({jsonrpc:"2.0",id:22,method:"workspace/symbol",params:{query:"doub"}});
+    assert.ok(symbols.find(m=>m.id===22)?.result.some(item=>item.name==="double"&&item.location.uri===moduleUri));
+    const completion=c.send({jsonrpc:"2.0",id:23,method:"textDocument/completion",params:{textDocument:{uri:mainUri},position:{line:1,character:11}}});
+    assert.ok(completion.find(m=>m.id===23)?.result.items.some(item=>item.label==="double"));
+  }finally{c.close();rmSync(root,{recursive:true,force:true});}
+});
+
+test("LSP can rename an imported module alias in its declaration and member receivers",()=>{
+  const c=client();
+  try{
+    const uri="file:///rename/main.astra";
+    c.send({jsonrpc:"2.0",method:"textDocument/didOpen",params:{textDocument:{uri,languageId:"astra",version:1,text:'import "math.astra" as math\\nspeak math.double(2)'}}});
+    const prepared=c.send({jsonrpc:"2.0",id:24,method:"textDocument/prepareRename",params:{textDocument:{uri},position:{line:0,character:24}}});
+    assert.equal(prepared.find(m=>m.id===24)?.result?.placeholder,"math");
+    const renamed=c.send({jsonrpc:"2.0",id:25,method:"textDocument/rename",params:{textDocument:{uri},position:{line:0,character:24},newName:"numbers"}});
+    const edits=renamed.find(m=>m.id===25)?.result?.changes?.[uri]??[];
+    assert.equal(edits.length,2);
+    assert.ok(edits.every(edit=>edit.newText==="numbers"));
+  }finally{c.close();}
+});
+
+test("LSP offers a quick fix for duplicate imports",()=>{
+  const c=client();
+  try{
+    const uri="file:///duplicates.astra",source='import "math.astra" as math\\nimport "math.astra" as math\\nspeak math.double(2)';
+    const opened=c.send({jsonrpc:"2.0",method:"textDocument/didOpen",params:{textDocument:{uri,languageId:"astra",version:1,text:source}}});
+    const diagnostics=opened.find(m=>m.method==="textDocument/publishDiagnostics")?.params.diagnostics??[];
+    assert.ok(diagnostics.some(item=>item.code==="ASTRA_DUPLICATE_IMPORT"));
+    const actions=c.send({jsonrpc:"2.0",id:26,method:"textDocument/codeAction",params:{textDocument:{uri},range:{start:{line:0,character:0},end:{line:2,character:0}},context:{diagnostics}}});
+    const action=actions.find(m=>m.id===26)?.result?.[0];
+    assert.equal(action?.kind,"quickfix");
+    assert.equal(action?.edit?.changes?.[uri]?.length,1);
   }finally{c.close();}
 });
