@@ -56,7 +56,7 @@ ASTRAは、独自言語の処理系を一通り構築する実験的なプロジ
 - 同梱ランタイムがないソースチェックアウトでは、`PATH` 上のNode.js 18以降にフォールバックします。
 - ZIP版の利用にGit、Python、グローバルnpmインストールは必要ありません。
 
-リポジトリSecretsに `WINDOWS_SIGNING_PFX_BASE64` と `WINDOWS_SIGNING_PFX_PASSWORD` を設定すると、WindowsビルドでAuthenticode署名を適用します。Secretsが設定されていないビルドは未署名のままで、Windows SmartScreenや発行元不明の警告が表示される場合があります。
+リポジトリSecretsに `WINDOWS_SIGNING_PFX_BASE64` と `WINDOWS_SIGNING_PFX_PASSWORD` を設定すると、タグ付きGitHub ReleaseのビルドにAuthenticode署名を適用します。PR・mainブランチのビルドには署名用Secretsを渡さず、未署名のままです。未署名のビルドではWindows SmartScreenや発行元不明の警告が表示される場合があります。
 
 ### GUIの起動方法
 
@@ -218,7 +218,7 @@ Windows ZIP版のラッパーを使う場合、先頭の `node .\bin\astra.js` �
 - ネイティブコード生成・ワーカースレッド並列処理・タスクキャンセル・GUIデバッガーは未実装です。
 - `std/fs` はプロジェクトフォルダ内に限定し、`std/http` はHTTP/HTTPSと上限付きタイムアウトに対応します。
 - 公式Windows ZIPにはNode.js 22 x64を同梱します。ソースチェックアウトにはNode.js 18以降が必要です。
-- ランチャーはコード署名用Secretsが設定された場合のみ署名され、それ以外は未署名です。
+- タグ付きGitHub Releaseはコード署名用Secretsが設定された場合のみ署名され、PR・mainブランチのビルドは未署名です。
 
 ## ライセンスの状態
 
