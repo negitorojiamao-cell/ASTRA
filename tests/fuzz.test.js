@@ -4,6 +4,7 @@ import { Lexer } from "../src/lexer.js";
 import { Parser } from "../src/parser.js";
 import { Interpreter } from "../src/interpreter.js";
 import { BytecodeCompiler, VirtualMachine, validateBytecode } from "../src/bytecode.js";
+import { optimizeBytecode } from "../src/optimizer.js";
 
 function seededRandom(seed){
   let state=seed>>>0;
@@ -23,12 +24,15 @@ function generatedExpression(random,depth){
 
 test("deterministic generated arithmetic programs agree across interpreter and VM",async()=>{
   const random=seededRandom(0xA57A2026);
-  for(let index=0;index<120;index++){
+  for(let index=0;index<200;index++){
     const source="speak "+generatedExpression(random,3);
-    const ast=parse(source),interpreterOutput=[],vmOutput=[];
+    const ast=parse(source),interpreterOutput=[],vmOutput=[],optimizedOutput=[];
     await new Interpreter(value=>interpreterOutput.push(value)).run(ast);
-    await new VirtualMachine(value=>vmOutput.push(value)).runAsync(new BytecodeCompiler().compile(ast));
-    assert.deepEqual(vmOutput,interpreterOutput,"generated case "+index+": "+source);
+    const bytecode=new BytecodeCompiler().compile(ast);
+    await new VirtualMachine(value=>vmOutput.push(value)).runAsync(bytecode);
+    await new VirtualMachine(value=>optimizedOutput.push(value)).runAsync(optimizeBytecode(bytecode));
+    assert.deepEqual(vmOutput,interpreterOutput,"generated VM case "+index+": "+source);
+    assert.deepEqual(optimizedOutput,interpreterOutput,"generated optimized VM case "+index+": "+source);
   }
 });
 
