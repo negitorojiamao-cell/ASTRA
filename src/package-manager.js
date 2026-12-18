@@ -3,13 +3,15 @@ import { readFile, writeFile, mkdir, cp, rm, access, readdir, lstat, realpath, m
 import { resolve, join, relative, isAbsolute, sep } from "node:path";
 
 const VALID=/^[a-z][a-z0-9_-]{0,39}$/;
+const MAX_VERSION_LENGTH=256;
+const MAX_RANGE_LENGTH=4096;
 const PRERELEASE_IDENTIFIER="(?:0|[1-9]\\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)";
 const BUILD_IDENTIFIER="[0-9A-Za-z-]+";
 const VERSION_PATTERN="(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-("+PRERELEASE_IDENTIFIER+"(?:\\."+PRERELEASE_IDENTIFIER+")*))?(?:\\+("+BUILD_IDENTIFIER+"(?:\\."+BUILD_IDENTIFIER+")*))?";
 const VALID_VERSION=new RegExp("^"+VERSION_PATTERN+"$");
 const VALID_PARTIAL=/^(?:0|[1-9]\d*|[xX*])(?:\.(?:0|[1-9]\d*|[xX*])){0,2}$/;
 function parseVersion(value){
-  if(typeof value!=="string")return null;
+  if(typeof value!=="string"||value.length>MAX_VERSION_LENGTH)return null;
   const match=value.match(VALID_VERSION);
   if(!match)return null;
   const major=BigInt(match[1]),minor=BigInt(match[2]),patch=BigInt(match[3]);
@@ -43,7 +45,7 @@ function compareVersion(left,right){
   return comparePrerelease(a.prerelease,b.prerelease);
 }
 function validPartial(value){
-  if(!VALID_PARTIAL.test(value))return false;
+  if(value.length>MAX_VERSION_LENGTH||!VALID_PARTIAL.test(value))return false;
   const parts=value.split(".");
   let wildcardSeen=false;
   for(const part of parts){
@@ -66,7 +68,7 @@ function validRangeToken(token){
   return !operator&&validPartial(value);
 }
 function assertVersionRange(value,label){
-  if(typeof value!=="string"||!value.trim()||!value.split(/\s*\|\|\s*/).every(group=>group.trim().split(/\s+/).every(validRangeToken))){
+  if(typeof value!=="string"||value.length>MAX_RANGE_LENGTH||!value.trim()||!value.split(/\s*\|\|\s*/).every(group=>group.trim().split(/\s+/).every(validRangeToken))){
     throw new Error(label+" must be an exact version or supported semver range (for example 1.2.3, ^1.2.0, ~1.2.0, >=1.0.0 <2.0.0, or 1.x)");
   }
   return value;
