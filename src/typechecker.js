@@ -47,6 +47,7 @@ export class TypeChecker {
     this.validateAliasCycles();
     const scope=this.cloneScope(this.global);
     scope.declared=new Set(this.global.keys());
+    scope.readonly.add("random");
     scope.hoisted=new Set(this.global.keys());
     const inferenceFunctions=[];
     for(const node of program.body){
