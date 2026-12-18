@@ -48,12 +48,12 @@ const contracts=[
   },
   {
     file:"README.md",
-    required:["Project focus","semver ranges","--optimize","UNLICENSED","true branch of `and`","false branch of `or`","portable Node.js 22 x64 runtime","WINDOWS_SIGNING_PFX_BASE64"],
+    required:["Project focus","semver ranges","--optimize","UNLICENSED","true branch of `and`","false branch of `or`","portable Node.js 22 x64 runtime","WINDOWS_SIGNING_PFX_BASE64","scheduled deterministic fuzz campaigns"],
     forbidden:["The EXE is not a self-contained runtime","requires Node.js installed separately","Native code generation, bytecode optimization"]
   },
   {
     file:"README.ja.md",
-    required:["プロジェクトの目的","--optimize","UNLICENSED","== null","ポータブルNode.js 22 x64","WINDOWS_SIGNING_PFX_BASE64"],
+    required:["プロジェクトの目的","--optimize","UNLICENSED","== null","ポータブルNode.js 22 x64","WINDOWS_SIGNING_PFX_BASE64","定期実行ワークフロー"],
     forbidden:["EXE単体にNode.js実行環境は内蔵されていません","GUIランチャーには別途Node.jsが必要","バイトコード最適化・ワーカースレッド並列処理"]
   },
   {
@@ -68,7 +68,7 @@ const contracts=[
   },
   {
     file:"docs/ROADMAP.md",
-    required:["caret","interpreter/VM conformance","UNLICENSED","not a substitute","bundles the Node.js 22 x64 runtime","WINDOWS_SIGNING_PFX_BASE64"],
+    required:["caret","interpreter/VM conformance","UNLICENSED","not a substitute","bundles the Node.js 22 x64 runtime","WINDOWS_SIGNING_PFX_BASE64","scheduled deterministic fuzz workflow"],
     forbidden:["Semantic-version ranges, remote registry access"]
   }
 ];
@@ -95,6 +95,17 @@ for(const contract of contracts){
 }
 
 const packageMetadata=JSON.parse(await readFile(join(root,"package.json"),"utf8"));
+const fuzzWorkflow=await readFile(join(root,".github/workflows/fuzz-nightly.yml"),"utf8");
+for(const phrase of ["schedule:","workflow_dispatch:","npm run test:fuzz:stress","ASTRA_FUZZ_ARITHMETIC_CASES","ASTRA_FUZZ_SOURCE_CASES","ASTRA_FUZZ_OPCODE_CASES","ASTRA_FUZZ_OPERAND_CASES"]){
+  if(!fuzzWorkflow.includes(phrase)){
+    console.error("Scheduled fuzz workflow is missing required configuration:",JSON.stringify(phrase));
+    failed=true;
+  }
+}
+if(!packageMetadata.scripts?.["test:fuzz:stress"]){
+  console.error("package.json is missing test:fuzz:stress.");
+  failed=true;
+}
 if(packageMetadata.license!=="UNLICENSED"){
   console.error("package.json must remain UNLICENSED until the owner selects a reuse license.");
   failed=true;
