@@ -7,6 +7,7 @@
 - Publish version-tagged Windows ZIP releases with SHA-256 checksums.
 
 ### Changed
+- Add limited flow-sensitive null-guard narrowing for union-typed variables; assignments invalidate the active narrowing.
 - Align English/Japanese language specifications and the roadmap with implemented LSP, local semver ranges and optional bytecode constant folding.
 - Mark package metadata as `UNLICENSED` until the repository owner chooses an explicit reuse license.
 - Clarify ASTRA's current project focus and distinguish main-branch development snapshots from tagged releases.
