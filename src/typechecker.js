@@ -618,7 +618,7 @@ export class TypeChecker {
       else scope.declared.add(p.name);
       if(p.annotation)this.validateTypeAnnotation(p.annotation,generics,n);
       const defaultType=p.hasDefault?this.expression(p.defaultValue,scope,ctx):null;
-      if(p.hasDefault&&p.annotation&&!this.isGeneric(p.annotation,ctx)&&!this.compatible(defaultType,p.annotation))this.error(n,"Default value for "+p.name+" has type "+defaultType+", expected "+p.annotation);
+      if(p.hasDefault&&p.annotation&&!this.compatible(defaultType,p.annotation))this.error(n,"Default value for "+p.name+" has type "+defaultType+", expected "+p.annotation);
       scope.readonly.delete(p.name);
       scope.set(p.name,p.name==="self"&&className?className:(p.annotation??defaultType??"any"));
     }
