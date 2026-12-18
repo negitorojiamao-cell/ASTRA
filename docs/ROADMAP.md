@@ -27,6 +27,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 - A syntax-validating formatter that normalizes block indentation and line endings while preserving expression layout.
 - An opt-in bytecode optimizer for conservative scalar constant folding, with validation and regression tests.
 - An initial stdio LSP implementation and tests for protocol initialization, diagnostics, completion and same-document navigation.
+- A scheduled deterministic fuzz workflow runs expanded seeded arithmetic parity, malformed-source, opcode and bytecode-operand campaigns; broader coverage-guided and stateful fuzzing remains future work.
 - A Windows build workflow that compiles and smoke-tests the GUI launcher.
 
 ## Remaining reliability work / 残る信頼性課題
