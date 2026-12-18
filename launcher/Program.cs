@@ -984,6 +984,7 @@ namespace AstraLauncher
                 info.RedirectStandardOutput = true;
                 info.RedirectStandardError = true;
                 info.RedirectStandardInput = command == "debug";
+                info.RedirectStandardInput = command == "debug";
                 using (var process = Process.Start(info))
                 {
                     string version = process.StandardOutput.ReadToEnd().Trim();
@@ -1226,7 +1227,6 @@ namespace AstraLauncher
         {
             runButton.Enabled = !busy;
             checkButton.Enabled = !busy;
-            debugButton.Enabled = !busy;
             debugButton.Enabled = !busy;
         }
 

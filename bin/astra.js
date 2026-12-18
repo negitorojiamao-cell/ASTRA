@@ -140,7 +140,7 @@ async function debugProgram(program,context){
       while(true){
         const position=event.line?(" "+event.line+":"+event.column):"";
         const reason=breakpoint?" breakpoint":"";
-        const prompt="["+event.step+"] "+event.node+position+reason+" (s=step, n=over, b <line> [if expr], bl, c=continue, v=vars, p <expr>, w <name>, stack, q)\\n";
+        const prompt="["+event.step+"] "+event.node+position+reason+" (s=step, n=over, b <line> [if expr], bl, c=continue, v=vars, p <expr>, w <name>, stack, q)\n";
         const answer=(await rl.question(prompt)).trim();
         if(answer===""||answer==="s"||answer==="i"){mode="step";return;}
         if(answer==="n"){mode="over";overDepth=event.nodeDepth;overStep=event.step;return;}
