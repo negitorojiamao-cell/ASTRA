@@ -48,6 +48,7 @@ export class TypeChecker {
     scope.declared=new Set(this.global.keys());
     scope.hoisted=new Set(this.global.keys());
     this.block(program.body,scope,{returnType:null,inFunction:false,generics:new Set(),loop:0,superType:null,narrowings:new Map()});
+    this.validateClassHierarchy();
     if(this.errors.length){const err=new Error("ASTRA type check failed:\n"+this.errors.map(e=>"  "+e).join("\n"));err.diagnostics=this.errors;throw err;}
     return{ok:true,checked:program.body.length,errors:[]};
   }
@@ -153,7 +154,7 @@ export class TypeChecker {
       const generic=receiver.match(/^[A-Za-z_][A-Za-z0-9_]*<(.+)>$/);
       const item=generic?generic[1]:"any";
       if(name==="push")return method("array",[required("value",item)],"number");
-      if(name==="pop")return method("array",[],item);
+      if(name==="pop")return method("array",[],item==="any"?"any":item+" | null");
       if(name==="includes")return method("array",[required("value",item)],"boolean");
       if(name==="join")return method("array",[optional("separator","any")],"string");
       if(name==="slice")return method("array",[optional("start","number"),optional("end","number")],"array<"+item+">");
@@ -162,7 +163,7 @@ export class TypeChecker {
       const generic=receiver.match(/^[A-Za-z_][A-Za-z0-9_]*<(.+)>$/);
       const args=generic?splitTypes(generic[1]):["any","any"];
       const key=args[0]??"any",value=args[1]??"any";
-      if(name==="get")return method("map",[required("key",key)],"any");
+      if(name==="get")return method("map",[required("key",key)],value==="any"?"any":value+" | null");
       if(name==="set")return method("map",[required("key",key),required("value",value)],"map<"+key+","+value+">");
       if(name==="has"||name==="delete")return method("map",[required("key",key)],"boolean");
       if(name==="keys")return method("map",[],"array<"+key+">");
@@ -288,6 +289,75 @@ export class TypeChecker {
       current=current.parent?this.classes.get(current.parent):null;
     }
     return null;
+  }
+  validateClassHierarchy(){
+    const state=new Map(),reportedCycles=new Set();
+    const visit=name=>{
+      const status=state.get(name)??0;
+      if(status===2)return;
+      if(status===1){
+        if(!reportedCycles.has(name)){
+          reportedCycles.add(name);
+          this.error(this.classes.get(name),"Circular class inheritance involving "+name);
+        }
+        return;
+      }
+      const node=this.classes.get(name);
+      if(!node)return;
+      state.set(name,1);
+      if(node.parent&&this.classes.has(node.parent))visit(node.parent);
+      state.set(name,2);
+    };
+    for(const name of this.classes.keys())visit(name);
+
+    for(const [className,node] of this.classes){
+      const ownNames=new Set();
+      for(const method of node.methods){
+        if(ownNames.has(method.name))this.error(method,"Duplicate method "+method.name+" in class "+className);
+        ownNames.add(method.name);
+        let ancestor=node.parent?this.classes.get(node.parent):null,overridden=null,guard=0;
+        while(ancestor&&guard++<=this.classes.size){
+          overridden=ancestor.methods.find(candidate=>candidate.name===method.name)??null;
+          if(overridden)break;
+          ancestor=ancestor.parent?this.classes.get(ancestor.parent):null;
+        }
+        if(!overridden)continue;
+        if(Boolean(method.async)!==Boolean(overridden.async)){
+          this.error(method,"Override "+className+"."+method.name+" must preserve the async modifier");
+        }
+        const childGenerics=method.typeParams??[],parentGenerics=overridden.typeParams??[];
+        if(childGenerics.length!==parentGenerics.length||childGenerics.some((name,index)=>name!==parentGenerics[index])){
+          this.error(method,"Override "+className+"."+method.name+" must preserve generic type parameters");
+        }
+        const childParams=method.params.slice(1),parentParams=overridden.params.slice(1);
+        const childRequired=childParams.filter(parameter=>!parameter.hasDefault).length;
+        const parentRequired=parentParams.filter(parameter=>!parameter.hasDefault).length;
+        if(childParams.length<parentParams.length||childRequired>parentRequired){
+          this.error(method,"Override "+className+"."+method.name+" must accept every argument list accepted by its parent");
+        }
+        for(let index=0;index<parentParams.length;index++){
+          const parentParameter=parentParams[index],childParameter=childParams[index];
+          if(!childParameter)continue;
+          const parentType=parentParameter.annotation??"any";
+          const childType=childParameter.annotation??"any";
+          if(!this.compatible(parentType,childType)){
+            this.error(method,"Override parameter "+childParameter.name+" must accept "+parentType+", but accepts "+childType);
+          }
+        }
+        for(let index=parentParams.length;index<childParams.length;index++){
+          if(!childParams[index].hasDefault){
+            this.error(method,"Additional override parameter "+childParams[index].name+" must be optional");
+          }
+        }
+        if(method.name!=="init"){
+          const parentReturn=overridden.returnType??this.functionReturns.get(overridden)??"any";
+          const childReturn=method.returnType??this.functionReturns.get(method)??"any";
+          if(!this.compatible(childReturn,parentReturn)){
+            this.error(method,"Override return type "+childReturn+" is not compatible with parent return type "+parentReturn);
+          }
+        }
+      }
+    }
   }
   conditionMayMutate(node){
     if(!node||typeof node!=="object")return false;
