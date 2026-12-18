@@ -172,11 +172,13 @@ The static checker is best-effort, not a formally sound type system. A successfu
 ```powershell
 npm test
 npm run check:examples
+npm run check:docs
+npm run benchmark
 ```
 
-GitHub Actions runs the regression suite and example checks on Node.js 18, 20 and 22 on Linux and Windows, including the PowerShell 5.1 launcher smoke tests.
+GitHub Actions runs the regression suite, example/documentation checks and interpreter/VM benchmark parity on Node.js 18, 20 and 22 on Linux and Windows, including PowerShell 5.1 launcher smoke tests. A separate scheduled workflow expands the deterministic fuzz iteration counts.
 
-GitHub ActionsではLinux・Windows双方でNode.js 18・20・22を使って回帰テストとサンプル検査を行い、PowerShell 5.1ランチャーも確認します。
+GitHub ActionsではLinux・Windows双方でNode.js 18・20・22を使って回帰テスト・サンプル/ドキュメント検査・インタプリタ/VMのベンチマーク適合性検査を行い、PowerShell 5.1ランチャーも確認します。別の定期実行ワークフローではファジングの反復数を増やします。
 
 ## Benchmarking / ベンチマーク
 
