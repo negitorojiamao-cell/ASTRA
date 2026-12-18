@@ -190,7 +190,9 @@ node .\bin\astra.js --version
 node .\bin\astra.js run .\examples\hello.astra
 node .\bin\astra.js check .\examples\hello.astra
 node .\bin\astra.js compile .\examples\vm.astra
+node .\bin\astra.js compile .\examples\vm.astra --optimize
 node .\bin\astra.js vm .\examples\vm.astra
+node .\bin\astra.js vm .\examples\vm.astra --optimize
 node .\bin\astra.js vm-file .\program.ab.json
 node .\bin\astra.js debug .\examples\hello.astra
 node .\bin\astra.js format .\examples\hello.astra --check
