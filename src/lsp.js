@@ -24,6 +24,8 @@ const WORD_DOCS={
 };
 const DECLARATIONS=new Set(["Declare","Function","Class","TypeAlias","Import"]);
 const KIND={Declare:13,Function:12,Class:5,TypeAlias:25,Import:2};
+const MAX_HEADER_BYTES=16*1024;
+const MAX_BODY_BYTES=8*1024*1024;
 
 function zeroPosition(node){
   return {line:Math.max(0,(node.line??1)-1),character:Math.max(0,(node.column??1)-1)};
@@ -183,15 +185,20 @@ export function createLanguageServer(input,output){
     if(method==="shutdown"){shutdown=true;response(id,null);return;}
     if(method==="exit"){disposed=true;return;}
     if(method==="textDocument/didOpen"){
-      const item=params.textDocument??{},doc={uri:item.uri,text:String(item.text??""),version:item.version??0,ast:null,symbols:[],diagnostics:[]};
+      const item=params.textDocument??{},previous=documents.get(item.uri);
+      const version=Number.isInteger(item.version)?item.version:0;
+      if(previous&&version<=previous.version)return;
+      const doc={uri:item.uri,text:String(item.text??""),version,ast:null,symbols:[],diagnostics:[]};
       documents.set(doc.uri,doc);publish(doc);return;
     }
     if(method==="textDocument/didChange"){
       const item=params.textDocument??{},doc=documents.get(item.uri);
       if(doc){
+        const nextVersion=Number.isInteger(item.version)?item.version:doc.version+1;
+        if(nextVersion<=doc.version)return;
         const changes=params.contentChanges??[];
         if(changes.length)doc.text=String(changes[changes.length-1].text??"");
-        doc.version=item.version??doc.version+1;publish(doc);
+        doc.version=nextVersion;publish(doc);
       }
       return;
     }
@@ -224,13 +231,14 @@ export function createLanguageServer(input,output){
     while(true){
       if(expectedLength===null){
         const separator=buffer.indexOf("\r\n\r\n");
-        if(separator<0)return;
+        if(separator<0){if(buffer.length>MAX_HEADER_BYTES)buffer=Buffer.alloc(0);return;}
+        if(separator>MAX_HEADER_BYTES){buffer=buffer.subarray(separator+4);continue;}
         const header=buffer.subarray(0,separator).toString("ascii");
         const match=header.match(/Content-Length:\s*(\d+)/i);
         if(!match){buffer=buffer.subarray(separator+4);continue;}
         expectedLength=Number(match[1]);
         buffer=buffer.subarray(separator+4);
-        if(!Number.isSafeInteger(expectedLength)||expectedLength<0||expectedLength>8*1024*1024){
+        if(!Number.isSafeInteger(expectedLength)||expectedLength<0||expectedLength>MAX_BODY_BYTES){
           expectedLength=null;buffer=Buffer.alloc(0);return;
         }
       }
