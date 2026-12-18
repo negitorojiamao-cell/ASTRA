@@ -35,6 +35,20 @@ async function waitForPause(session, label = "debugger stop") {
   throw new Error(`Timed out waiting for ${label}; state=${JSON.stringify(session.getState())}`);
 }
 
+async function waitForCompletion(promise, session, label) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} did not complete; state=${JSON.stringify(session.getState())}; waiters=${session._resumeWaiters?.length ?? "?"}`)), 1500);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function variablesInFrame(frame) {
   return frame.scopes.flatMap(scope => scope.variables);
 }
@@ -103,7 +117,7 @@ for (const kind of ["interpreter", "vm"]) {
     assert.equal(reachedLeaf, true, "stepInto must eventually enter leaf()");
     assert.ok(state.stack.length > initialDepth);
     stepIntoRun.session.resume("continue");
-    await stepIntoCompletion;
+    await waitForCompletion(stepIntoCompletion, stepIntoRun.session, "stepInto completion");
 
     const stepOverRun = createRuntime(kind, source);
     stepOverRun.session.setBreakpoints(FILE, [{ id: "outer-call", line: 7 }]);
@@ -113,7 +127,7 @@ for (const kind of ["interpreter", "vm"]) {
     const afterOver = await waitForPause(stepOverRun.session, "stepOver");
     assert.ok(afterOver.stack.length <= beforeOver.stack.length, "stepOver must not enter the callee frame");
     stepOverRun.session.resume("continue");
-    await stepOverCompletion;
+    await waitForCompletion(stepOverCompletion, stepOverRun.session, "stepOver completion");
 
     const stepOutRun = createRuntime(kind, source);
     stepOutRun.session.setBreakpoints(FILE, [{ id: "leaf-body", line: 2 }]);
@@ -125,7 +139,7 @@ for (const kind of ["interpreter", "vm"]) {
     assert.equal(outsideLeaf.stopReason, "step");
     assert.equal(outsideLeaf.stack.some(frame => frame.name === "leaf"), false);
     stepOutRun.session.resume("continue");
-    await stepOutCompletion;
+    await waitForCompletion(stepOutCompletion, stepOutRun.session, "stepOut completion");
   });
 
   test(`${kind}: recursive calls expose independent stack frames and local variables`, async () => {
