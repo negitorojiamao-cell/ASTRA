@@ -464,7 +464,10 @@ export class Interpreter {
     if(["<","<=",">",">="].includes(op)){if(typeof a!==typeof b)throw new Error("Cannot compare different types");return{"<":a<b,"<=":a<=b,">":a>b,">=":a>=b}[op];}
     if(op==="+"&&(typeof a==="string"||typeof b==="string"))return String(a)+String(b);
     a=this.number(a);b=this.number(b);
-    switch(op){case "+":return a+b;case "-":return a-b;case "*":return a*b;case "/":if(b===0)throw new Error("Division by zero");return a/b;case "%":if(b===0)throw new Error("Division by zero");return a%b;case "^":return a**b;default:throw new Error("Unknown operator "+op);}
+    let result;
+    switch(op){case "+":result=a+b;break;case "-":result=a-b;break;case "*":result=a*b;break;case "/":if(b===0)throw new Error("Division by zero");result=a/b;break;case "%":if(b===0)throw new Error("Division by zero");result=a%b;break;case "^":result=a**b;break;default:throw new Error("Unknown operator "+op);}
+    if(!Number.isFinite(result))throw new Error("Arithmetic result must be finite");
+    return result;
   }
   number(v){if(typeof v!=="number"||!Number.isFinite(v))throw new Error("Expected a finite number");return v;}
   truthy(v){return Boolean(v);}
