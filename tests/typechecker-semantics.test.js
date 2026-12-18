@@ -371,11 +371,11 @@ test("override subtyping rejects any hidden inside union parameters and returns"
 
 test("infers recursive return types from terminating base branches",()=>{
   const source=[
-    "fn countdown(value: number)",
-    "  if value <= 0 then",
+    "fn countdown(count: number)",
+    "  if count <= 0 then",
     "    return 0",
     "  else",
-    "    return countdown(value - 1)",
+    "    return countdown(count - 1)",
     "  end",
     "end",
     "value result: number := countdown(5)"
@@ -386,18 +386,18 @@ test("infers recursive return types from terminating base branches",()=>{
 
 test("mutually recursive functions propagate inferred return types",()=>{
   const source=[
-    "fn even(value: number)",
-    "  if value == 0 then",
+    "fn even(count: number)",
+    "  if count == 0 then",
     "    return true",
     "  else",
-    "    return odd(value - 1)",
+    "    return odd(count - 1)",
     "  end",
     "end",
-    "fn odd(value: number)",
-    "  if value == 0 then",
+    "fn odd(count: number)",
+    "  if count == 0 then",
     "    return false",
     "  else",
-    "    return even(value - 1)",
+    "    return even(count - 1)",
     "  end",
     "end",
     "value result: boolean := even(10)"
