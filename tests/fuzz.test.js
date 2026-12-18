@@ -15,6 +15,20 @@ function parse(source){
   return new Parser(new Lexer(source).scan()).parse();
 }
 
+function iterationCount(name,fallback,maximum){
+  const parsed=Number.parseInt(process.env[name]??"",10);
+  if(!Number.isSafeInteger(parsed)||parsed<1)return fallback;
+  return Math.min(parsed,maximum);
+}
+
+const FUZZ_CASES={
+  arithmetic:iterationCount("ASTRA_FUZZ_ARITHMETIC_CASES",200,20000),
+  source:iterationCount("ASTRA_FUZZ_SOURCE_CASES",250,20000),
+  opcodes:iterationCount("ASTRA_FUZZ_OPCODE_CASES",300,50000),
+  operands:iterationCount("ASTRA_FUZZ_OPERAND_CASES",1000,50000)
+};
+
+
 function generatedExpression(random,depth){
   if(depth<=0)return String(Math.floor(random()*5));
   const operators=["+","-","*"];
@@ -24,7 +38,7 @@ function generatedExpression(random,depth){
 
 test("deterministic generated arithmetic programs agree across interpreter and VM",async()=>{
   const random=seededRandom(0xA57A2026);
-  for(let index=0;index<200;index++){
+  for(let index=0;index<FUZZ_CASES.arithmetic;index++){
     const source="speak "+generatedExpression(random,3);
     const ast=parse(source),interpreterOutput=[],vmOutput=[],optimizedOutput=[];
     await new Interpreter(value=>interpreterOutput.push(value)).run(ast);
@@ -43,7 +57,7 @@ test("randomized malformed token streams fail with language diagnostics, never n
     "(",")","[","]","{","}",":",":=","=","+","-","*","/",",",".",
     "number","string","true","false","null","identifier","1",'"text"'
   ];
-  for(let index=0;index<250;index++){
+  for(let index=0;index<FUZZ_CASES.source;index++){
     const count=1+Math.floor(random()*28),parts=[];
     for(let token=0;token<count;token++)parts.push(fragments[Math.floor(random()*fragments.length)]);
     const source=parts.join(random()<0.25?String.fromCharCode(10):" ");
@@ -59,7 +73,7 @@ test("randomized malformed token streams fail with language diagnostics, never n
 test("generated invalid bytecode opcodes are rejected with validator diagnostics",()=>{
   const random=seededRandom(0xB17EC0DE);
   const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
-  for(let index=0;index<300;index++){
+  for(let index=0;index<FUZZ_CASES.opcodes;index++){
     let opcode="INVALID_";
     const length=1+Math.floor(random()*16);
     for(let i=0;i<length;i++)opcode+=alphabet[Math.floor(random()*alphabet.length)];
@@ -91,7 +105,7 @@ test("generated malformed bytecode operands are rejected with ASTRA diagnostics"
     {op:"MAKE_CLASS",args:["C",null,[{name:"bad",entry:1,end:9,params:[]}]]},
     {op:"TRY_BEGIN",args:[0]}
   ];
-  for(let index=0;index<1000;index++){
+  for(let index=0;index<FUZZ_CASES.operands;index++){
     const candidate=malformed[Math.floor(random()*malformed.length)];
     const code=[candidate,{op:"HALT",args:[]}];
     try{
