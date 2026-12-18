@@ -179,6 +179,8 @@ speak pet.speak()
 - Single inheritance uses `class Child extends Parent`.
 - `super.method(...)` invokes a parent implementation.
 - Class types accept instances of that class and its subclasses.
+- A subclass override must preserve the async modifier, accept every argument list accepted by the parent (including optional arguments), use contravariant parameter types, and return a type assignable to the parent's return type.
+- Cyclic class inheritance is rejected. Generic overrides must preserve the parent's generic parameter names and order.
 
 Multiple inheritance, static methods, access modifiers, interfaces, and traits are not implemented.
 
@@ -212,7 +214,7 @@ speak numbers.length
 Array members:
 - `.length`
 - `.push(value)`
-- `.pop()`
+- `.pop()` (returns the element type unioned with null; returns null when the array is empty)
 - `.includes(value)`
 - `.join(separator)`
 - `.slice(start, end)`
@@ -233,7 +235,7 @@ Map members:
 - `.get(key)`, `.set(key, value)`, `.has(key)`, `.delete(key)`
 - `.keys()`, `.values()`, `.entries()`
 
-Map iteration with `for ... in` yields keys. A missing map index raises an error; `.get(key)` returns null for a missing key.
+Map iteration with `for ... in` yields keys. A missing map index raises an error; `.get(key)` returns null for a missing key. For a typed `map<K, V>`, the static return type of `.get(key)` is `V | null`; for an untyped map it remains `any`.
 
 ### Strings
 
