@@ -101,7 +101,7 @@ for(const contract of contracts){
 
 const packageMetadata=JSON.parse(await readFile(join(root,"package.json"),"utf8"));
 const fuzzWorkflow=await readFile(join(root,".github/workflows/fuzz-nightly.yml"),"utf8");
-for(const phrase of ["schedule:","workflow_dispatch:","npm run test:fuzz:stress","ASTRA_FUZZ_ARITHMETIC_CASES","ASTRA_FUZZ_SOURCE_CASES","ASTRA_FUZZ_OPCODE_CASES","ASTRA_FUZZ_OPERAND_CASES"]){
+for(const phrase of ["schedule:","workflow_dispatch:","npm run test:fuzz:stress","ASTRA_FUZZ_ARITHMETIC_CASES","ASTRA_FUZZ_SOURCE_CASES","ASTRA_FUZZ_OPCODE_CASES","ASTRA_FUZZ_OPERAND_CASES","ASTRA_FUZZ_STATEFUL_CASES"]){
   if(!fuzzWorkflow.includes(phrase)){
     console.error("Scheduled fuzz workflow is missing required configuration:",JSON.stringify(phrase));
     failed=true;
