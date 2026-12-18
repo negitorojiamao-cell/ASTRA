@@ -983,8 +983,6 @@ namespace AstraLauncher
                 info.CreateNoWindow = true;
                 info.RedirectStandardOutput = true;
                 info.RedirectStandardError = true;
-                info.RedirectStandardInput = command == "debug";
-                info.RedirectStandardInput = command == "debug";
                 using (var process = Process.Start(info))
                 {
                     string version = process.StandardOutput.ReadToEnd().Trim();
@@ -1063,6 +1061,7 @@ namespace AstraLauncher
 
                 var info = new ProcessStartInfo();
                 info.FileName = GetNodeExecutable();
+                info.RedirectStandardInput = command == "debug";
                 info.Arguments = QuoteArgument(cliPath) + " " + command + " " + QuoteArgument(executionFile);
                 info.WorkingDirectory = executionDirectory;
                 info.UseShellExecute = false;
