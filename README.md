@@ -160,6 +160,45 @@ ASTRA
 - `examples/async.astra` — async functions, tasks and `await`.
 - `examples/vm.astra` — a program targeting the documented VM subset.
 
+## Random number generation
+
+Import the `std/random` module to generate random values. Its API follows the naming and general behavior of Python's `random` module, while using ASTRA's own random-number generator.
+
+```astra
+import "std/random" as rng
+
+rng.seed(42) // Reproduce the same ASTRA random sequence
+
+speak rng.random()             // Float in [0.0, 1.0)
+speak rng.randint(1, 100)      // Integer from 1 through 100 (inclusive)
+speak rng.integer(1, 100)      // ASTRA-compatible alias for inclusive integer
+speak rng.uniform(1, 10)       // Float between the two bounds
+speak rng.randrange(0, 100, 5) // 0, 5, 10, ... 95
+
+speak rng.choice([10, 20, 30])       // One element
+speak rng.choices([1, 2, 3], 5)      // Five selections, with replacement
+
+value numbers := [1, 2, 3, 4, 5]
+rng.shuffle(numbers)                 // Shuffle the original array in place
+speak numbers
+speak rng.sample([1, 2, 3, 4, 5], 2) // Two unique elements in a new array
+```
+
+| Function | Behavior |
+|---|---|
+| `random()` | Random float greater than or equal to 0 and less than 1. |
+| `randint(min, max)` | Random integer including both bounds. |
+| `integer(min, max)` | Inclusive integer helper retained for ASTRA compatibility. |
+| `uniform(a, b)` | Random float between the supplied bounds. |
+| `randrange(stop)` / `randrange(start, stop, step?)` | Random value from the specified integer range; `stop` is excluded. |
+| `choice(array)` | Select one element from a non-empty array. |
+| `choices(array, count?)` | Return selections with replacement; the default count is one. |
+| `shuffle(array)` | Shuffle an array in place. |
+| `sample(array, count)` | Return a new array of unique selections. |
+| `seed(value)` | Set the module's deterministic seed (safe integer or string). |
+
+All functions in `std/random` share the module's random state. Calling `seed()` makes subsequent results reproducible within ASTRA. **ASTRA does not use Python's Mersenne Twister**, so the same seed will not produce the same sequence as Python. The module currently provides a compatible API shape, not bit-for-bit Python compatibility. The optional `weights` and `cum_weights` parameters of Python's `choices()` are not implemented.
+
 ## Language capabilities
 
 The interpreter currently implements:
