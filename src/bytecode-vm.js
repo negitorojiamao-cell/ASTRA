@@ -108,7 +108,12 @@ export class VirtualMachine {
     if(typeParams.has(pattern)){
       const actual=value?.kind==="bytecode-instance"?value.klass.name:value instanceof Map?"Map":Array.isArray(value)?"array":value?.kind==="bytecode-task"?"task":value===null?"null":typeof value;
       const previous=bindings.get(pattern);
-      if(previous&&previous!==actual&&previous!=="any"&&actual!=="any")throw new Error("ASTRA VM: generic type "+pattern+" inferred as both "+previous+" and "+actual);
+      if(previous&&previous!==actual&&previous!=="any"&&actual!=="any"){
+        if(value?.kind==="bytecode-instance"&&this.isSubclassType(value.klass,previous))return;
+        const previousClass=this.classTypes.get(previous);
+        if(previousClass&&this.isSubclassType(previousClass,actual)){bindings.set(pattern,actual);return;}
+        throw new Error("ASTRA VM: generic type "+pattern+" inferred as both "+previous+" and "+actual);
+      }
       if(!previous||previous==="any")bindings.set(pattern,actual);
       return;
     }
@@ -449,6 +454,10 @@ export class VirtualMachine {
       if(this.trace)this.trace({pc:pc-1,op:instruction.op,codeSize:activeCode.length,stackDepth:stack.length,stackKinds:stack.map(value=>value?.kind??typeof value),scopes:scopes.map(scope=>Array.from(scope.keys()))});
     }
     return{stack,environment:scopes[0],steps};
+  }
+  isSubclassType(klass,name){
+    for(let current=klass;current;current=current.parent)if(current.name===name)return true;
+    return false;
   }
   findMethod(klass,name){for(let current=klass;current;current=current.parent){const method=current.methods.get(name);if(method)return method;}return null;}
   standardModule(source){
