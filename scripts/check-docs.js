@@ -30,7 +30,7 @@ for(const document of documents){
 const contracts=[
   {
     file:"docs/LANGUAGE_SPEC.md",
-    required:["^1.2.0","astra lsp","--optimize","single-document"],
+    required:["^1.2.0","astra lsp","--optimize","single-document","simple `== null`"],
     forbidden:[
       "Dependency versions are exact local version pins;",
       "bytecode optimization, inheritance beyond single inheritance",
@@ -39,7 +39,7 @@ const contracts=[
   },
   {
     file:"docs/LANGUAGE_SPEC_JA.md",
-    required:["^1.2.0","astra lsp","--optimize","静的チェッカーは補助的な検査機能"],
+    required:["^1.2.0","astra lsp","--optimize","静的チェッカーは補助的な検査機能","単純な `== null` / `!= null` ガード"],
     forbidden:[
       "依存バージョンはローカルの完全一致指定です。",
       "バイトコード最適化・単一継承を超える継承",
@@ -48,12 +48,12 @@ const contracts=[
   },
   {
     file:"README.md",
-    required:["Project focus","semver ranges","--optimize","UNLICENSED"],
+    required:["Project focus","semver ranges","--optimize","UNLICENSED","flow-sensitive narrowing"],
     forbidden:["Native code generation, bytecode optimization"]
   },
   {
     file:"README.ja.md",
-    required:["プロジェクトの目的","--optimize","UNLICENSED"],
+    required:["プロジェクトの目的","--optimize","UNLICENSED","== null"],
     forbidden:["バイトコード最適化・ワーカースレッド並列処理"]
   },
   {
