@@ -20,6 +20,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 ## Completed in the current implementation / 現在実装・検証済み
 
 - VM support for functions, recursion, closures, classes, inheritance, exceptions, modules and async tasks within its documented subset.
+- Matching top-level declaration preparation in the interpreter and bytecode compiler for functions, classes, type aliases and imports; top-level classes are initialized parent-first.
 - Interpreter/VM agreement for empty-array pop semantics and finite arithmetic results; both reject arithmetic overflow to Infinity or NaN.
 - Static inference for heterogeneous return branches, implicit null fallthrough, never-returning functions and forward-referenced top-level function signatures.
 - Class inheritance cycle detection and method override checks for contravariant parameters, covariant return types, optional arity and async modifiers.
