@@ -22,7 +22,13 @@ test("interpreter and VM reject arithmetic results that overflow to Infinity",as
 });
 
 test("interpreter and VM reject overflow from each numeric arithmetic family",async()=>{
-  for(const source of ["speak (10 ^ 500) * (10 ^ 500)","speak (10 ^ 500) + (10 ^ 500)","speak (10 ^ 500) ^ 2"]){
+  const overflowSources=[
+    "speak (10 ^ 200) * (10 ^ 200)",
+    "speak ((10 ^ 154) * (10 ^ 154)) + ((10 ^ 154) * (10 ^ 154))",
+    "speak (10 ^ 200) ^ 2",
+    "speak (10 ^ 200) / (10 ^ -200)"
+  ];
+  for(const source of overflowSources){
     const ast=parse(source);
     await assert.rejects(new Interpreter(()=>{}).run(ast),/Arithmetic result must be finite/);
     await assert.rejects(new VirtualMachine(()=>{}).runAsync(new BytecodeCompiler().compile(ast)),/arithmetic result must be finite/i);
