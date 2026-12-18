@@ -83,6 +83,20 @@ test("LSP completion returns ASTRA keywords, types and project symbols",()=>{
   }finally{c.close();}
 });
 
+test("LSP completes members of the std/random module",()=>{
+  const c=client();
+  try{
+    c.send({jsonrpc:"2.0",method:"textDocument/didOpen",params:{
+      textDocument:{uri:"file:///random-completion.astra",languageId:"astra",version:1,text:'import "std/random" as rng\nspeak rng.'}
+    }});
+    const messages=c.send({jsonrpc:"2.0",id:30,method:"textDocument/completion",params:{
+      textDocument:{uri:"file:///random-completion.astra"},position:{line:1,character:10}
+    }});
+    const labels=(messages.find(message=>message.id===30)?.result?.items??[]).map(item=>item.label);
+    for(const name of ["random","integer","uniform","randrange","choice","choices","shuffle","sample","seed"])assert.ok(labels.includes(name),name+" should be suggested");
+  }finally{c.close();}
+});
+
 test("LSP definition resolves declarations at their identifier positions",()=>{
   const c=client();
   try{
