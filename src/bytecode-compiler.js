@@ -8,7 +8,7 @@ export class BytecodeCompiler {
   patch(at,argIndex,value){this.instructions[at].args[argIndex]=value;}
   emitScopeUnwind(targetDepth){for(let d=this.scopeDepth;d>targetDepth;d--)this.emit("EXIT_SCOPE");}
   beginTry(target,finalizer=null){
-    const at=this.emit("TRY_BEGIN",target);
+    const at=this.emit(finalizer?.length?"TRY_BEGIN_FINALLY":"TRY_BEGIN",target);
     this.tryStack.push({finalizer,scopeDepth:this.scopeDepth});
     this.activeTryDepth++;
     return at;
