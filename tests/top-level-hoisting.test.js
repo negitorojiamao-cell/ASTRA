@@ -60,3 +60,20 @@ test("top-level type aliases and imports are initialized before dependent values
   ].join("\n"));
   assert.deepEqual(output,[42,true]);
 });
+
+test("type aliases may refer to classes declared later",async()=>{
+  const output=await runBoth([
+    "type Entity = LaterClass",
+    "fn getEntity(): Entity",
+    '    return LaterClass("created")',
+    "end",
+    "value entity: Entity := getEntity()",
+    "speak entity.name",
+    "class LaterClass",
+    "  fn init(self, name: string)",
+    "    self.name = name",
+    "  end",
+    "end"
+  ].join("\n"));
+  assert.deepEqual(output,["created"]);
+});
