@@ -3,12 +3,18 @@ import { readFile, writeFile, mkdir, cp, rm, access, readdir, lstat, realpath, m
 import { resolve, join, relative, isAbsolute, sep } from "node:path";
 
 const VALID=/^[a-z][a-z0-9_-]{0,39}$/;
-const VALID_VERSION=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+const PRERELEASE_IDENTIFIER="(?:0|[1-9]\\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)";
+const BUILD_IDENTIFIER="[0-9A-Za-z-]+";
+const VERSION_PATTERN="(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-("+PRERELEASE_IDENTIFIER+"(?:\\."+PRERELEASE_IDENTIFIER+")*))?(?:\\+("+BUILD_IDENTIFIER+"(?:\\."+BUILD_IDENTIFIER+")*))?";
+const VALID_VERSION=new RegExp("^"+VERSION_PATTERN+"$");
+const VALID_PARTIAL=/^(?:0|[1-9]\\d*|[xX*])(?:\\.(?:0|[1-9]\\d*|[xX*])){0,2}$/;
 function parseVersion(value){
   if(typeof value!=="string")return null;
-  const match=value.match(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$/);
+  const match=value.match(VALID_VERSION);
   if(!match)return null;
-  return {major:Number(match[1]),minor:Number(match[2]),patch:Number(match[3]),prerelease:match[4]??null};
+  const major=Number(match[1]),minor=Number(match[2]),patch=Number(match[3]);
+  if(!Number.isSafeInteger(major)||!Number.isSafeInteger(minor)||!Number.isSafeInteger(patch))return null;
+  return {major,minor,patch,prerelease:match[4]??null,build:match[5]??null};
 }
 function comparePrerelease(left,right){
   if(left===null&&right===null)return 0;
@@ -20,7 +26,10 @@ function comparePrerelease(left,right){
     if(b[index]===undefined)return 1;
     if(a[index]===b[index])continue;
     const an=/^\d+$/.test(a[index]),bn=/^\d+$/.test(b[index]);
-    if(an&&bn)return Number(a[index])<Number(b[index])?-1:1;
+    if(an&&bn){
+      if(a[index].length!==b[index].length)return a[index].length<b[index].length?-1:1;
+      return a[index]<b[index]?-1:1;
+    }
     if(an!==bn)return an?-1:1;
     return a[index]<b[index]?-1:1;
   }
@@ -34,12 +43,26 @@ function compareVersion(left,right){
   }
   return comparePrerelease(a.prerelease,b.prerelease);
 }
+function validPartial(value){
+  if(!VALID_PARTIAL.test(value))return false;
+  const parts=value.split(".");
+  let wildcardSeen=false;
+  for(const part of parts){
+    const wildcard=part==="*"||/^[xX]$/.test(part);
+    if(wildcard)wildcardSeen=true;
+    else if(wildcardSeen)return false;
+  }
+  return true;
+}
 function validRangeToken(token){
   if(token==="*"||/^[xX]$/.test(token))return true;
-  if(/^(?:\^|~)[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(token))return true;
-  if(/^(?:>=|<=|>|<|=)?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(token))return true;
-  if(/^(?:[0-9]+|[xX*])(?:\.(?:[0-9]+|[xX*])){0,2}$/.test(token))return true;
-  return false;
+  if(token[0]==="^"||token[0]==="~")return VALID_VERSION.test(token.slice(1));
+  const match=token.match(/^(>=|<=|>|<|=)?(.+)$/);
+  if(!match)return false;
+  const operator=match[1]??"";
+  const value=match[2];
+  if(VALID_VERSION.test(value))return true;
+  return (!operator||operator==="=")&&validPartial(value);
 }
 function assertVersionRange(value,label){
   if(typeof value!=="string"||!value.trim()||!value.split(/\s*\|\|\s*/).every(group=>group.trim().split(/\s+/).every(validRangeToken))){
@@ -50,7 +73,7 @@ function assertVersionRange(value,label){
 function satisfiesVersion(actual,range){
   assertVersion(actual,"Installed version");
   assertVersionRange(range,"Version range");
-  if(VALID_VERSION.test(range))return actual===range;
+  if(VALID_VERSION.test(range))return compareVersion(actual,range)===0;
   const version=parseVersion(actual);
   return range.split(/\s*\|\|\s*/).some(group=>{
     const tokens=group.trim().split(/\s+/);
@@ -71,7 +94,7 @@ function satisfiesVersion(actual,range){
         else upper={major:0,minor:0,patch:lower.patch+1};
         return compareVersion(actual,upper.major+"."+upper.minor+"."+upper.patch)<0;
       }
-      if(token.includes("*")||/[xX]/.test(token)||/^\d+(?:\.\d+)?$/.test(token)){
+      if(validPartial(token)&&(/[xX*]/.test(token)||/^\d+(?:\.\d+)?$/.test(token))){
         if(version.prerelease!==null)return false;
         const parts=token.split(".");
         const values=[version.major,version.minor,version.patch];
