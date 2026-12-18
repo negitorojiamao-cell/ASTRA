@@ -25,7 +25,7 @@ const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));ret
 
 export class Interpreter {
   constructor(output=console.log,options={}){
-    this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.signal=options.signal??options.budget?.signal??null;this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;this.callStack=options.callStack??[];this.debugNodeDepth=0;
+    this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.signal=options.signal??options.budget?.signal??null;this.cancellationMaskDepth=0;this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;this.callStack=options.callStack??[];this.debugNodeDepth=0;
     this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();this.collectionConstraints=options.collectionConstraints??new WeakMap();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"],["list","array"],["task","task"],["promise","task"]]);
   }
@@ -40,7 +40,7 @@ export class Interpreter {
     }
   }
   async tick(node){
-    throwIfAborted(this.signal);
+    if(this.cancellationMaskDepth===0)throwIfAborted(this.signal);
     this.budget.steps++;this.steps=this.budget.steps;if(this.budget.steps>this.budget.maxSteps)throw new Error("ASTRA: execution-step limit exceeded");
     if(Number.isInteger(node?.line)&&Number.isInteger(node?.column))this.lastLocation={line:node.line,column:node.column};
     const event={step:this.steps,node:node.type,line:node.line??null,column:node.column??null,callDepth:this.budget.callDepth,nodeDepth:this.debugNodeDepth,callStack:this.callStack.map(frame=>({...frame}))};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);
@@ -74,11 +74,13 @@ export class Interpreter {
   async executeTry(node){
     let pending=null;
     try{for(const s of node.body)await this.execute(s);}catch(error){
-      if(isControl(error)||error?.name==="AbortError")pending=error;
+      if(isControl(error))pending=error;
+      else if(error?.name==="AbortError"){pending=error;this.cancellationMaskDepth++;}
       else if(node.handler){const caught=error instanceof AstraThrown?error.value:String(error?.message??error);const scope=new Environment(this.env),old=this.env;scope.define(node.handler.name,caught);this.env=scope;try{for(const s of node.handler.body)await this.execute(s);}catch(next){pending=next;}finally{this.env=old;}}
       else pending=error;
     }
     try{for(const s of node.finalizer)await this.execute(s);}catch(error){pending=error;}
+    finally{if(pending?.name==="AbortError"&&this.cancellationMaskDepth>0)this.cancellationMaskDepth--;}
     if(pending)throw pending;
   }
   async evaluate(node){
@@ -167,7 +169,7 @@ export class Interpreter {
     throw new Error("Value is not callable");
   }
   async invokeAsync(fn,args,receiver=null){
-    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,debugger:this.debugger,callStack:[...this.callStack],budget:this.budget,signal:this.signal,collectionConstraints:this.collectionConstraints});
+    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,debugger:this.debugger,callStack:[...this.callStack],budget:this.budget,signal:this.cancellationMaskDepth>0?null:this.signal,collectionConstraints:this.collectionConstraints});
     isolated.types=new Map(this.types);
     isolated.genericBindings=new Map(this.genericBindings);
     return await isolated.callUser(fn,args,receiver);
@@ -274,7 +276,7 @@ export class Interpreter {
       this.moduleCache.set(path,mod);this.loadingModules.add(path);
       try{
         const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();
-        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path,budget:this.budget,signal:this.signal,collectionConstraints:this.collectionConstraints});
+        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path,budget:this.budget,signal:this.cancellationMaskDepth>0?null:this.signal,collectionConstraints:this.collectionConstraints});
         for(const statement of program.body){await child.execute(statement);if(statement.exported){if(["Declare","Function","Class"].includes(statement.type))mod.exports[statement.name]=child.env.get(statement.name);if(["Class","TypeAlias"].includes(statement.type))mod.types[statement.name]=child.types.get(statement.name);}}
       }catch(error){this.moduleCache.delete(path);throw error;}
       finally{this.loadingModules.delete(path);}
