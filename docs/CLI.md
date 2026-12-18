@@ -33,6 +33,8 @@ On Windows, the repository also includes a PowerShell 5.1 launcher / Windowsで�
 | `astra run <file.astra>` | Execute with the tree-walking interpreter. / インタプリタで実行します。 |
 | `astra check <file.astra>` | Parse and run best-effort static checks. / 構文解析と補助的な静的型検査を行います。 |
 | `astra compile <file.astra> [output.ab.json]` | Compile VM-supported syntax to validated JSON bytecode. / VM対応構文をJSONバイトコードへ変換します。 |
+| `astra compile <file.astra> --optimize` | Apply conservative scalar constant folding before writing bytecode. / バイトコード保存前に保守的なスカラー定数畳み込みを適用します。 |
+| `astra vm <file.astra> --optimize` | Compile and run with the optional scalar constant-folding pass. / 任意指定のスカラー定数畳み込みを適用してVMで実行します。 |
 | `astra vm <file.astra>` | Compile and execute on the stack VM. The CLI uses the async-capable VM API. / スタックVMでコンパイル・実行します。非同期対応APIを利用します。 |
 | `astra vm-file <file.ab.json>` | Validate and execute saved bytecode. / 保存済みバイトコードを検証して実行します。 |
 | `astra debug <file.astra>` | Interactive AST debugger with breakpoints, step-over, watches and call stack. / ブレークポイント・ステップオーバー・ウォッチ・コールスタックに対応したASTデバッガー。 |
@@ -80,7 +82,7 @@ Start the language server from the project root or configure your editor to laun
 
 ## VM execution / VMでの実行
 
-The interpreter command `run` is the reference runtime. The VM supports the documented bytecode subset, including `finally`, default parameters, async functions, `await`, and `std/async`.
+The interpreter command `run` is the reference runtime. The VM supports the documented bytecode subset, including `finally`, default parameters, async functions, `await`, and `std/async`. The optional `--optimize` pass currently performs conservative scalar constant folding only; it does not guarantee a speedup for every program.
 
 `run`は基準となるインタプリタ実行です。VMは仕様書に記載したバイトコード対応範囲を実行し、`finally`・デフォルト引数・非同期関数・`await`・`std/async`にも対応します。
 
