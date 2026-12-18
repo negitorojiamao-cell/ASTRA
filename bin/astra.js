@@ -15,7 +15,7 @@ import { optimizeBytecode } from "../src/optimizer.js";
 import { DebugSession } from "../src/debugger-session.js";
 import { DebugAdapter } from "../src/debugger-adapter.js";
 
-const VERSION="1.0.0";
+const VERSION="2.12.18";
 const HELP=`ASTRA ${VERSION} - interpreted language with a bytecode VM
 
 Usage:
