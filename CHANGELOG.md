@@ -18,6 +18,7 @@
 - Hoist top-level functions, classes, type aliases and imports consistently in the interpreter and bytecode compiler, with parent-first initialization for top-level class hierarchies.
 
 ### Changed
+- Align bytecode `RETURN` validation with VM frame cleanup: require a return value and no active handlers, then allow frame-local temporaries to be discarded when the caller frame is restored.
 - Treat catch bindings as dynamic values instead of assuming strings; explicit thrown payloads retain their original runtime values.
 - Infer class-field types from the first write across base-to-derived class order and nested method blocks; reject later incompatible writes instead of silently widening the field.
 - Validate exception-handler state through bytecode control flow, including branch merges and handler cleanup before return/HALT.
