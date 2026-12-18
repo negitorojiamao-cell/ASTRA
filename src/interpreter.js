@@ -39,7 +39,6 @@ export class Interpreter {
       if(this.types.has(node.name))throw new Error("Type "+node.name+" is already declared");
       this.types.set(node.name,node.target);
     }
-    for(const node of aliases)this.validateTypeAnnotation(node.target);
     for(const node of imports)await this.importModule(node);
     for(const node of functions)this.env.define(node.name,{kind:"user-function",declaration:node,closure:this.env},"function");
 
@@ -75,6 +74,8 @@ export class Interpreter {
       return klass;
     };
     for(const node of classes)createClass(node.name);
+    // Resolve aliases only after all top-level class names are available.
+    for(const node of aliases)this.validateTypeAnnotation(node.target);
   }
   async run(program){
     try{
