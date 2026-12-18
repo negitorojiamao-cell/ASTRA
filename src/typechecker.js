@@ -637,7 +637,10 @@ export class TypeChecker {
     const resolvedReturn=n.returnType??inferredReturn??"null";
     this.functionReturns.set(n,resolvedReturn);
   }
-  classFieldType(className,field){
+  classFieldType(className,field,inferenceStack=new Set()){
+    const fieldKey=className+"."+field;
+    if(inferenceStack.has(fieldKey))return"any";
+    const nextInferenceStack=new Set(inferenceStack);nextInferenceStack.add(fieldKey);
     const chain=[],visited=new Set();
     let cl=this.classes.get(className);
     while(cl&&!visited.has(cl.name)){
@@ -657,7 +660,7 @@ export class TypeChecker {
       if(node.type==="Class")return undefined;
       if(node.type==="Function")return findWrite(node.body??[],node,ownerClassName);
       if(node.type==="AssignTarget"&&node.target?.type==="Member"&&node.target.object?.type==="Variable"&&node.target.object.name==="self"&&node.target.property===field){
-        return this.expressionShallow(node.value,ownerMethod?.params,ownerClassName);
+        return this.expressionShallow(node.value,ownerMethod?.params,ownerClassName,nextInferenceStack);
       }
       for(const [key,value] of Object.entries(node)){
         if(["line","column","token"].includes(key))continue;
@@ -724,7 +727,7 @@ export class TypeChecker {
       if(object==="string"&&node.property==="length")return"number";
       if((object==="array"||object==="list"||object.startsWith?.("array<")||object.startsWith?.("list<"))&&node.property==="length")return"number";
       if((object==="map"||object==="Map"||object.startsWith?.("map<"))&&["size","length"].includes(node.property))return"number";
-      if(this.classes.has(object))return this.classFieldType(object,node.property);
+      if(this.classes.has(object))return this.classFieldType(object,node.property,seen);
       return"any";
     }
     if(node.type==="Call"){
