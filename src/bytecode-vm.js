@@ -661,6 +661,9 @@ export class VirtualMachine {
     if(["<","<=",">",">="].includes(op)){if(typeof a!==typeof b)throw new Error("ASTRA VM: cannot compare different types");return{"<":a<b,"<=":a<=b,">":a>b,">=":a>=b}[op];}
     if(op==="+"&&(typeof a==="string"||typeof b==="string"))return String(a)+String(b);
     if(typeof a!=="number"||typeof b!=="number"||!Number.isFinite(a)||!Number.isFinite(b))throw new Error("ASTRA VM: arithmetic requires finite numbers");
-    switch(op){case "+":return a+b;case "-":return a-b;case "*":return a*b;case "/":if(b===0)throw new Error("Division by zero");return a/b;case "%":if(b===0)throw new Error("Division by zero");return a%b;case "^":return a**b;default:throw new Error("ASTRA VM: unknown operator "+op);}
+    let result;
+    switch(op){case "+":result=a+b;break;case "-":result=a-b;break;case "*":result=a*b;break;case "/":if(b===0)throw new Error("Division by zero");result=a/b;break;case "%":if(b===0)throw new Error("Division by zero");result=a%b;break;case "^":result=a**b;break;default:throw new Error("ASTRA VM: unknown operator "+op);}
+    if(!Number.isFinite(result))throw new Error("ASTRA VM: arithmetic result must be finite");
+    return result;
   }
 }
