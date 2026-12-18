@@ -93,7 +93,7 @@ test("LSP completes members of the std/random module",()=>{
       textDocument:{uri:"file:///random-completion.astra"},position:{line:1,character:10}
     }});
     const labels=(messages.find(message=>message.id===30)?.result?.items??[]).map(item=>item.label);
-    for(const name of ["random","integer","uniform","randrange","choice","choices","shuffle","sample","seed"])assert.ok(labels.includes(name),name+" should be suggested");
+    for(const name of ["random","integer","randint","uniform","randrange","choice","choices","shuffle","sample","seed"])assert.ok(labels.includes(name),name+" should be suggested");
   }finally{c.close();}
 });
 
