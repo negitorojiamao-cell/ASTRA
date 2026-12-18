@@ -21,6 +21,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 
 - VM support for functions, recursion, closures, classes, inheritance, exceptions, modules and async tasks within its documented subset.
 - Catch bindings remain dynamic to reflect arbitrary thrown payload values; bytecode validation tracks exception-handler stacks across control-flow joins and rejects leaked handlers.
+- Bytecode `RETURN` is a frame-cleanup boundary: a return value is required, active handlers are forbidden, and leftover frame-local temporaries are discarded. Root `HALT` still requires an empty stack.
 - Class fields use first-write inference across base-to-derived order and nested method blocks; later incompatible writes are rejected, and an unknown first write widens to `any`.
 - Matching top-level declaration preparation in the interpreter and bytecode compiler for functions, classes, type aliases and imports; top-level classes are initialized parent-first.
 - Interpreter/VM agreement for empty-array pop semantics and finite arithmetic results; both reject arithmetic overflow to Infinity or NaN.
