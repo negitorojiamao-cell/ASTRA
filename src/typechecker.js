@@ -229,6 +229,15 @@ export class TypeChecker {
     }
     return false;
   }
+  possibleTypes(type){
+    const canonical=this.canonical(this.typeName(type));
+    if(canonical==="any"||canonical==="never")return[canonical];
+    return splitUnionTypes(canonical).map(member=>this.canonical(member));
+  }
+  comparableEveryPath(left,right){
+    const leftTypes=this.possibleTypes(left),rightTypes=this.possibleTypes(right);
+    return leftTypes.every(a=>rightTypes.every(b=>a==="any"||b==="any"||a==="never"||b==="never"||this.compatible(a,b)||this.compatible(b,a)));
+  }
   isGeneric(type,ctx){return typeof type==="string"&&ctx.generics.has(type);}
   isAbrupt(node){
     if(["Return","Throw","Break","Continue"].includes(node?.type))return true;
@@ -644,12 +653,21 @@ export class TypeChecker {
         const b=this.expression(n.right,scope,ctx);
         if(["==","!="].includes(n.op))return"boolean";
         if(["<","<=",">",">="].includes(n.op)){
-          if(!this.compatible(a,b)&&!this.compatible(b,a))this.error(n,"Cannot compare different types "+a+" and "+b);
+          if(!this.comparableEveryPath(a,b))this.error(n,"Cannot compare incompatible operand types "+a+" and "+b);
           return"boolean";
         }
-        if(["and","or"].includes(n.op))return"boolean";
-        if(n.op==="+"&&(a==="string"||b==="string"))return"string";
-        if(!this.compatible(a,"number")||!this.compatible(b,"number"))this.error(n,"Operator "+n.op+" expects numbers");
+        if(n.op==="+"){
+          const results=[];
+          for(const left of this.possibleTypes(a))for(const right of this.possibleTypes(b)){
+            if(left==="any"||right==="any")results.push("any");
+            else if(left==="string"||right==="string")results.push("string");
+            else if(left==="number"&&right==="number")results.push("number");
+            else this.error(n,"Operator + expects numbers or strings, got "+a+" and "+b);
+          }
+          return this.commonType(results);
+        }
+        const numeric=(type)=>this.possibleTypes(type).every(member=>member==="number"||member==="any"||member==="never");
+        if(!numeric(a)||!numeric(b))this.error(n,"Operator "+n.op+" expects numbers");
         return"number";
       }
       case "Array":{
