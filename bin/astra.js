@@ -12,6 +12,8 @@ import { PackageManager } from "../src/package-manager.js";
 import { formatSource } from "../src/formatter.js";
 import { startLanguageServer } from "../src/lsp.js";
 import { optimizeBytecode } from "../src/optimizer.js";
+import { DebugSession } from "../src/debugger-session.js";
+import { DebugAdapter } from "../src/debugger-adapter.js";
 
 const VERSION="1.0.0";
 const HELP=`ASTRA ${VERSION} - interpreted language with a bytecode VM
@@ -20,9 +22,9 @@ Usage:
   astra run <file.astra>       Execute with the interpreter
   astra check <file.astra>     Parse and perform static checks
   astra compile <file.astra> [--optimize] Compile VM-supported syntax to JSON bytecode
-  astra vm <file.astra> [--optimize] Compile and execute using the stack VM
-  astra vm-file <file.ab.json> Execute a validated bytecode file
-  astra debug <file.astra>     Interactive debugger (conditional breakpoints, expression evaluation, step, watch, stack)
+  astra vm <file.astra> [--optimize] [--debug] Compile and execute using the stack VM
+  astra vm-file <file.ab.json> [--debug] Execute a validated bytecode file
+  astra debug <file.astra> [--vm] Interactive ADP debugger (interpreter by default, VM with --vm)
   astra lsp                    Start the Language Server Protocol server
   astra test <file.astra>      Run top-level test_<name> functions
   astra format <file.astra>    Normalize two-space block indentation
@@ -87,113 +89,163 @@ async function projectContext(sourceDir){
   }
   return{projectDir:resolve(sourceDir),dependencies:{}};
 }
-async function debugProgram(program,context){
-  const rl=createInterface({input:stdin,output:stdout});
-  let mode="step",quit=false,overDepth=0,overStep=0,lastBreakpointLine=null;
-  const breakpoints=new Map(),watches=new Set();
-  const shown=value=>{
-    if(value?.kind==="user-function")return "<function "+(value.declaration?.name??"anonymous")+">";
-    if(Array.isArray(value))return "<array "+value.length+">";
-    if(value instanceof Map)return "<map "+value.size+">";
-    if(value?.kind==="instance")return "<instance "+value.klass.name+">";
-    if(value?.kind==="task")return "<task>";
-    if(typeof value==="string")return JSON.stringify(value);
-    return String(value);
+async function waitForDebugStop(session,isExecutionDone){
+  while(true){
+    const state=session.getState();
+    if(state.status==="paused"||state.status==="terminated"||isExecutionDone())return state;
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+}
+function debuggerValuePreview(value){
+  if(value?.kind==="user-function"||value?.kind==="bytecode-function")return "<function "+(value.declaration?.name??value.name??"anonymous")+">";
+  if(Array.isArray(value))return "<array "+value.length+">";
+  if(value instanceof Map)return "<map "+value.size+">";
+  if(value?.kind==="instance"||value?.kind==="bytecode-instance")return "<instance "+(value.klass?.name??"unknown")+">";
+  if(value?.kind==="task"||value?.kind==="bytecode-task")return "<task>";
+  if(typeof value==="string")return JSON.stringify(value);
+  if(typeof value==="function")return "<native function>";
+  return String(value);
+}
+function debuggerExpression(source){
+  const body=new Parser(new Lexer("speak "+source).scan()).parse().body;
+  if(body.length!==1||body[0].type!=="Speak")throw new Error("Expected one expression");
+  return body[0].value;
+}
+async function debugProgram(program,context,options={}){
+  const sourceFile=context.sourceFile,engine=options.engine??"interpreter",controller=new AbortController();
+  const session=new DebugSession({sourceFile,initialMode:"stepInto"});
+  let runtime,execution;
+  if(engine==="vm"){
+    const code=options.bytecode??new BytecodeCompiler({filePath:sourceFile}).compile(program);
+    if(!options.typeChecked)new TypeChecker().check(program);
+    runtime=new VirtualMachine(value=>console.log(" output:",value),{...context,sourceFile,debuggerSession:session,signal:controller.signal});
+    execution=runtime.runAsync(code);
+  }else{
+    runtime=new Interpreter(value=>console.log(" output:",value),{...context,sourceFile,debuggerSession:session,signal:controller.signal});
+    execution=runtime.run(program);
+  }
+  let executionDone=false,executionError=null,terminatedByUser=false;
+  const executionCompletion=execution.then(()=>{executionDone=true;},error=>{executionError=error;executionDone=true;});
+  const adapter=new DebugAdapter(session,{sourceFile,evaluate:async expression=>({valuePreview:debuggerValuePreview(await runtime.evaluateDebugExpression(expression))})});
+  let requestId=0;
+  const request=async(command,args={})=>adapter.request({type:"request",id:++requestId,command,arguments:args});
+  const rl=createInterface({input:stdin,output:stdout}),watches=new Set();
+  const currentVariables=state=>{
+    const frame=state.stack[state.stack.length-1],values=new Map();
+    for(const scope of frame?.scopes??[])for(const variable of scope.variables??[])values.set(variable.name,variable);
+    return values;
   };
-  const variables=runtime=>{
-    const result=new Map(),seen=new Set();let scope=runtime.env;
-    while(scope){
-      for(const [name,value] of scope.values??[]){if(seen.has(name))continue;seen.add(name);result.set(name,value);}
-      scope=scope.parent;
-    }
-    return result;
+  const printWatches=state=>{
+    const values=currentVariables(state);
+    for(const name of watches){const variable=values.get(name);console.log(" watch:",name,"=",variable?.valuePreview??"<not in scope>");}
   };
-  const parseExpression=source=>{
-    const body=new Parser(new Lexer("speak "+source).scan()).parse().body;
-    if(body.length!==1||body[0].type!=="Speak")throw new Error("Expected one expression");
-    return body[0].value;
+  const printStack=state=>{
+    const frames=[...state.stack].reverse();
+    console.log(frames.length?frames.map((frame,index)=>"#"+index+" "+frame.name+" (at "+(frame.location?.line??"?")+":"+(frame.location?.column??"?")+")").join("\n"):"(top-level)");
   };
-  const evaluate=async(source,runtime)=>{
-    const ast=parseExpression(source),previous=runtime.suppressDebugger;
-    runtime.suppressDebugger=true;
-    try{return await runtime.evaluate(ast);}finally{runtime.suppressDebugger=previous;}
-  };
-  const interpreter=new Interpreter(value=>console.log(" output:",value),{
-    ...context,
-    debugger:async(event,runtime)=>{
-      if(quit)throw new Error("Debug session terminated");
-      if(Number.isInteger(event.line)&&event.line!==lastBreakpointLine)lastBreakpointLine=null;
-      let breakpoint=false;
-      const entry=Number.isInteger(event.line)?breakpoints.get(event.line):null;
-      if(entry&&event.line!==lastBreakpointLine){
-        if(entry.condition){
-          try{breakpoint=Boolean(await evaluate(entry.condition,runtime));}
-          catch(error){console.log(" Breakpoint condition error:",error.message);breakpoint=true;}
-        }else breakpoint=true;
-        if(breakpoint)lastBreakpointLine=event.line;
+  const printVariables=state=>{
+    const frames=[...state.stack].reverse();
+    if(!frames.length){console.log("(no variables in scope)");return;}
+    for(const frame of frames){
+      console.log(frame.name+":");const seen=new Set();
+      for(const scope of [...frame.scopes].reverse())for(const variable of scope.variables){
+        if(seen.has(variable.name))continue;seen.add(variable.name);console.log("  "+variable.name+" = "+variable.valuePreview);
       }
-      const shouldPause=mode==="step"||(mode==="over"&&event.step>overStep&&event.nodeDepth<=overDepth)||breakpoint;
-      if(!shouldPause)return;
-      mode="pause";
-      let values=variables(runtime);
-      for(const name of watches)console.log(" watch:",name,"=",values.has(name)?shown(values.get(name)):"<not in scope>");
-      while(true){
-        const position=event.line?(" "+event.line+":"+event.column):"";
-        const reason=breakpoint?" breakpoint":"";
-        const prompt="["+event.step+"] "+event.node+position+reason+" (s=step, n=over, b <line> [if expr], bl, c=continue, v=vars, p <expr>, w <name>, stack, q)\n";
-        const answer=(await rl.question(prompt)).trim();
-        if(answer===""||answer==="s"||answer==="i"){mode="step";return;}
-        if(answer==="n"){mode="over";overDepth=event.nodeDepth;overStep=event.step;return;}
-        if(answer==="c"){mode="continue";return;}
-        if(answer==="q"){quit=true;throw new Error("Debug session terminated");}
-        if(answer==="v"||answer==="vars"){
-          values=variables(runtime);
-          console.log(values.size?[...values].map(([name,value])=>name+" = "+shown(value)).join("\n"):"(no variables in scope)");
-          continue;
+    }
+  };
+  const locateBreakpoint=target=>{
+    const all=session.getBreakpoints().filter(item=>item.filePath===sourceFile);
+    return all.find(item=>item.id===target)||all.find(item=>String(item.line)===target);
+  };
+  try{
+    const initialized=await request("initialize");
+    if(!initialized.success)throw new Error(initialized.error.message);
+    while(true){
+      const state=await waitForDebugStop(session,()=>executionDone);
+      if(state.status==="terminated"||executionDone)break;
+      if(state.status!=="paused")continue;
+      const position=state.position?(state.position.line+":"+state.position.column):"unknown location";
+      console.log("Stopped ("+state.stopReason+") at "+position);printWatches(state);
+      while(session.getState().status==="paused"){
+        const answer=(await rl.question("["+state.sequence+"] "+position+" (s=step, n=over, b <line> [if expr], bl, c=continue, v=vars, p <expr>, w <name>, stack, q)\n")).trim();
+        if(answer===""||answer==="s"||answer==="i"||answer==="step"){
+          const result=await request("stepInto");if(!result.success)console.log(" Debugger error:",result.error.message);break;
         }
-        if(answer==="stack"){
-          const frames=runtime.callStack??[];
-          console.log(frames.length?frames.map((frame,index)=>"#"+index+" "+frame.name+" (called at "+(frame.callSite?.line??"?")+":"+(frame.callSite?.column??"?")+")").reverse().join("\n"):"(top-level)");
-          continue;
+        if(answer==="n"||answer==="over"){
+          const result=await request("stepOver");if(!result.success)console.log(" Debugger error:",result.error.message);break;
         }
+        if(answer==="out"||answer==="stepout"){
+          const result=await request("stepOut");if(!result.success)console.log(" Debugger error:",result.error.message);break;
+        }
+        if(answer==="c"||answer==="continue"){
+          const result=await request("continue");if(!result.success)console.log(" Debugger error:",result.error.message);break;
+        }
+        if(answer==="q"||answer==="quit"){
+          const result=await request("terminate",{exitCode:0});if(!result.success)console.log(" Debugger error:",result.error.message);
+          terminatedByUser=true;controller.abort(Object.assign(new Error("Debug session terminated"),{name:"AbortError"}));break;
+        }
+        if(answer==="v"||answer==="vars"){printVariables(session.getState());continue;}
+        if(answer==="stack"){printStack(session.getState());continue;}
         if(answer==="bl"||answer==="breakpoints"){
-          console.log(breakpoints.size?[...breakpoints].sort((a,b)=>a[0]-b[0]).map(([line,item])=>line+(item.condition?" if "+item.condition:"")).join("\n"):"No breakpoints.");
-          continue;
+          const items=session.getBreakpoints().filter(item=>item.filePath===sourceFile).sort((a,b)=>a.line-b.line);
+          console.log(items.length?items.map(item=>item.line+(item.column?":"+item.column:"")+(item.condition?" if "+item.condition:"")+(item.enabled?"":" [disabled]")+" (hits: "+item.hitCount+")").join("\n"):"No breakpoints.");continue;
         }
-        const breakpointCommand=answer.match(/^b(?:reak)?\s+(\d+)(?:\s+if\s+(.+))?$/i);
-        if(breakpointCommand){
-          const line=Number(breakpointCommand[1]),condition=breakpointCommand[2]?.trim()??null;
+        const bp=answer.match(/^b(?:reak)?\s+(\d+)(?:\s+if\s+(.+))?$/i);
+        if(bp){
+          const line=Number(bp[1]),condition=bp[2]?.trim()??null;
           if(!Number.isSafeInteger(line)||line<1){console.log("Breakpoint line must be a positive integer.");continue;}
-          if(condition){try{parseExpression(condition);}catch(error){console.log("Invalid breakpoint condition:",error.message);continue;}}
-          if(breakpoints.has(line)&&!condition){breakpoints.delete(line);console.log("Removed breakpoint at line "+line);}
-          else{breakpoints.set(line,{condition});console.log("Added breakpoint at line "+line+(condition?" if "+condition:""));}
+          if(condition){try{debuggerExpression(condition);}catch(error){console.log("Invalid breakpoint condition:",error.message);continue;}}
+          const existing=locateBreakpoint(String(line));
+          if(existing&&!condition){
+            const result=await request("removeBreakpoint",{id:existing.id});
+            if(result.success)console.log("Removed breakpoint at line "+line);else console.log(" Debugger error:",result.error.message);
+          }else{
+            const breakpoints=session.getBreakpoints().filter(item=>item.filePath===sourceFile&&item.line!==line)
+              .map(item=>({id:item.id,line:item.line,column:item.column,condition:item.condition,enabled:item.enabled,verified:item.verified}));
+            breakpoints.push({id:existing?.id??("cli:"+line),line,column:existing?.column??null,condition,enabled:existing?.enabled??true,verified:true});
+            const result=await request("setBreakpoints",{filePath:sourceFile,breakpoints});
+            if(result.success)console.log("Added breakpoint at line "+line+(condition?" if "+condition:""));else console.log(" Debugger error:",result.error.message);
+          }
           continue;
         }
-        const watchCommand=answer.match(/^w(?:atch)?\s+([A-Za-z_][A-Za-z0-9_]*)$/i);
-        if(watchCommand){
-          const name=watchCommand[1];
+        const enable=answer.match(/^(enable|disable)\s+(\S+)$/i);
+        if(enable){
+          const target=locateBreakpoint(enable[2]);
+          if(!target){console.log("Unknown breakpoint: "+enable[2]);continue;}
+          const result=await request("setBreakpointEnabled",{id:target.id,enabled:enable[1].toLowerCase()==="enable"});
+          if(result.success)console.log((enable[1].toLowerCase()==="enable"?"Enabled":"Disabled")+" breakpoint at line "+target.line);else console.log(" Debugger error:",result.error.message);
+          continue;
+        }
+        const watch=answer.match(/^w(?:atch)?\s+([A-Za-z_][A-Za-z0-9_]*)$/i);
+        if(watch){
+          const name=watch[1];
           if(watches.has(name)){watches.delete(name);console.log("Removed watch: "+name);}
-          else{watches.add(name);console.log("Watching: "+name);values=variables(runtime);console.log(" watch:",name,"=",values.has(name)?shown(values.get(name)):"<not in scope>");}
+          else{watches.add(name);console.log("Watching: "+name);const variable=currentVariables(session.getState()).get(name);console.log(" watch:",name,"=",variable?.valuePreview??"<not in scope>");}
           continue;
         }
         if(answer==="w"||answer==="watch"){console.log(watches.size?"Watching: "+[...watches].join(", "):"No watched variables.");continue;}
-        const printCommand=answer.match(/^(?:p|print|eval)\s+(.+)$/i);
-        if(printCommand){
-          try{console.log(" =",shown(await evaluate(printCommand[1],runtime)));}
-          catch(error){console.log(" Evaluation error:",error.message);}
+        const print=answer.match(/^(?:p|print|eval)\s+(.+)$/i);
+        if(print){
+          const result=await request("evaluate",{expression:print[1]});
+          if(result.success)console.log(" =",result.result?.valuePreview??String(result.result));else console.log(" Evaluation error:",result.error.message);
           continue;
         }
-        if(answer==="b"||answer==="break"){console.log("Usage: b <line> [if <expression>]");continue;}
-        if(answer==="help"||answer==="h"){
-          console.log("s/Enter step into, n step over, b <line> [if expr] toggle/set breakpoint, bl list breakpoints, c continue, v variables, p <expr> evaluate expression, w <name> watch, stack call stack, q quit.");
+        const expand=answer.match(/^(?:x|expand)\s+(\S+)$/i);
+        if(expand){
+          const result=await request("expandVariable",{id:expand[1],generation:session.getState().generation});
+          if(result.success)console.log((result.result.children??[]).map(item=>item.name+" = "+item.valuePreview).join("\n")||"(no children)");
+          else console.log(" Expansion error:",result.error.message);
           continue;
         }
+        if(answer==="b"||answer==="break"){console.log("Usage: b <line> [if <expr>]");continue;}
+        if(answer==="help"||answer==="h"){console.log("s step into, n step over, out step out, b <line> [if expr], bl list, enable/disable <line>, c continue, v variables, p <expr>, x <id> expand, w <name> watch, stack, q quit.");continue;}
         console.log("Unknown debugger command. Enter help for commands.");
       }
     }
-  });
-  try{await interpreter.run(program);console.log("Debug session finished.");}
-  finally{rl.close();}
+    await executionCompletion;
+    if(executionError&&!terminatedByUser)throw executionError;
+    console.log(terminatedByUser?"Debug session terminated.":"Debug session finished.");
+  }finally{rl.close();}
 }
 async function packageCommand(args){
   const [action,...rest]=args,pm=new PackageManager(process.cwd());
@@ -209,7 +261,7 @@ async function main(){
   if(command==="--help"||command==="-h"||!command){console.log(HELP);return;}
   if(command==="lsp"){startLanguageServer();return;}
   if(command==="pkg"){try{await packageCommand(args);}catch(error){throw fileDiagnostic(error,resolve("astra.json"));}return;}
-  const file=args[0];
+  const file=args.find(value=>!value.startsWith("--"));
   if(!["run","check","compile","vm","vm-file","debug","format","test"].includes(command)||!file){console.error(HELP);process.exitCode=1;return;}
   if(command==="format"){
     const absolute=resolve(file);
@@ -233,8 +285,13 @@ async function main(){
       if(payload?.format!=="ASTRA-BYTECODE"||payload?.version!==1)throw new Error("Unsupported ASTRA bytecode file format");
       validateBytecode(payload.instructions);
       const context=await projectContext(dirname(absolute));
-      const result=await new VirtualMachine(console.log,{...context,baseDir:dirname(absolute)}).runAsync(payload.instructions);
-      console.log("VM finished in",result.steps,"steps");
+      if(args.includes("--debug")){
+        const sourceFile=payload.instructions.find(instruction=>instruction.source?.filePath)?.source.filePath??absolute;
+        await debugProgram(null,{...context,baseDir:dirname(absolute),sourceFile},{engine:"vm",bytecode:payload.instructions,typeChecked:true});
+      }else{
+        const result=await new VirtualMachine(console.log,{...context,baseDir:dirname(absolute)}).runAsync(payload.instructions);
+        console.log("VM finished in",result.steps,"steps");
+      }
     }catch(error){throw fileDiagnostic(error,absolute);}
     return;
   }
@@ -294,13 +351,20 @@ async function main(){
       new TypeChecker().check(program);
       const optimized=args.includes("--optimize");
       if(optimized)code=optimizeBytecode(code);
-      const result=await new VirtualMachine(console.log,{...context,baseDir:dirname(absolute)}).runAsync(code);
-      console.log("VM finished in",result.steps,"steps"+(optimized?" (optimized)":""));
+      if(args.includes("--debug")){
+        await debugProgram(program,{...context,baseDir:dirname(absolute),sourceFile:absolute},{engine:"vm",bytecode:code,typeChecked:true});
+      }else{
+        const result=await new VirtualMachine(console.log,{...context,baseDir:dirname(absolute)}).runAsync(code);
+        console.log("VM finished in",result.steps,"steps"+(optimized?" (optimized)":""));
+      }
     }catch(error){throw fileDiagnostic(error,absolute);}
     return;
   }
   const context=await projectContext(dirname(absolute));
-  if(command==="debug"){await debugProgram(program,{...context,baseDir:dirname(absolute),sourceFile:absolute});return;}
+  if(command==="debug"){
+    await debugProgram(program,{...context,baseDir:dirname(absolute),sourceFile:absolute},{engine:args.includes("--vm")?"vm":"interpreter"});
+    return;
+  }
   await new Interpreter(console.log,{...context,baseDir:dirname(absolute),sourceFile:absolute}).run(program);
 }
 main().catch(error=>{console.error("ASTRA error:",error.message);process.exitCode=1;});

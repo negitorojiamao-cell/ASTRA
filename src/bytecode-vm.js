@@ -5,12 +5,37 @@ import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
 import { resolveProjectFile, parseCSV, stringifyCSV, httpRequest } from "./stdlib.js";
 import { BytecodeCompiler } from "./bytecode-compiler.js";
+import { Interpreter } from "./interpreter.js";
 import { validateBytecode } from "./bytecode-validator.js";
 import { throwIfAborted, observeTask } from "./runtime-control.js";
 
 const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));return rel===""||(!rel.startsWith(".."+sep)&&rel!==".."&&!isAbsolute(rel));};
 const splitVMUnionTypes=source=>{const out=[];let angle=0,round=0,start=0;for(let i=0;i<source.length;i++){const c=source[i];if(c==="<")angle++;else if(c===">")angle--;else if(c==="(")round++;else if(c===")")round--;else if(c==="|"&&angle===0&&round===0){out.push(source.slice(start,i).trim());start=i+1;}}out.push(source.slice(start).trim());return out;};
 const VM_MISSING_ARGUMENT=Symbol("ASTRA_VM_MISSING_ARGUMENT");
+const createDebuggerEnvironment=scopes=>{
+  let parent=null;
+  for(const values of scopes??[]){
+    const current={parent,values,types:new Map(),constants:new Set()};
+    current.has=name=>current.values.has(name)||Boolean(current.parent?.has(name));
+    current.get=name=>{
+      if(current.values.has(name))return current.values.get(name);
+      if(current.parent)return current.parent.get(name);
+      throw new Error("Unknown name '"+name+"'");
+    };
+    current.typeOf=name=>current.types.has(name)?current.types.get(name):current.parent?.typeOf(name)??null;
+    current.assign=(name,value)=>{
+      if(current.values.has(name)){current.values.set(name,value);return;}
+      if(current.parent){current.parent.assign(name,value);return;}
+      throw new Error("Unknown name '"+name+"'");
+    };
+    current.define=(name,value,type=null,constant=false)=>{
+      if(current.values.has(name))throw new Error("Name '"+name+"' is already declared in this scope");
+      current.values.set(name,value);current.types.set(name,type);if(constant)current.constants.add(name);
+    };
+    parent=current;
+  }
+  return parent??{parent:null,values:new Map(),get(name){throw new Error("Unknown name '"+name+"'");},has(){return false;},typeOf(){return null;},assign(name){throw new Error("Unknown name '"+name+"'");}};
+};
 
 class BytecodeThrown extends Error{constructor(value){super(String(value));this.value=value;}}
 const VM_CONSTANTS=Symbol("ASTRA VM constant bindings");
@@ -49,6 +74,13 @@ export class VirtualMachine {
     this.collectionConstraints=options.collectionConstraints??new WeakMap();
   }
   getDebugState(){return this.debuggerSession?.getState?.()??null;}
+  async evaluateDebugExpression(expression,scopes=this.debugEvaluationScopes??[]){
+    if(typeof expression!=="string"||!expression.trim())throw new TypeError("A debugger expression is required");
+    const body=new Parser(new Lexer("speak "+expression).scan()).parse().body;
+    if(body.length!==1||body[0].type!=="Speak")throw new Error("Expected one expression");
+    const evaluator=new Interpreter(()=>{},{env:createDebuggerEnvironment(scopes),sourceFile:this.sourceFile,baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies});
+    return await evaluator.evaluate(body[0].value);
+  }
   _debugContext(scopes,frames,position){
     if(frames.length){
       const stack=frames.map((frame,index)=>({
@@ -301,7 +333,10 @@ export class VirtualMachine {
       const source=instruction.source??{};
       const position={filePath:source.filePath??this.sourceFile,line:source.line??null,column:source.column??null};
       if(frames.length)frames[frames.length-1].debugScopes=scopes.slice();
+      this.debugEvaluationScopes=scopes.slice();
       const debugContext=this._debugContext(scopes,frames,position);
+      debugContext.runtime=this;
+      debugContext.evaluateCondition=expression=>this.evaluateDebugExpression(expression,scopes);
       this.lastDebugEvent={step:this.budget.steps,node:instruction.op,filePath:position.filePath,line:position.line,column:position.column,callDepth:this.budget.callDepth,callStack:frames.map(frame=>({name:frame.name,filePath:frame.filePath,callSite:frame.callSite}))};
       this.lastDebugContext=debugContext;
       if(this.debuggerSession){

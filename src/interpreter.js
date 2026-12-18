@@ -79,6 +79,14 @@ export class Interpreter {
     for(const node of aliases)this.validateTypeAnnotation(node.target);
   }
   getDebugState(){return this.debuggerSession?.getState?.()??null;}
+  async evaluateDebugExpression(source){
+    if(typeof source!=="string"||!source.trim())throw new TypeError("A debugger expression is required");
+    const body=new Parser(new Lexer("speak "+source).scan()).parse().body;
+    if(body.length!==1||body[0].type!=="Speak")throw new Error("Expected one expression");
+    const previous=this.suppressDebugger;
+    this.suppressDebugger=true;
+    try{return await this.evaluate(body[0].value);}finally{this.suppressDebugger=previous;}
+  }
   _debugScopeChain(environment=this.env){
     const scopes=[];let current=environment;
     while(current){scopes.unshift(current);current=current.parent??null;}
@@ -100,12 +108,15 @@ export class Interpreter {
   }
   async _notifyDebugger(event){
     if(!this.debuggerSession)return null;
-    const state=await this.debuggerSession.onExecutionEvent(event,this._debugContext({filePath:event.filePath,line:event.line,column:event.column}));
+    const context=this._debugContext({filePath:event.filePath,line:event.line,column:event.column});
+    context.runtime=this;
+    context.evaluateCondition=expression=>this.evaluateDebugExpression(expression);
+    const state=await this.debuggerSession.onExecutionEvent(event,context);
     if(state?.status==="paused")await this.debuggerSession.waitForResume?.();
     return state;
   }
   async _captureDebuggerError(error){
-    if(!this.debuggerSession||!error||typeof error!=="object"||this.debuggerErrorSeen.has(error))return null;
+    if(!this.debuggerSession||this.debuggerSession.getState().status==="terminated"||error?.name==="AbortError"||!error||typeof error!=="object"||this.debuggerErrorSeen.has(error))return null;
     this.debuggerErrorSeen.add(error);
     const location=this.lastLocation??{};
     const event={step:this.steps,node:"Error",filePath:this.sourceFile,line:location.line??null,column:location.column??null,callDepth:this.budget.callDepth,callStack:this.callStack.map(frame=>({name:frame.name,sourceFile:frame.sourceFile,declarationLine:frame.declarationLine,callSite:frame.callSite}))};
@@ -137,7 +148,7 @@ export class Interpreter {
     const line=Number.isInteger(node?.line)?node.line:(this.lastLocation?.line??null);
     const column=Number.isInteger(node?.column)?node.column:(line===this.lastLocation?.line?(this.lastLocation?.column??1):1);
     if(Number.isInteger(line))this.lastLocation={line,column};
-    const event={step:this.steps,node:node.type,filePath:this.sourceFile,line,column,callDepth:this.budget.callDepth,nodeDepth:this.debugNodeDepth,callStack:this.callStack.map(frame=>({name:frame.name,sourceFile:frame.sourceFile,declarationLine:frame.declarationLine,callSite:frame.callSite}))};if(this.trace)this.trace(event);if(this.debuggerSession)await this._notifyDebugger(event);if(this.debugger&&!this.suppressDebugger)await this.debugger(event,this);
+    const event={step:this.steps,node:node.type,filePath:this.sourceFile,line,column,callDepth:this.budget.callDepth,nodeDepth:this.debugNodeDepth,callStack:this.callStack.map(frame=>({name:frame.name,sourceFile:frame.sourceFile,declarationLine:frame.declarationLine,callSite:frame.callSite}))};if(this.trace)this.trace(event);if(this.debuggerSession&&!this.suppressDebugger)await this._notifyDebugger(event);if(this.debugger&&!this.suppressDebugger)await this.debugger(event,this);
   }
   async execute(node){
     const previousDepth=this.debugNodeDepth;this.debugNodeDepth=previousDepth+1;

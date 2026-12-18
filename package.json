@@ -30,7 +30,10 @@
     "./lsp": "./src/lsp.js",
     "./optimizer": "./src/optimizer.js",
     "./bytecode": "./src/bytecode.js",
-    "./package-manager": "./src/package-manager.js"
+    "./package-manager": "./src/package-manager.js",
+    "./debugger-protocol": "./src/debugger-protocol.js",
+    "./debugger-session": "./src/debugger-session.js",
+    "./debugger-adapter": "./src/debugger-adapter.js"
   },
   "files": [
     "bin/",

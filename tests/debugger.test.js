@@ -7,8 +7,8 @@ import { join, resolve } from "node:path";
 
 const cliPath=resolve("bin/astra.js");
 
-async function runInteractive(file,responses){
-  const child=spawn(process.execPath,[cliPath,"debug",file],{stdio:["pipe","pipe","pipe"]});
+async function runInteractive(file,responses,command="debug",flags=[]){
+  const child=spawn(process.execPath,[cliPath,command,file,...flags],{stdio:["pipe","pipe","pipe"]});
   let stdout="",stderr="",sent=0;
   const marker=" (s=step, n=over";
   const timer=setTimeout(()=>child.kill("SIGKILL"),10000);
@@ -85,6 +85,32 @@ test("debugger rejects invalid conditional breakpoint expressions without termin
     const result=await runInteractive(file,["b 2 if (","c"]);
     assert.equal(result.status,0,"STDOUT:\n"+result.stdout+"\nSTDERR:\n"+result.stderr);
     assert.match(result.stdout,/Invalid breakpoint condition/);
+    assert.match(result.stdout,/Debug session finished/);
+  }finally{await rm(directory,{recursive:true,force:true});}
+});
+
+test("CLI sends VM debugger controls through ADP",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"astra-debugger-vm-"));
+  try{
+    const file=join(directory,"vm-debug.astra");
+    await writeFile(file,"value answer := 40 + 2\nspeak answer","utf8");
+    const result=await runInteractive(file,["b 2","c"],"vm",["--debug"]);
+    assert.equal(result.status,0,"signal="+result.signal+" sent="+result.sent+"\nSTDOUT:\n"+result.stdout+"\nSTDERR:\n"+result.stderr);
+    assert.equal(result.sent,2,result.stdout+"\n"+result.stderr);
+    assert.match(result.stdout,/Added breakpoint at line 2/);
+    assert.match(result.stdout,/Stopped \(breakpoint\) at 2:/);
+    assert.match(result.stdout,/Debug session finished/);
+  }finally{await rm(directory,{recursive:true,force:true});}
+});
+
+test("debug command can select the VM engine",async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"astra-debugger-debug-vm-"));
+  try{
+    const file=join(directory,"debug-vm.astra");
+    await writeFile(file,"value answer := 6 * 7\nspeak answer","utf8");
+    const result=await runInteractive(file,["c"],"debug",["--vm"]);
+    assert.equal(result.status,0,"signal="+result.signal+"\nSTDOUT:\n"+result.stdout+"\nSTDERR:\n"+result.stderr);
+    assert.match(result.stdout,/output: 42/);
     assert.match(result.stdout,/Debug session finished/);
   }finally{await rm(directory,{recursive:true,force:true});}
 });
