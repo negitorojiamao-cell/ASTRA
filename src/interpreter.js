@@ -26,7 +26,7 @@ const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));ret
 export class Interpreter {
   constructor(output=console.log,options={}){
     this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.signal=options.signal??options.budget?.signal??null;this.cancellationMaskDepth=0;this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;this.callStack=options.callStack??[];this.debugNodeDepth=0;
-    this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();this.collectionConstraints=options.collectionConstraints??new WeakMap();
+    this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.debuggerSession=options.debuggerSession??options.debugSession??null;this.debuggerErrorSeen=new WeakSet();this.genericBindings=new Map();this.collectionConstraints=options.collectionConstraints??new WeakMap();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"],["list","array"],["task","task"],["promise","task"]]);
   }
   async prepareTopLevelDeclarations(program){
@@ -78,15 +78,52 @@ export class Interpreter {
     this.validateTypeAliasCycles();
     for(const node of aliases)this.validateTypeAnnotation(node.target);
   }
+  getDebugState(){return this.debuggerSession?.getState?.()??null;}
+  _debugScopeChain(environment=this.env){
+    const scopes=[];let current=environment;
+    while(current){scopes.unshift(current);current=current.parent??null;}
+    return scopes;
+  }
+  _debugContext(position=null){
+    if(this.callStack.length){
+      const stack=this.callStack.map((frame,index)=>{
+        const location=index===this.callStack.length-1?position:{
+          filePath:frame.sourceFile??this.sourceFile,
+          line:frame.callSite?.line??frame.declarationLine??position?.line??1,
+          column:frame.callSite?.column??position?.column??1
+        };
+        return {id:frame.debugId??`interpreter-frame-${index+1}`,name:frame.name??"<anonymous>",location,scopes:this._debugScopeChain(frame.environment??this.env)};
+      });
+      return {stack};
+    }
+    return {scopes:this._debugScopeChain(this.env)};
+  }
+  async _notifyDebugger(event){
+    if(!this.debuggerSession)return null;
+    const state=await this.debuggerSession.onExecutionEvent(event,this._debugContext({filePath:event.filePath,line:event.line,column:event.column}));
+    if(state?.status==="paused")await this.debuggerSession.waitForResume?.();
+    return state;
+  }
+  async _captureDebuggerError(error){
+    if(!this.debuggerSession||!error||typeof error!=="object"||this.debuggerErrorSeen.has(error))return null;
+    this.debuggerErrorSeen.add(error);
+    const location=this.lastLocation??{};
+    const event={step:this.steps,node:"Error",filePath:this.sourceFile,line:location.line??null,column:location.column??null,callDepth:this.budget.callDepth,callStack:this.callStack.map(frame=>({name:frame.name,sourceFile:frame.sourceFile,declarationLine:frame.declarationLine,callSite:frame.callSite}))};
+    const state=this.debuggerSession.stopOnError(error,event,this._debugContext({filePath:event.filePath,line:event.line,column:event.column}));
+    if(state?.status==="paused")await this.debuggerSession.waitForResume?.();
+    return state;
+  }
   async run(program){
     try{
       throwIfAborted(this.signal);
       await this.prepareTopLevelDeclarations(program);
       const declarations=new Set((program.body??[]).filter(node=>["Function","Class","TypeAlias","Import"].includes(node.type)));
       for(const statement of program.body??[])if(!declarations.has(statement))await this.execute(statement);
+      if(this.debuggerSession)this.debuggerSession.terminate(0);
       return this.env;
     }
     catch(error){
+      await this._captureDebuggerError(error);
       if(this.sourceFile&&!error.astDiagnostic){
         const location=this.lastLocation?":"+this.lastLocation.line+":"+this.lastLocation.column:"";
         error.message=this.sourceFile+location+": "+error.message;error.astDiagnostic=true;
@@ -98,7 +135,7 @@ export class Interpreter {
     if(this.cancellationMaskDepth===0)throwIfAborted(this.signal);
     this.budget.steps++;this.steps=this.budget.steps;if(this.budget.steps>this.budget.maxSteps)throw new Error("ASTRA: execution-step limit exceeded");
     if(Number.isInteger(node?.line)&&Number.isInteger(node?.column))this.lastLocation={line:node.line,column:node.column};
-    const event={step:this.steps,node:node.type,line:node.line??null,column:node.column??null,callDepth:this.budget.callDepth,nodeDepth:this.debugNodeDepth,callStack:this.callStack.map(frame=>({...frame}))};if(this.trace)this.trace(event);if(this.debugger&&!this.suppressDebugger)await this.debugger(event,this);
+    const event={step:this.steps,node:node.type,filePath:this.sourceFile,line:node.line??null,column:node.column??null,callDepth:this.budget.callDepth,nodeDepth:this.debugNodeDepth,callStack:this.callStack.map(frame=>({name:frame.name,sourceFile:frame.sourceFile,declarationLine:frame.declarationLine,callSite:frame.callSite}))};if(this.trace)this.trace(event);if(this.debuggerSession)await this._notifyDebugger(event);if(this.debugger&&!this.suppressDebugger)await this.debugger(event,this);
   }
   async execute(node){
     const previousDepth=this.debugNodeDepth;this.debugNodeDepth=previousDepth+1;
@@ -224,7 +261,7 @@ export class Interpreter {
     throw new Error("Value is not callable");
   }
   async invokeAsync(fn,args,receiver=null){
-    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,debugger:this.debugger,callStack:[...this.callStack],budget:this.budget,signal:this.cancellationMaskDepth>0?null:this.signal,collectionConstraints:this.collectionConstraints});
+    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,debugger:this.debugger,debuggerSession:this.debuggerSession,sourceFile:this.sourceFile,callStack:[...this.callStack],budget:this.budget,signal:this.cancellationMaskDepth>0?null:this.signal,collectionConstraints:this.collectionConstraints});
     isolated.types=new Map(this.types);
     isolated.genericBindings=new Map(this.genericBindings);
     return await isolated.callUser(fn,args,receiver);
@@ -286,7 +323,7 @@ export class Interpreter {
     const old=this.env,oldLoopDepth=this.loopDepth,oldFunctionDepth=this.functionDepth;
     if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA: call-depth limit exceeded");}
     this.genericBindings=newBindings;this.env=local;this.loopDepth=0;this.functionDepth++;let result=null;
-    const frame={name:d.name??"<anonymous>",sourceFile:this.sourceFile,declarationLine:d.line??null,callSite:this.lastLocation?{...this.lastLocation}:null};
+    const frame={name:d.name??"<anonymous>",sourceFile:this.sourceFile,declarationLine:d.line??null,callSite:this.lastLocation?{...this.lastLocation}:null,environment:local,debugId:`interpreter-frame-${this.callStack.length+1}-${this.budget.callDepth}`};
     this.callStack.push(frame);
     try{
       for(let i=offset;i<params.length;i++){
@@ -297,8 +334,8 @@ export class Interpreter {
       for(const s of d.body)await this.execute(s);
     }catch(e){
       if(e instanceof ReturnSignal)result=e.value;
-      else if(e instanceof BreakSignal||e instanceof ContinueSignal)throw new Error("Loop control cannot cross a function boundary");
-      else throw e;
+      else if(e instanceof BreakSignal||e instanceof ContinueSignal){const error=new Error("Loop control cannot cross a function boundary");await this._captureDebuggerError(error);throw error;}
+      else{await this._captureDebuggerError(e);throw e;}
     }finally{
       this.env=old;this.loopDepth=oldLoopDepth;this.functionDepth=oldFunctionDepth;this.genericBindings=previousBindings;this.budget.callDepth--;
       const frameIndex=this.callStack.lastIndexOf(frame);if(frameIndex>=0)this.callStack.splice(frameIndex,1);
@@ -341,7 +378,7 @@ export class Interpreter {
       this.moduleCache.set(path,mod);this.loadingModules.add(path);
       try{
         const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();
-        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path,budget:this.budget,signal:this.cancellationMaskDepth>0?null:this.signal,collectionConstraints:this.collectionConstraints});
+        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path,debuggerSession:this.debuggerSession,budget:this.budget,signal:this.cancellationMaskDepth>0?null:this.signal,collectionConstraints:this.collectionConstraints});
         for(const statement of program.body){await child.execute(statement);if(statement.exported){if(["Declare","Function","Class"].includes(statement.type))mod.exports[statement.name]=child.env.get(statement.name);if(["Class","TypeAlias"].includes(statement.type))mod.types[statement.name]=child.types.get(statement.name);}}
       }catch(error){this.moduleCache.delete(path);throw error;}
       finally{this.loadingModules.delete(path);}

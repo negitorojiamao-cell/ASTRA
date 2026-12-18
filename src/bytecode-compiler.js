@@ -1,8 +1,8 @@
 export class BytecodeCompiler {
-  constructor(){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.activeTryDepth=0;this.tryStack=[];this.currentLocation=null;}
+  constructor(options={}){this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.activeTryDepth=0;this.tryStack=[];this.currentLocation=null;this.filePath=options.filePath??options.sourceFile??null;}
   emit(op,...args){
     const instruction={op,args};
-    if(this.currentLocation)instruction.source={line:this.currentLocation.line,column:this.currentLocation.column};
+    if(this.currentLocation)instruction.source={line:this.currentLocation.line,column:this.currentLocation.column,...(this.filePath?{filePath:this.filePath}:{})};
     this.instructions.push(instruction);return this.instructions.length-1;
   }
   patch(at,argIndex,value){this.instructions[at].args[argIndex]=value;}
@@ -50,7 +50,8 @@ export class BytecodeCompiler {
       this.patch(supplied,0,this.instructions.length);
     }
   }
-  compile(program){
+  compile(program,options={}){
+    this.filePath=options.filePath??options.sourceFile??program?.filePath??this.filePath;
     this.instructions=[];this.loops=[];this.iteratorCounter=0;this.scopeDepth=0;this.functionDepth=0;this.activeTryDepth=0;this.tryStack=[];this.currentLocation=null;
     const body=program.body??[];
     const aliases=body.filter(node=>node.type==="TypeAlias");

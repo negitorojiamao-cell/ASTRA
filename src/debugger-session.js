@@ -39,6 +39,7 @@ export class DebugSession {
     this.lastPosition = null;
     this.lastBreakpointLocation = null;
     this.breakpoints = new Map();
+    this._resumeWaiters = [];
     this.valueStore = new DebugValueStore(options.valueLimits);
     this.state = this._makeState({
       status: "running",
@@ -165,7 +166,14 @@ export class DebugSession {
       error: null,
       exitCode: null
     });
+    const resumedState = this.state;
+    for (const resolve of this._resumeWaiters.splice(0)) resolve(resumedState);
     return this.state;
+  }
+
+  waitForResume() {
+    if (this.state.status !== "paused") return Promise.resolve(this.state);
+    return new Promise(resolve => this._resumeWaiters.push(resolve));
   }
 
   async onExecutionEvent(event, context = {}) {
@@ -177,6 +185,7 @@ export class DebugSession {
       line: event.line,
       column: event.column
     });
+    if (position) this.lastPosition = position;
     const isNextStep = event.step > (this._lastStoppedStep ?? -1);
     let breakpointHit = null;
     const fileKey = normalizePath(event.filePath ?? this.sourceFile);
@@ -297,6 +306,7 @@ export class DebugSession {
       error: null,
       exitCode
     });
+    for (const resolve of this._resumeWaiters.splice(0)) resolve(this.state);
     return this.state;
   }
 }

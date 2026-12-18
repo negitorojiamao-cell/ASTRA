@@ -37,13 +37,31 @@ export class VirtualMachine {
     this.moduleCache=options.moduleCache??new Map();
     this.loadingModules=options.loadingModules??new Set();
     this.trace=options.trace??null;
+    this.debuggerSession=options.debuggerSession??options.debugSession??null;
+    this.sourceFile=options.sourceFile??null;
+    this.lastDebugEvent=null;
+    this.lastDebugContext=null;
     this.signal=options.signal??options.budget?.signal??null;
     this.cancellationMaskDepth=options.cancellationMaskDepth??0;
     this.typeAliases=options.typeAliases??new Map();
     this.classTypes=options.classTypes??new Map();
     this.collectionConstraints=options.collectionConstraints??new WeakMap();
   }
+  getDebugState(){return this.debuggerSession?.getState?.()??null;}
+  _debugContext(scopes,frames,position){
+    if(frames.length){
+      const stack=frames.map((frame,index)=>({
+        id:frame.debugId??`vm-frame-${index+1}`,
+        name:frame.name??"<anonymous>",
+        location:index===frames.length-1?position:(frame.callSite?{filePath:frame.filePath??position?.filePath??this.sourceFile,line:frame.callSite.line,column:frame.callSite.column}:position),
+        scopes:index===frames.length-1?scopes.slice():(frame.debugScopes??[])
+      }));
+      return {stack};
+    }
+    return {scopes:scopes.slice()};
+  }
   run(code){
+    if(this.debuggerSession)throw new Error("ASTRA VM: debugger-enabled execution requires runAsync()");
     validateBytecode(code);
     throwIfAborted(this.signal,"ASTRA VM");
     const iterator=this.execute(code),step=iterator.next();
@@ -53,7 +71,18 @@ export class VirtualMachine {
   async runAsync(code){
     validateBytecode(code);
     throwIfAborted(this.signal,"ASTRA VM");
-    return this.consumeAsync(this.execute(code,{asyncMode:true}));
+    try{
+      const result=await this.consumeAsync(this.execute(code,{asyncMode:true}));
+      if(this.debuggerSession&&this.debuggerSession.getState().status!=="terminated")this.debuggerSession.terminate(0);
+      return this.debuggerSession?{...result,debugState:this.getDebugState()}:result;
+    }catch(error){
+      if(this.debuggerSession&&this.debuggerSession.getState().status!=="paused"&&this.debuggerSession.getState().status!=="terminated"){
+        const event=this.lastDebugEvent??{step:this.budget.steps,node:"Error",filePath:this.sourceFile,line:null,column:null,callDepth:this.budget.callDepth};
+        const state=this.debuggerSession.stopOnError(error,event,this.lastDebugContext??{scopes:[]});
+        if(state?.status==="paused")await this.debuggerSession.waitForResume?.();
+      }
+      throw error;
+    }
   }
   async consumeAsync(iterator){
     let step=iterator.next();
@@ -67,7 +96,7 @@ export class VirtualMachine {
     const scope=this.prepareFunctionScope(fn,args,receiver),info=ensureVMTypeInfo(scope);
     const runner=new VirtualMachine(this.output,{
       maxSteps:this.maxSteps,budget:this.budget,baseDir:this.baseDir,projectDir:this.projectDir,
-      dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,signal:this.cancellationMaskDepth>0?null:this.signal,
+      dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,debuggerSession:this.debuggerSession,sourceFile:this.sourceFile,signal:this.cancellationMaskDepth>0?null:this.signal,
       typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
     });
     if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA VM: call-depth limit exceeded");}
@@ -266,6 +295,16 @@ export class VirtualMachine {
     while(pc<activeCode.length){
       steps++;this.budget.steps++;if(this.budget.steps>this.budget.maxSteps)throw new Error("ASTRA VM: instruction limit exceeded");
       const instruction=activeCode[pc++],a=instruction.args;
+      const source=instruction.source??{};
+      const position={filePath:source.filePath??this.sourceFile,line:source.line??null,column:source.column??null};
+      if(frames.length)frames[frames.length-1].debugScopes=scopes.slice();
+      const debugContext=this._debugContext(scopes,frames,position);
+      this.lastDebugEvent={step:this.budget.steps,node:instruction.op,filePath:position.filePath,line:position.line,column:position.column,callDepth:this.budget.callDepth,callStack:frames.map(frame=>({name:frame.name,filePath:frame.filePath,callSite:frame.callSite}))};
+      this.lastDebugContext=debugContext;
+      if(this.debuggerSession){
+        const stop=yield this.debuggerSession.onExecutionEvent(this.lastDebugEvent,debugContext);
+        if(stop?.status==="paused")yield this.debuggerSession.waitForResume();
+      }
       try{
         if(!pendingAbort)throwIfAborted(this.signal,"ASTRA VM");
         switch(instruction.op){
@@ -398,9 +437,9 @@ export class VirtualMachine {
           if(callArgs.length<required||callArgs.length>fn.params.length)throw new Error("ASTRA VM: function '"+fn.name+"' expects "+(required===fn.params.length?required:required+"-"+fn.params.length)+" argument(s), got "+callArgs.length);
           const scope=this.prepareFunctionScope(fn,callArgs,receiver);
           if(++this.budget.callDepth>this.budget.maxCallDepth){this.budget.callDepth--;throw new Error("ASTRA VM: call-depth limit exceeded");}
-          const stackBase=stack.length;
-          frames.push({returnPc:pc,stackBase,scopes,iterators,constructInstance,handlerDepth:handlers.length,code:activeCode,returnType:fn.returnType??null,typeInfo:ensureVMTypeInfo(scope)});
-          scopes=[...fn.closureScopes,scope];iterators=new Map();activeCode=fn.code??activeCode;pc=fn.entry;break;
+          const stackBase=stack.length,calleeScopes=[...fn.closureScopes,scope];
+          frames.push({returnPc:pc,stackBase,scopes,iterators,constructInstance,handlerDepth:handlers.length,code:activeCode,returnType:fn.returnType??null,typeInfo:ensureVMTypeInfo(scope),name:fn.name??"<anonymous>",filePath:instruction.source?.filePath??this.sourceFile,callSite:instruction.source??null,debugScopes:calleeScopes,debugId:`vm-frame-${frames.length+1}-${this.budget.callDepth}`});
+          scopes=calleeScopes;iterators=new Map();activeCode=fn.code??activeCode;pc=fn.entry;break;
         }
         case "IMPORT":{const imported=asyncMode?yield this.importModuleAsync(a[0]):this.importModule(a[0]);define(a[1],imported);break;}
         case "TRY_BEGIN":case "TRY_BEGIN_FINALLY":handlers.push({catchPc:a[0],stackDepth:stack.length,scopes:scopes.slice(),iterators:new Map(iterators),frameDepth:frames.length,code:activeCode,cancellationFinalizer:instruction.op==="TRY_BEGIN_FINALLY"});break;
@@ -421,7 +460,7 @@ export class VirtualMachine {
           frames.pop();this.budget.callDepth--;
           stack.length=frame.stackBase;scopes=frame.scopes;iterators=frame.iterators;handlers.length=frame.handlerDepth;activeCode=frame.code;pc=frame.returnPc;stack.push(frame.constructInstance??value);break;
         }
-        case "HALT":if(frames.length)throw new Error("ASTRA VM: HALT inside a function");return{stack,environment:rootScope,steps};
+        case "HALT":if(frames.length)throw new Error("ASTRA VM: HALT inside a function");if(this.debuggerSession)this.debuggerSession.terminate(0);return{stack,environment:rootScope,steps};
         default:throw new Error("ASTRA VM: unknown opcode "+instruction.op);
       }}catch(error){
         const cancellation=error?.name==="AbortError";
@@ -442,6 +481,13 @@ export class VirtualMachine {
           pc=handler.catchPc;
         }else{
           if(pendingAbort&&error!==pendingAbort){pendingAbort=null;this.cancellationMaskDepth=Math.max(0,this.cancellationMaskDepth-1);}
+          if(this.debuggerSession&&this.debuggerSession.getState().status!=="paused"){
+            if(frames.length)frames[frames.length-1].debugScopes=scopes.slice();
+            const errorContext=this._debugContext(scopes,frames,position);
+            this.lastDebugContext=errorContext;
+            const stopped=this.debuggerSession.stopOnError(error,this.lastDebugEvent??{step:this.budget.steps,node:instruction.op,...position,callDepth:this.budget.callDepth},errorContext);
+            if(stopped?.status==="paused")yield this.debuggerSession.waitForResume();
+          }
           while(frames.length){frames.pop();this.budget.callDepth--;}
           const source=instruction.source;
           if(source&&!error.astDiagnostic){
@@ -621,10 +667,10 @@ export class VirtualMachine {
     this.moduleCache.set(realPath,module);this.loadingModules.add(realPath);
     try{
       const program=new Parser(new Lexer(readFileSync(realPath,"utf8")).scan()).parse();
-      const code=new BytecodeCompiler().compile(program);
+      const code=new BytecodeCompiler({filePath:realPath}).compile(program);
       const child=new VirtualMachine(this.output,{
         maxSteps:this.maxSteps,budget:this.budget,baseDir:dirname(realPath),projectDir:this.projectDir,
-        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,signal:this.cancellationMaskDepth>0?null:this.signal,
+        dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,trace:this.trace,debuggerSession:this.debuggerSession,sourceFile:realPath,signal:this.cancellationMaskDepth>0?null:this.signal,
         typeAliases:this.typeAliases,classTypes:this.classTypes,collectionConstraints:this.collectionConstraints
       });
       const result=await child.runAsync(code);

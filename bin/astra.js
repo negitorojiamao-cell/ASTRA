@@ -276,7 +276,7 @@ async function main(){
   }
   if(command==="compile"){
     try{
-      let bytecode=new BytecodeCompiler().compile(program);
+      let bytecode=new BytecodeCompiler({filePath:absolute}).compile(program);
       new TypeChecker().check(program);
       const optimized=args.includes("--optimize");
       if(optimized)bytecode=optimizeBytecode(bytecode);
@@ -290,7 +290,7 @@ async function main(){
   if(command==="vm"){
     const context=await projectContext(dirname(absolute));
     try{
-      let code=new BytecodeCompiler().compile(program);
+      let code=new BytecodeCompiler({filePath:absolute}).compile(program);
       new TypeChecker().check(program);
       const optimized=args.includes("--optimize");
       if(optimized)code=optimizeBytecode(code);
