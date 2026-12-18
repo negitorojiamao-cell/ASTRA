@@ -27,7 +27,7 @@ The interpreter is the reference runtime. The bytecode VM is an independent exec
 |---|---|---|
 | Front end | `src/lexer.js`, `src/parser.js` | Tokens, syntax and source locations |
 | Static analysis | `src/typechecker.js` | Best-effort type compatibility and diagnostics |
-| Interpreter | `src/interpreter.js` | Reference language semantics and runtime values |
+| Interpreter | `src/interpreter.js`, `src/runtime-control.js` | Reference language semantics, runtime values and cooperative cancellation |
 | Bytecode compiler | `src/bytecode-compiler.js` | AST-to-stack-bytecode compiler |
 | Bytecode validator | `src/bytecode-validator.js` | Opcode, metadata, control-flow and stack validation |
 | Bytecode VM facade | `src/bytecode.js` | Stable public exports for the compiler, validator and runtime |
@@ -45,14 +45,16 @@ The interpreter is the reference runtime. The bytecode VM is an independent exec
 3. The bytecode validator is a format and structural validation layer, not a security sandbox for hostile programs.
 4. Project file and package paths must remain inside their declared project/package boundaries after path and symlink resolution.
 5. Static checking is best-effort. Runtime validation remains required; a successful `astra check` is not a proof of program safety or correctness.
-6. Optimizations must preserve observable output and runtime failure behavior. Each optimization needs tests against both the interpreter and unoptimized VM.
+6. An `AbortSignal` may be supplied as the interpreter or VM constructor's `signal` option. Cancellation is cooperative at AST-node or bytecode-instruction boundaries and is propagated to nested language functions and modules. It does not forcibly interrupt pending native I/O or arbitrary host promises.
+7. Optimizations must preserve observable output and runtime failure behavior. Each optimization needs tests against both the interpreter and unoptimized VM.
 
 ## Testing boundaries
 
 - Front-end tests should cover valid syntax, malformed input and source locations.
 - Static-checker tests should include valid and invalid programs, unions, aliases, generics, class inheritance and function returns.
-- Shared interpreter/VM behavior should use differential output and error tests.
+- Shared interpreter/VM behavior should use differential output and error tests, including mutable state, closures, loops and cancellation.
 - Optimizer tests should compare optimized VM output and failures with the unoptimized VM and interpreter.
+- Runtime cancellation tests should cover both root execution and nested asynchronous language functions.
 - Package tests should cover version constraints, transitive graphs, lockfile integrity, rollback and path escapes.
 - CI success is evidence only for the executed test corpus; it is not a formal proof.
 
