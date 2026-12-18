@@ -7,7 +7,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 ## Current baseline / 現在の基準点
 
 - Custom `.astra` syntax with lexer, parser, AST and a Node.js tree-walking interpreter.
-- A best-effort static checker with union annotations, aliases, generic functions and runtime type enforcement.
+- A best-effort static checker with union annotations, aliases, generic functions, nullable collection results, union-aware return inference, class override checks and runtime type enforcement.
 - A separate stack bytecode compiler, validator and VM for a documented language subset.
 - Local file modules, local package installation, local transitive dependency resolution and semver range constraints.
 - A CLI, syntax-validating indentation formatter, optional scalar constant-folding optimizer and interactive AST debugger.
@@ -20,6 +20,10 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 ## Completed in the current implementation / 現在実装・検証済み
 
 - VM support for functions, recursion, closures, classes, inheritance, exceptions, modules and async tasks within its documented subset.
+- Interpreter/VM agreement for empty-array pop semantics and finite arithmetic results; both reject arithmetic overflow to Infinity or NaN.
+- Static inference for heterogeneous return branches, implicit null fallthrough, never-returning functions and forward-referenced top-level function signatures.
+- Class inheritance cycle detection and method override checks for contravariant parameters, covariant return types, optional arity and async modifiers.
+- Typed `map.get()` and `array.pop()` return nullable types so missing/empty results must be handled explicitly.
 - Bytecode validation for opcodes, argument counts, jump bounds, function metadata, control-flow boundaries and reachable stack heights.
 - Local semver constraints: exact versions, caret, tilde, comparator sets, trailing wildcards and OR alternatives. Prerelease/build syntax and numeric core components are validated; installed versions are pinned exactly in the manifest and lockfile.
 - Lockfile version 2 with SHA-256 package integrity, dependency graph checks, cycle checks and transactional package mutations.
@@ -40,7 +44,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 - The current scheduled deterministic fuzz campaign is broader than the pull-request smoke checks, but it is still not a substitute for coverage-guided fuzzing or a proof of semantic correctness.
 - Establish stable machine-readable diagnostic codes and precise source spans for all front-end and runtime errors.
 - Expand hostile-input tests for malformed bytecode, path traversal, symlinks, corrupted lockfiles and package metadata.
-- Improve static analysis. The checker remains best-effort and is not formally sound; current flow-sensitive narrowing is limited to nullable guards and safe short-circuit combinations (`and` true branch / `or` false branch), while general type predicates and richer control-flow reasoning remain open. Variable declarations require an initializer, so uninitialized local declarations are not currently part of the language.
+- Improve static analysis. The checker remains best-effort and is not formally sound; current flow-sensitive narrowing is limited to nullable guards and safe short-circuit combinations (`and` true branch / `or` false branch). Generic constraints, effect-aware flow analysis, richer control-flow joins and a formal soundness argument remain open. Variable declarations require an initializer, so uninitialized local declarations are not currently part of the language.
 - Define bytecode format compatibility and versioning guarantees.
 - Add multi-workload and memory-profile benchmarks. The current `npm run benchmark` harness compares one deterministic loop workload across the interpreter, VM and optimized VM, verifies output parity, and reports median/p95 timings without enforcing a speedup threshold.
 
