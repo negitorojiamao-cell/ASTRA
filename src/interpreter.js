@@ -74,7 +74,7 @@ export class Interpreter {
   async executeTry(node){
     let pending=null;
     try{for(const s of node.body)await this.execute(s);}catch(error){
-      if(isControl(error))pending=error;
+      if(isControl(error)||error?.name==="AbortError")pending=error;
       else if(node.handler){const caught=error instanceof AstraThrown?error.value:String(error?.message??error);const scope=new Environment(this.env),old=this.env;scope.define(node.handler.name,caught);this.env=scope;try{for(const s of node.handler.body)await this.execute(s);}catch(next){pending=next;}finally{this.env=old;}}
       else pending=error;
     }
