@@ -31,14 +31,16 @@ test("rejects a branch that reaches a catch block with a live handler",()=>{
 
 test("rejects a function return that bypasses handler cleanup",()=>{
   const code=[
-    ins("MAKE_FUNCTION","bad",2,5,{params:[]}),
+    ins("MAKE_FUNCTION","bad",2,9,{params:[]}),
     ins("POP"),
-    ins("HALT"),
-    ins("TRY_BEGIN",5),
+    ins("TRY_BEGIN",6),
     ins("CONST",1),
     ins("RETURN"),
     ins("TRY_END"),
-    ins("RETURN")
+    ins("POP"),
+    ins("CONST",2),
+    ins("RETURN"),
+    ins("HALT")
   ];
   // The metadata intentionally describes a function whose return path leaks
   // the active handler. The validator must reject it before execution.
