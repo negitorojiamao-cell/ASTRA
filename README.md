@@ -200,6 +200,7 @@ node .\bin\astra.js format .\examples\hello.astra --check
 npm test
 npm run check:examples
 npm run check:docs
+npm run benchmark
 ```
 
 For the Windows ZIP wrapper, replace `node .\bin\astra.js` with ` .\ASTRA PowerShell.cmd`.
