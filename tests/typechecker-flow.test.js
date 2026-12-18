@@ -155,7 +155,7 @@ test("narrows nullable unions through the true branch of short-circuit and",()=>
     "    return 0",
     "  end",
     "end"
-  ].join("\\n");
+  ].join("\n");
   assert.equal(check(source).ok,true);
 });
 
@@ -168,7 +168,7 @@ test("narrows nullable unions through the false branch of short-circuit or",()=>
     "    return item + 1",
     "  end",
     "end"
-  ].join("\\n");
+  ].join("\n");
   assert.equal(check(source).ok,true);
 });
 
@@ -181,7 +181,7 @@ test("does not narrow the true branch of or where the left operand may be true",
     "    return 0",
     "  end",
     "end"
-  ].join("\\n");
+  ].join("\n");
   assert.throws(()=>check(source),/Operator.*expects numbers/);
 });
 
@@ -194,6 +194,6 @@ test("does not narrow the false branch of and where either operand may be false"
     "    return item + 1",
     "  end",
     "end"
-  ].join("\\n");
+  ].join("\n");
   assert.throws(()=>check(source),/Operator.*expects numbers/);
 });
