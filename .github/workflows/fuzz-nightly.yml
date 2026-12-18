@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "tests/fuzz.test.js"
+      - "tests/fuzz-stateful.test.js"
       - "package.json"
       - "docs/ROADMAP.md"
       - "README.md"
@@ -35,4 +36,5 @@ jobs:
           ASTRA_FUZZ_SOURCE_CASES: ${{ github.event_name == 'pull_request' && '250' || '5000' }}
           ASTRA_FUZZ_OPCODE_CASES: ${{ github.event_name == 'pull_request' && '300' || '10000' }}
           ASTRA_FUZZ_OPERAND_CASES: ${{ github.event_name == 'pull_request' && '1000' || '10000' }}
+          ASTRA_FUZZ_STATEFUL_CASES: ${{ github.event_name == 'pull_request' && '40' || '1000' }}
         run: npm run test:fuzz:stress
