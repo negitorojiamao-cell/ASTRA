@@ -368,3 +368,39 @@ test("override subtyping rejects any hidden inside union parameters and returns"
   ].join("\n");
   assert.throws(()=>check(wideReturn),/Override return type number \\| any is not compatible with parent return type number/);
 });
+
+test("infers recursive return types from terminating base branches",()=>{
+  const source=[
+    "fn countdown(value: number)",
+    "  if value <= 0 then",
+    "    return 0",
+    "  else",
+    "    return countdown(value - 1)",
+    "  end",
+    "end",
+    "value result: number := countdown(5)"
+  ].join("\n");
+  assert.equal(check(source).ok,true);
+  assert.throws(()=>check(source.replace("value result: number","value result: string")),/Cannot assign number to string/);
+});
+
+test("mutually recursive functions propagate inferred return types",()=>{
+  const source=[
+    "fn even(value: number)",
+    "  if value == 0 then",
+    "    return true",
+    "  else",
+    "    return odd(value - 1)",
+    "  end",
+    "end",
+    "fn odd(value: number)",
+    "  if value == 0 then",
+    "    return false",
+    "  else",
+    "    return even(value - 1)",
+    "  end",
+    "end",
+    "value result: boolean := even(10)"
+  ].join("\n");
+  assert.equal(check(source).ok,true);
+});
