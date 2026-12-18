@@ -11,11 +11,15 @@
 | プロジェクトバージョン | 1.0.0 開発マイルストーン（安定版リリースではありません） |
 | ソース拡張子 | `.astra` |
 | 実行環境 | Node.js 18以降 |
-| Windows GUI | Windows 10/11、.NET Framework 4.8、Node.js |
+| Windows GUI | Windows 10/11、.NET Framework 4.8（公式ZIPにNode.js 22 x64を同梱） |
 | 実行時パッケージ | 通常実行にサードパーティnpmパッケージは不要 |
 
 > **開発状況：2026年12月17日に開発を再開しました。**  
 > 型システムの信頼性向上とインタプリタ・VMの互換性を最初の対象として、機能を段階的に実装・検証しています。ASTRAは引き続き開発マイルストーン段階であり、安定版または本番運用向けに堅牢化された言語処理系ではありません。リリース日程は未定です。
+
+## プロジェクトの目的
+
+ASTRAは、独自言語の処理系を一通り構築する実験的なプロジェクトです。独自構文の字句解析・構文解析・ASTから、インタプリタ、独立したバイトコードVM、静的診断、エディタ連携までを一つのリポジトリで検証します。既存の汎用言語を置き換えることを目標にはせず、明確な言語仕様と検証可能な実装を重視します。インタプリタを基準実行環境とし、VMは文書化された対応範囲から共通適合性テストを通じて互換性を高めています。
 
 ## Windows版（mainブランチからダウンロード）
 
@@ -26,7 +30,7 @@
 3. ZIPを展開する。
 4. ルート直下の `ASTRA Launcher.exe` を起動する。
 
-`main` のWindowsビルドが成功すると、GUIランチャー本体と `ASTRA.ico` も同じブランチに自動反映されます。したがって、ActionsのArtifactを別に探す必要はありません。ソース、`bin/`、`src/`、`examples/` は同じ展開フォルダーに置いたまま使用してください。
+`main` でWindowsビルドが成功すると、GUIランチャー本体と `ASTRA.ico` も同じブランチに反映されます。ソース、`bin/`、`src/`、`examples/` は同じ展開フォルダーに置いたまま使用してください。`v*` タグによるビルドでは、バージョン付きWindows ZIPとSHA-256チェックサムを[GitHub Releases](https://github.com/negitorojiamao-cell/ASTRA/releases)に公開します。`main` のZIPは開発中のスナップショットです。利用可能ならタグ付きリリースを使用してください。
 
 ### ZIPの内容
 
@@ -40,6 +44,7 @@
 | `ASTRA.cmd` | コマンドライン用ラッパー |
 | `astra.ps1` | PowerShell CLIエントリーポイント |
 | `bin/`、`src/` | ASTRAの実行環境と言語実装 |
+| `runtime/` | ポータブルNode.js 22 x64とライセンス通知 |
 | `examples/` | `.astra` のサンプルプログラム |
 | `docs/` | 言語仕様・CLI・VMのドキュメント |
 | `README.md`、`README.ja.md` | 英語・日本語の説明書 |
@@ -47,11 +52,11 @@
 ### 必要環境
 
 - Windows 10 または Windows 11。
-- Node.js 18以降をインストールし、`PATH` から `node.exe` を実行できること。
-- GUIランチャーはインストール済みのNode.jsを利用します。**EXE単体にNode.js実行環境は内蔵されていません。**
+- 公式Windows ZIPにはポータブルNode.js 22 x64を同梱しています。**GUI・CMD・PowerShellランチャーの利用に別途Node.jsをインストールする必要はありません。**
+- 同梱ランタイムがないソースチェックアウトでは、`PATH` 上のNode.js 18以降にフォールバックします。
 - ZIP版の利用にGit、Python、グローバルnpmインストールは必要ありません。
 
-ランチャーEXEには現在、信頼された認証局によるデジタル署名は付いていません。Windows SmartScreenや発行元不明の警告が表示される場合があります。信頼済みの発行元として署名済みとは扱いません。
+リポジトリSecretsに `WINDOWS_SIGNING_PFX_BASE64` と `WINDOWS_SIGNING_PFX_PASSWORD` を設定すると、タグ付きGitHub ReleaseのビルドにAuthenticode署名を適用します。PR・mainブランチのビルドには署名用Secretsを渡さず、未署名のままです。未署名のビルドではWindows SmartScreenや発行元不明の警告が表示される場合があります。
 
 ### GUIの起動方法
 
@@ -169,7 +174,7 @@ ASTRA
 - 非同期関数・タスク値・`await`。
 - ファイルモジュール・ローカルパッケージ・標準モジュール（`std/fs`・`std/path`・`std/time`・`std/csv`・`std/http`・`std/test`、およびmath/text/array/JSON/async系）。
 - `astra test file.astra` によるASTRAコード内のテスト実行。トップレベルの `test_<名前>` 関数を自動検出します。
-- Union型に対応した補助的な静的チェッカー・ソースフォーマッター・対話型ASTデバッガー（ブレークポイント・ステップイン/オーバー・変数監視・コールスタック）。
+- Union型に対応した補助的な静的チェッカー・構文検証付きの字下げフォーマッター・対話型ASTデバッガー（ブレークポイント・ステップイン/オーバー・変数監視・コールスタック）。また、保守的なスカラー定数畳み込みを行うオプション式バイトコード最適化器があります。
 
 スタック型バイトコードVMは、独立したコンパイラ・バリデーター・ランタイムを持ちます。対応範囲は言語仕様に記載されたサブセットです。正確な構文とVM対応状況は[言語仕様（日本語）](docs/LANGUAGE_SPEC_JA.md)を参照してください。
 
@@ -186,20 +191,23 @@ node .\bin\astra.js --version
 node .\bin\astra.js run .\examples\hello.astra
 node .\bin\astra.js check .\examples\hello.astra
 node .\bin\astra.js compile .\examples\vm.astra
+node .\bin\astra.js compile .\examples\vm.astra --optimize
 node .\bin\astra.js vm .\examples\vm.astra
+node .\bin\astra.js vm .\examples\vm.astra --optimize
 node .\bin\astra.js vm-file .\program.ab.json
 node .\bin\astra.js debug .\examples\hello.astra
 node .\bin\astra.js format .\examples\hello.astra --check
 npm test
 npm run check:examples
 npm run check:docs
+npm run benchmark
 ```
 
 Windows ZIP版のラッパーを使う場合、先頭の `node .\bin\astra.js` を ` .\ASTRA PowerShell.cmd` に置き換えてください。
 
 ## 現在の制限事項
 
-- 静的チェッカーは補助的な検査機能です。Union型には対応しますが、分岐内の型絞り込みや完全な制御フロー証明は未実装です。
+- 静的チェッカーは補助的な検査機能です。Union型に対応し、単純な `== null` / `!= null` ガードと、`and` の真分岐・`or` の偽分岐に限った安全な短絡条件の型絞り込みを行います。一般的な型述語や完全な制御フロー証明は未実装です。
 - インタプリタとVMの意味論が完全に一致する保証はありません。VMは対応範囲外の構文を意図的に拒否します。
 - 例外処理とイテレーターには回帰テストがありますが、あらゆる制御フローパスを証明したものではありません。
 - VMはすべての動的操作に対する完全な実行時型検査を備えていません。
@@ -207,9 +215,15 @@ Windows ZIP版のラッパーを使う場合、先頭の `node .\bin\astra.js` �
 - パッケージ管理はローカルフォルダー方式です。`^`・`~`・比較演算子・ワイルドカードによるsemver範囲指定とlockfileへの正確なバージョン固定に対応します。公開レジストリ・リモート解決はありません。
 - LSPは同一ファイル中心の初期版です。ワークスペース索引・複数ファイル間ジャンプ・リネーム・コードアクションは未実装です。
 - CLIデバッガーは行ブレークポイント・ステップイン/オーバー・変数確認・ウォッチ・コールスタック表示に対応します。条件付きブレークポイントとGUIデバッガーは未実装です。
-- ネイティブコード生成・バイトコード最適化・ワーカースレッド並列処理・タスクキャンセル・完全なIDEデバッガーは未実装です。
+- バイトコード最適化器は任意指定で、現時点では安全なスカラー定数畳み込みのみを行います。汎用的な最適化コンパイラではなく、すべてのプログラムで高速化を保証するものではありません。
+- ネイティブコード生成・ワーカースレッド並列処理・タスクキャンセル・GUIデバッガーは未実装です。
 - `std/fs` はプロジェクトフォルダ内に限定し、`std/http` はHTTP/HTTPSと上限付きタイムアウトに対応します。
-- GUIランチャーには別途Node.jsが必要で、デジタル署名も付いていません。
+- 公式Windows ZIPにはNode.js 22 x64を同梱します。ソースチェックアウトにはNode.js 18以降が必要です。
+- タグ付きGitHub Releaseはコード署名用Secretsが設定された場合のみ署名され、PR・mainブランチのビルドは未署名です。
+
+## ライセンスの状態
+
+現時点で、このリポジトリにはオープンソースとしての再利用を許可するライセンスがありません。パッケージのメタデータは `UNLICENSED` としています。GitHubで公開されていること自体は、再配布や派生パッケージの公開を許可するものではありません。外部からの再利用やコントリビューションを受け付ける前に、プロジェクト所有者が明示的なライセンスを選択する必要があります。
 
 ## ビルドと検証
 
@@ -221,7 +235,7 @@ npm run check:examples
 npm run check:docs
 ```
 
-GitHub ActionsはLinuxとWindowsでNode.js 18・20・22のマトリクスを検証します。WindowsジョブにはPowerShell 5.1のスモークテストが含まれます。CI成功が保証するのは存在するテスト経路であり、あらゆるプログラムに欠陥がないという証明ではありません。
+GitHub ActionsはLinuxとWindowsでNode.js 18・20・22のマトリクスを検証します。WindowsジョブにはPowerShell 5.1のスモークテストが含まれます。CI成功が保証するのは存在するテスト経路であり、あらゆるプログラムに欠陥がないという証明ではありません。 別の定期実行ワークフローでは、反復数を増やした決定的ファジングも実施します。Coverage-guided fuzzingは今後の課題です。
 
 ## 開発状況 — 開発再開
 

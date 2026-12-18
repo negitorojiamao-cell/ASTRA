@@ -1,7 +1,7 @@
-import { validateBytecode } from "./bytecode.js";
+import { validateBytecode } from "./bytecode-validator.js";
 
 const JUMP_TARGETS={
-  JUMP:[0],JUMP_IF_FALSE:[0],ITER_INIT:[2],ITER_NEXT:[2,3],TRY_BEGIN:[0]
+  JUMP:[0],JUMP_IF_FALSE:[0],ITER_INIT:[2],ITER_NEXT:[2,3],TRY_BEGIN:[0],TRY_BEGIN_FINALLY:[0]
 };
 
 function constant(value){
@@ -41,6 +41,14 @@ export function optimizeBytecode(input){
   const targets=new Set();
   for(const instruction of code){
     for(const index of JUMP_TARGETS[instruction.op]??[])targets.add(instruction.args[index]);
+    if(instruction.op==="MAKE_FUNCTION"||instruction.op==="MAKE_ASYNC_FUNCTION"){
+      targets.add(instruction.args[1]);
+      targets.add(instruction.args[2]);
+    }
+    if(instruction.op==="MAKE_CLASS")for(const method of instruction.args[2]){
+      targets.add(method.entry);
+      targets.add(method.end);
+    }
   }
   let folded=0;
   for(let index=0;index+3<code.length;index++){

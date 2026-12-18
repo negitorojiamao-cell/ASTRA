@@ -3,12 +3,19 @@ import { readFile, writeFile, mkdir, cp, rm, access, readdir, lstat, realpath, m
 import { resolve, join, relative, isAbsolute, sep } from "node:path";
 
 const VALID=/^[a-z][a-z0-9_-]{0,39}$/;
-const VALID_VERSION=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+const MAX_VERSION_LENGTH=256;
+const MAX_RANGE_LENGTH=4096;
+const PRERELEASE_IDENTIFIER="(?:0|[1-9]\\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)";
+const BUILD_IDENTIFIER="[0-9A-Za-z-]+";
+const VERSION_PATTERN="(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-("+PRERELEASE_IDENTIFIER+"(?:\\."+PRERELEASE_IDENTIFIER+")*))?(?:\\+("+BUILD_IDENTIFIER+"(?:\\."+BUILD_IDENTIFIER+")*))?";
+const VALID_VERSION=new RegExp("^"+VERSION_PATTERN+"$");
+const VALID_PARTIAL=/^(?:0|[1-9]\d*|[xX*])(?:\.(?:0|[1-9]\d*|[xX*])){0,2}$/;
 function parseVersion(value){
-  if(typeof value!=="string")return null;
-  const match=value.match(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$/);
+  if(typeof value!=="string"||value.length>MAX_VERSION_LENGTH)return null;
+  const match=value.match(VALID_VERSION);
   if(!match)return null;
-  return {major:Number(match[1]),minor:Number(match[2]),patch:Number(match[3]),prerelease:match[4]??null};
+  const major=BigInt(match[1]),minor=BigInt(match[2]),patch=BigInt(match[3]);
+  return {major,minor,patch,prerelease:match[4]??null,build:match[5]??null};
 }
 function comparePrerelease(left,right){
   if(left===null&&right===null)return 0;
@@ -20,7 +27,10 @@ function comparePrerelease(left,right){
     if(b[index]===undefined)return 1;
     if(a[index]===b[index])continue;
     const an=/^\d+$/.test(a[index]),bn=/^\d+$/.test(b[index]);
-    if(an&&bn)return Number(a[index])<Number(b[index])?-1:1;
+    if(an&&bn){
+      if(a[index].length!==b[index].length)return a[index].length<b[index].length?-1:1;
+      return a[index]<b[index]?-1:1;
+    }
     if(an!==bn)return an?-1:1;
     return a[index]<b[index]?-1:1;
   }
@@ -34,15 +44,31 @@ function compareVersion(left,right){
   }
   return comparePrerelease(a.prerelease,b.prerelease);
 }
+function validPartial(value){
+  if(value.length>MAX_VERSION_LENGTH||!VALID_PARTIAL.test(value))return false;
+  const parts=value.split(".");
+  let wildcardSeen=false;
+  for(const part of parts){
+    const wildcard=part==="*"||/^[xX]$/.test(part);
+    if(wildcard)wildcardSeen=true;
+    else{
+      if(wildcardSeen)return false;
+    }
+  }
+  return true;
+}
 function validRangeToken(token){
   if(token==="*"||/^[xX]$/.test(token))return true;
-  if(/^(?:\^|~)[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(token))return true;
-  if(/^(?:>=|<=|>|<|=)?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(token))return true;
-  if(/^(?:[0-9]+|[xX*])(?:\.(?:[0-9]+|[xX*])){0,2}$/.test(token))return true;
-  return false;
+  if(token[0]==="^"||token[0]==="~")return parseVersion(token.slice(1))!==null;
+  const match=token.match(/^(>=|<=|>|<|=)?(.+)$/);
+  if(!match)return false;
+  const operator=match[1]??"";
+  const value=match[2];
+  if(parseVersion(value))return true;
+  return !operator&&validPartial(value);
 }
 function assertVersionRange(value,label){
-  if(typeof value!=="string"||!value.trim()||!value.split(/\s*\|\|\s*/).every(group=>group.trim().split(/\s+/).every(validRangeToken))){
+  if(typeof value!=="string"||value.length>MAX_RANGE_LENGTH||!value.trim()||!value.split(/\s*\|\|\s*/).every(group=>group.trim().split(/\s+/).every(validRangeToken))){
     throw new Error(label+" must be an exact version or supported semver range (for example 1.2.3, ^1.2.0, ~1.2.0, >=1.0.0 <2.0.0, or 1.x)");
   }
   return value;
@@ -50,7 +76,7 @@ function assertVersionRange(value,label){
 function satisfiesVersion(actual,range){
   assertVersion(actual,"Installed version");
   assertVersionRange(range,"Version range");
-  if(VALID_VERSION.test(range))return actual===range;
+  if(parseVersion(range))return compareVersion(actual,range)===0;
   const version=parseVersion(actual);
   return range.split(/\s*\|\|\s*/).some(group=>{
     const tokens=group.trim().split(/\s+/);
@@ -65,19 +91,19 @@ function satisfiesVersion(actual,range){
         if(version.prerelease!==null&&
           (version.major!==lower.major||version.minor!==lower.minor||version.patch!==lower.patch))return false;
         let upper;
-        if(prefix==="~")upper={major:lower.major,minor:lower.minor+1,patch:0};
-        else if(lower.major>0)upper={major:lower.major+1,minor:0,patch:0};
-        else if(lower.minor>0)upper={major:0,minor:lower.minor+1,patch:0};
-        else upper={major:0,minor:0,patch:lower.patch+1};
+        if(prefix==="~")upper={major:lower.major,minor:lower.minor+1n,patch:0n};
+        else if(lower.major>0n)upper={major:lower.major+1n,minor:0n,patch:0n};
+        else if(lower.minor>0n)upper={major:0n,minor:lower.minor+1n,patch:0n};
+        else upper={major:0n,minor:0n,patch:lower.patch+1n};
         return compareVersion(actual,upper.major+"."+upper.minor+"."+upper.patch)<0;
       }
-      if(token.includes("*")||/[xX]/.test(token)||/^\d+(?:\.\d+)?$/.test(token)){
+      if(validPartial(token)&&(/[xX*]/.test(token)||/^\d+(?:\.\d+)?$/.test(token))){
         if(version.prerelease!==null)return false;
         const parts=token.split(".");
         const values=[version.major,version.minor,version.patch];
         for(let index=0;index<parts.length;index++){
           if(parts[index]==="*"||/^[xX]$/.test(parts[index]))return true;
-          if(Number(parts[index])!==values[index])return false;
+          if(BigInt(parts[index])!==values[index])return false;
         }
         return true;
       }
@@ -102,7 +128,7 @@ function satisfiesVersion(actual,range){
   });
 }
 function assertVersion(value,label){
-  if(typeof value!=="string"||!VALID_VERSION.test(value))throw new Error(label+" must be an exact semantic version (for example 1.2.3)");
+  if(!parseVersion(value))throw new Error(label+" must be an exact semantic version (for example 1.2.3)");
   return value;
 }
 const exists=async path=>{try{await access(path);return true;}catch{return false;}};
@@ -133,13 +159,14 @@ async function realContained(root,path,label){
   if(!within(realRoot,realPath))throw new Error(label+" resolves outside its allowed directory");
   return realPath;
 }
-async function rejectSymlinks(root){
+async function rejectSymlinks(root,prefix=""){
   const info=await lstat(root);if(info.isSymbolicLink())throw new Error("Package folders cannot be symlinks");
   if(!info.isDirectory())throw new Error("Package source must be a directory");
   for(const entry of await readdir(root,{withFileTypes:true})){
-    const child=join(root,entry.name),meta=await lstat(child);
-    if(meta.isSymbolicLink())throw new Error("Package contains a symbolic link: "+entry.name);
-    if(meta.isDirectory())await rejectSymlinks(child);
+    const child=join(root,entry.name),relativePath=prefix?prefix+"/"+entry.name:entry.name,meta=await lstat(child);
+    if(meta.isSymbolicLink())throw new Error("Package contains a symbolic link: "+relativePath);
+    if(meta.isDirectory())await rejectSymlinks(child,relativePath);
+    else if(!meta.isFile())throw new Error("Package contains an unsupported filesystem entry: "+relativePath);
   }
 }
 function safeRelative(value,label){

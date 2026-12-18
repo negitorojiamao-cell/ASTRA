@@ -4,6 +4,7 @@ import { dirname, resolve, relative, isAbsolute, sep, join, normalize, basename,
 import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
 import { resolveProjectFile, parseCSV, stringifyCSV, httpRequest } from "./stdlib.js";
+import { throwIfAborted, observeTask } from "./runtime-control.js";
 
 class Environment {
   constructor(parent=null){this.parent=parent;this.values=new Map();this.types=new Map();this.constants=new Set();}
@@ -24,12 +25,67 @@ const isWithin=(root,path)=>{const rel=relative(resolve(root),resolve(path));ret
 
 export class Interpreter {
   constructor(output=console.log,options={}){
-    this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;this.callStack=options.callStack??[];this.debugNodeDepth=0;
+    this.output=output;this.env=options.env??new Environment();this.steps=0;this.budget=options.budget??{steps:0,maxSteps:options.maxSteps??500000,callDepth:0,maxCallDepth:options.maxCallDepth??1000};this.signal=options.signal??options.budget?.signal??null;this.cancellationMaskDepth=0;this.loopDepth=0;this.functionDepth=0;this.sourceFile=options.sourceFile??null;this.lastLocation=null;this.callStack=options.callStack??[];this.debugNodeDepth=0;
     this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();this.collectionConstraints=options.collectionConstraints??new WeakMap();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"],["list","array"],["task","task"],["promise","task"]]);
   }
+  async prepareTopLevelDeclarations(program){
+    const body=program.body??[];
+    const aliases=body.filter(node=>node.type==="TypeAlias");
+    const imports=body.filter(node=>node.type==="Import");
+    const functions=body.filter(node=>node.type==="Function");
+    const classes=body.filter(node=>node.type==="Class");
+    for(const node of aliases){
+      if(this.types.has(node.name))throw new Error("Type "+node.name+" is already declared");
+      this.types.set(node.name,node.target);
+    }
+    for(const node of imports)await this.importModule(node);
+    for(const node of functions)this.env.define(node.name,{kind:"user-function",declaration:node,closure:this.env},"function");
+
+    const classNodes=new Map();
+    for(const node of classes){
+      if(classNodes.has(node.name))throw new Error("Class "+node.name+" is already declared");
+      classNodes.set(node.name,node);
+    }
+    const state=new Map();
+    const createClass=name=>{
+      const status=state.get(name)??0;
+      if(status===2)return this.env.get(name);
+      if(status===1)throw new Error("Circular class inheritance involving "+name);
+      const node=classNodes.get(name);
+      if(!node)throw new Error("Unknown class "+name);
+      if(this.types.has(name))throw new Error("Type "+name+" is already declared");
+      state.set(name,1);
+      let parent=null;
+      if(node.parent){
+        parent=classNodes.has(node.parent)?createClass(node.parent):this.env.get(node.parent);
+        if(parent?.kind!=="class")throw new Error("Parent "+node.parent+" is not a class");
+      }
+      const methods=new Map();
+      for(const method of node.methods){
+        if(methods.has(method.name))throw new Error("Duplicate method "+method.name);
+        methods.set(method.name,{kind:"user-function",declaration:method,closure:this.env});
+      }
+      const klass={kind:"class",name:node.name,parent,methods,closure:this.env};
+      for(const method of methods.values())method.ownerClass=klass;
+      this.env.define(node.name,klass,node.name);
+      this.types.set(node.name,{classType:node.name,parent:parent?.name??null});
+      state.set(name,2);
+      return klass;
+    };
+    for(const node of classes)createClass(node.name);
+    // Resolve aliases only after all top-level class names are available.
+    this.validateTypeAliasCycles();
+    for(const node of aliases)this.validateTypeAnnotation(node.target);
+  }
   async run(program){
-    try{for(const statement of program.body)await this.execute(statement);return this.env;}
+    try{
+      throwIfAborted(this.signal);
+      await this.prepareTopLevelDeclarations(program);
+      const declarations=new Set((program.body??[]).filter(node=>["Function","Class","TypeAlias","Import"].includes(node.type)));
+      for(const statement of program.body??[])if(!declarations.has(statement))await this.execute(statement);
+      return this.env;
+    }
     catch(error){
       if(this.sourceFile&&!error.astDiagnostic){
         const location=this.lastLocation?":"+this.lastLocation.line+":"+this.lastLocation.column:"";
@@ -39,6 +95,7 @@ export class Interpreter {
     }
   }
   async tick(node){
+    if(this.cancellationMaskDepth===0)throwIfAborted(this.signal);
     this.budget.steps++;this.steps=this.budget.steps;if(this.budget.steps>this.budget.maxSteps)throw new Error("ASTRA: execution-step limit exceeded");
     if(Number.isInteger(node?.line)&&Number.isInteger(node?.column))this.lastLocation={line:node.line,column:node.column};
     const event={step:this.steps,node:node.type,line:node.line??null,column:node.column??null,callDepth:this.budget.callDepth,nodeDepth:this.debugNodeDepth,callStack:this.callStack.map(frame=>({...frame}))};if(this.trace)this.trace(event);if(this.debugger)await this.debugger(event,this);
@@ -63,20 +120,22 @@ export class Interpreter {
       case "Break":if(this.loopDepth===0)throw new Error(this.functionDepth?"Loop control cannot cross a function boundary":"break used outside a loop");throw new BreakSignal();
       case "Continue":if(this.loopDepth===0)throw new Error(this.functionDepth?"Loop control cannot cross a function boundary":"continue used outside a loop");throw new ContinueSignal();
       case "Try":await this.executeTry(node);break;
-      case "TypeAlias":if(this.types.has(node.name))throw new Error("Type "+node.name+" is already declared");this.validateTypeAnnotation(node.target);this.types.set(node.name,this.types.get(node.target)??node.target);break;
+      case "TypeAlias":if(this.types.has(node.name))throw new Error("Type "+node.name+" is already declared");this.validateTypeAnnotation(node.target);this.types.set(node.name,this.types.get(node.target)??node.target);this.validateTypeAliasCycles();break;
       case "Import":await this.importModule(node);break;
       case "ExpressionStatement":await this.evaluate(node.expression);break;
       default:throw new Error("Unknown ASTRA statement: "+node.type);
     }
   }
   async executeTry(node){
-    let pending=null;
+    let pending=null,cancellationMasked=false;
     try{for(const s of node.body)await this.execute(s);}catch(error){
       if(isControl(error))pending=error;
+      else if(error?.name==="AbortError"){pending=error;cancellationMasked=true;this.cancellationMaskDepth++;}
       else if(node.handler){const caught=error instanceof AstraThrown?error.value:String(error?.message??error);const scope=new Environment(this.env),old=this.env;scope.define(node.handler.name,caught);this.env=scope;try{for(const s of node.handler.body)await this.execute(s);}catch(next){pending=next;}finally{this.env=old;}}
       else pending=error;
     }
     try{for(const s of node.finalizer)await this.execute(s);}catch(error){pending=error;}
+    finally{if(cancellationMasked)this.cancellationMaskDepth--;}
     if(pending)throw pending;
   }
   async evaluate(node){
@@ -106,7 +165,7 @@ export class Interpreter {
       case "Map":{const out=new Map();for(const entry of node.entries)out.set(await this.evaluate(entry.key),await this.evaluate(entry.value));return out;}
       case "Index":{const obj=await this.evaluate(node.object),i=await this.evaluate(node.index);if(obj instanceof Map){if(!obj.has(i))throw new Error("Map key not found: "+String(i));return obj.get(i);}if(!Array.isArray(obj)&&typeof obj!=="string")throw new Error("Indexing requires an array, map, or string");if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("Index out of range");return obj[i];}
       case "Member":return this.getMember(await this.evaluate(node.object),node.property);
-      case "Call":{const callee=await this.evaluate(node.callee),args=[];for(const a of node.args)args.push(await this.evaluate(a));const asyncCall=(callee?.kind==="user-function"&&callee.declaration.async)||(callee?.kind==="bound-method"&&callee.fn.declaration.async)||(callee?.kind==="async-native-function");if(asyncCall){const receiver=callee.kind==="bound-method"?callee.receiver:null,fn=callee.kind==="bound-method"?callee.fn:callee;if(callee.kind==="async-native-function")return{kind:"task",promise:Promise.resolve().then(()=>this.call(callee,args))};return{kind:"task",promise:this.invokeAsync(fn,args,receiver)};}return await this.call(callee,args);}
+      case "Call":{const callee=await this.evaluate(node.callee),args=[];for(const a of node.args)args.push(await this.evaluate(a));const asyncCall=(callee?.kind==="user-function"&&callee.declaration.async)||(callee?.kind==="bound-method"&&callee.fn.declaration.async)||(callee?.kind==="async-native-function");if(asyncCall){const receiver=callee.kind==="bound-method"?callee.receiver:null,fn=callee.kind==="bound-method"?callee.fn:callee;if(callee.kind==="async-native-function")return{kind:"task",promise:observeTask(Promise.resolve().then(()=>this.call(callee,args)))};return{kind:"task",promise:observeTask(this.invokeAsync(fn,args,receiver))};}return await this.call(callee,args);}
       default:throw new Error("Unknown ASTRA expression: "+node.type);
     }
   }
@@ -130,7 +189,7 @@ export class Interpreter {
     }
     if(Array.isArray(obj)){
       if(key==="length")return obj.length;
-      const methods={push:{min:1,max:1,fn:a=>{this.checkCollectionMutation(obj,null,a[0]);obj.push(a[0]);return obj.length;}},pop:{min:0,max:0,fn:()=>obj.pop()},includes:{min:1,max:1,fn:a=>obj.includes(a[0])},join:{min:0,max:1,fn:a=>obj.join(a[0]??",")},slice:{min:0,max:2,fn:a=>obj.slice(a[0]??0,a[1])}};
+      const methods={push:{min:1,max:1,fn:a=>{this.checkCollectionMutation(obj,null,a[0]);obj.push(a[0]);return obj.length;}},pop:{min:0,max:0,fn:()=>obj.length?obj.pop():null},includes:{min:1,max:1,fn:a=>obj.includes(a[0])},join:{min:0,max:1,fn:a=>obj.join(a[0]??",")},slice:{min:0,max:2,fn:a=>obj.slice(a[0]??0,a[1])}};
       if(methods[key])return{kind:"native-function",name:"array."+key,...methods[key]};
     }
     if(typeof obj==="string"){
@@ -165,7 +224,7 @@ export class Interpreter {
     throw new Error("Value is not callable");
   }
   async invokeAsync(fn,args,receiver=null){
-    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,debugger:this.debugger,callStack:[...this.callStack],budget:this.budget,collectionConstraints:this.collectionConstraints});
+    const isolated=new Interpreter(this.output,{baseDir:this.baseDir,projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,trace:this.trace,debugger:this.debugger,callStack:[...this.callStack],budget:this.budget,signal:this.cancellationMaskDepth>0?null:this.signal,collectionConstraints:this.collectionConstraints});
     isolated.types=new Map(this.types);
     isolated.genericBindings=new Map(this.genericBindings);
     return await isolated.callUser(fn,args,receiver);
@@ -191,7 +250,17 @@ export class Interpreter {
     const name=match[1],inner=match[2];
     const builtins=["number","string","boolean","null","array","list","map","function","any","task","promise","Map"];
     if(generics.has(name)){
-      if(bindings.has(name)&&bindings.get(name)!==actual&&bindings.get(name)!=="any")throw new Error("Generic type "+name+" inferred as both "+bindings.get(name)+" and "+actual);
+      const previous=bindings.get(name);
+      if(previous&&previous!==actual&&previous!=="any"){
+        // Keep the wider existing class type when the new argument is a subclass.
+        if(value?.kind==="instance"&&this.isSubclass(value.klass,previous))return;
+        // Widen a previously inferred subclass when the new argument is its parent.
+        const previousClass=this.env.has(previous)?this.env.get(previous):null;
+        if(previousClass?.kind==="class"&&this.isSubclass(previousClass,actual)){
+          bindings.set(name,actual);return;
+        }
+        throw new Error("Generic type "+name+" inferred as both "+previous+" and "+actual);
+      }
       bindings.set(name,actual);
       return;
     }
@@ -272,7 +341,7 @@ export class Interpreter {
       this.moduleCache.set(path,mod);this.loadingModules.add(path);
       try{
         const source=readFileSync(path,"utf8"),program=new Parser(new Lexer(source).scan()).parse();
-        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path,budget:this.budget,collectionConstraints:this.collectionConstraints});
+        const child=new Interpreter(this.output,{baseDir:dirname(path),projectDir:this.projectDir,dependencies:this.dependencies,moduleCache:this.moduleCache,loadingModules:this.loadingModules,sourceFile:path,budget:this.budget,signal:this.cancellationMaskDepth>0?null:this.signal,collectionConstraints:this.collectionConstraints});
         for(const statement of program.body){await child.execute(statement);if(statement.exported){if(["Declare","Function","Class"].includes(statement.type))mod.exports[statement.name]=child.env.get(statement.name);if(["Class","TypeAlias"].includes(statement.type))mod.types[statement.name]=child.types.get(statement.name);}}
       }catch(error){this.moduleCache.delete(path);throw error;}
       finally{this.loadingModules.delete(path);}
@@ -400,6 +469,29 @@ export class Interpreter {
       constraints.push(constraint);this.collectionConstraints.set(value,constraints);
     }
   }
+  validateTypeAliasCycles(){
+    const builtins=new Set(["number","string","boolean","null","array","list","map","Map","function","any","task","promise"]);
+    const aliases=new Set([...this.types].filter(([name,value])=>!builtins.has(name)&&typeof value==="string").map(([name])=>name));
+    const state=new Map();
+    const visitType=type=>{
+      if(typeof type!=="string")return;
+      const union=splitUnionTypes(type);
+      if(union.length>1){for(const part of union)visitType(part);return;}
+      const match=type.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:<(.+)>)?$/);
+      if(!match)return;
+      if(aliases.has(match[1]))visitAlias(match[1]);
+      if(match[2])for(const part of splitTypeArgs(match[2]))visitType(part);
+    };
+    const visitAlias=name=>{
+      const status=state.get(name)??0;
+      if(status===2)return;
+      if(status===1)throw new Error("Circular type alias involving "+name);
+      state.set(name,1);
+      visitType(this.types.get(name));
+      state.set(name,2);
+    };
+    for(const name of aliases)visitAlias(name);
+  }
   validateTypeAnnotation(annotation){
     if(typeof annotation!=="string"||!annotation)throw new Error("Invalid type annotation");
     const union=splitUnionTypes(annotation);
@@ -460,7 +552,10 @@ export class Interpreter {
     if(["<","<=",">",">="].includes(op)){if(typeof a!==typeof b)throw new Error("Cannot compare different types");return{"<":a<b,"<=":a<=b,">":a>b,">=":a>=b}[op];}
     if(op==="+"&&(typeof a==="string"||typeof b==="string"))return String(a)+String(b);
     a=this.number(a);b=this.number(b);
-    switch(op){case "+":return a+b;case "-":return a-b;case "*":return a*b;case "/":if(b===0)throw new Error("Division by zero");return a/b;case "%":if(b===0)throw new Error("Division by zero");return a%b;case "^":return a**b;default:throw new Error("Unknown operator "+op);}
+    let result;
+    switch(op){case "+":result=a+b;break;case "-":result=a-b;break;case "*":result=a*b;break;case "/":if(b===0)throw new Error("Division by zero");result=a/b;break;case "%":if(b===0)throw new Error("Division by zero");result=a%b;break;case "^":result=a**b;break;default:throw new Error("Unknown operator "+op);}
+    if(!Number.isFinite(result))throw new Error("Arithmetic result must be finite");
+    return result;
   }
   number(v){if(typeof v!=="number"||!Number.isFinite(v))throw new Error("Expected a finite number");return v;}
   truthy(v){return Boolean(v);}

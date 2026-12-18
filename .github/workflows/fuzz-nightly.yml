@@ -1,0 +1,40 @@
+name: ASTRA scheduled fuzz campaigns
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  pull_request:
+    branches: [main]
+    paths:
+      - "tests/fuzz.test.js"
+      - "tests/fuzz-stateful.test.js"
+      - "package.json"
+      - "docs/ROADMAP.md"
+      - "README.md"
+      - "README.ja.md"
+      - ".github/workflows/fuzz-nightly.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic-fuzz:
+    name: seeded-fuzz (Node 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run expanded deterministic fuzz campaigns
+        env:
+          ASTRA_FUZZ_ARITHMETIC_CASES: ${{ github.event_name == 'pull_request' && '200' || '5000' }}
+          ASTRA_FUZZ_SOURCE_CASES: ${{ github.event_name == 'pull_request' && '250' || '5000' }}
+          ASTRA_FUZZ_OPCODE_CASES: ${{ github.event_name == 'pull_request' && '300' || '10000' }}
+          ASTRA_FUZZ_OPERAND_CASES: ${{ github.event_name == 'pull_request' && '1000' || '10000' }}
+          ASTRA_FUZZ_STATEFUL_CASES: ${{ github.event_name == 'pull_request' && '40' || '1000' }}
+        run: npm run test:fuzz:stress

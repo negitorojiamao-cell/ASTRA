@@ -1,100 +1,86 @@
 # ASTRA Development Roadmap / 開発ロードマップ
 
-This roadmap separates verified current capabilities from proposed next work. A roadmap item is not implemented until code, tests and documentation are merged.
+This roadmap separates implemented capabilities from remaining work. A capability is complete only when its code, regression tests, documentation and CI checks are present. This is not a promise of dates.
 
-このロードマップは、現在確認済みの機能と今後の提案を分けて記載します。コード・テスト・ドキュメントが追加されるまでは、予定機能を実装済みとして扱いません。
+このロードマップは、実装済みの機能と残っている作業を分けて記載します。機能を完了扱いにするのは、コード・回帰テスト・ドキュメント・CI検証が揃った場合に限ります。日程を約束するものではありません。
 
 ## Current baseline / 現在の基準点
 
-- Custom `.astra` syntax with lexer, parser, AST and Node.js interpreter.  
-  独自の `.astra` 構文、字句解析器、パーサー、AST、Node.jsインタプリタ。
-- Runtime type annotations, generic functions, classes, exceptions and async tasks.  
-  実行時型注釈、ジェネリック関数、クラス、例外、非同期タスク。
-- Local file modules and local-folder package management.  
-  ローカルファイルモジュールとローカルフォルダ方式のパッケージ管理。
-- Best-effort static checker with union annotations, AST step debugger, subset bytecode VM and a stdio LSP server.  
-  Union型注釈に対応した補助的な静的チェッカー、ASTステップデバッガ、一部構文対応のバイトコードVM、標準入出力方式のLSPサーバー。
-- CI: Node.js 18/20/22 on both Linux and Windows.  
-  CI：LinuxとWindows双方のNode.js 18/20/22。
+- Custom `.astra` syntax with lexer, parser, AST and a Node.js tree-walking interpreter.
+- A best-effort static checker with union annotations, aliases, generic functions, nullable collection results, union-aware return inference, class override checks and runtime type enforcement.
+- A separate stack bytecode compiler, validator and VM for a documented language subset.
+- Local file modules, local package installation, local transitive dependency resolution and semver range constraints.
+- A CLI, syntax-validating indentation formatter, optional scalar constant-folding optimizer and interactive AST debugger.
+- A stdio LSP service with diagnostics, completion, hover, same-document definition lookup and document symbols.
+- A Windows WinForms editor/launcher; the official ZIP bundles Node.js 22 x64 and source checkouts can fall back to Node.js on PATH.
+- CI on Node.js 18, 20 and 22 across Linux and Windows, with Windows PowerShell 5.1 launcher smoke coverage.
 
-## Completed in current implementation / 現在実装・検証した範囲
+現在の基準点は、独自構文・インタプリタ・補助的な静的チェッカー・一部構文対応VM・ローカルパッケージ管理・CLI・基本的なLSP・Windowsエディターです。
 
-- VM functions, calls, recursion, closures, default parameters, returns, classes, constructors, instance fields, single inheritance, `super`, project-local file modules, cross-module calls, synchronous standard modules, `std/async`, `async fn`, `await`, `throw`, `try/catch/finally`, immutable declarations and reachable stack/control-flow validation.
-- CLI parse/type/runtime/VM/package errors use a file:line:column diagnostic prefix where a source position is available; unknown-location CLI errors use line 1, column 1. BOM handling is supported for source and bytecode files.
-- Local transitive package installation with exact semantic-version pins, cycle/conflict checks, lockfile dependency-set verification and SHA-256 package content integrity in lockfile version 2.
-- Windows PowerShell 5.1 ZIP launcher and interactive CLI debugger with line breakpoints, step-into/over, variable watches and call-stack inspection.
-- A syntax-validating formatter for two-space block indentation; expression spacing and line wrapping are intentionally unchanged.
-- Package mutation checks verify lockfile integrity before add/remove and prevent removal of a package required by another installed package.
-- A stdio LSP server provides syntax/type diagnostics, basic completion, hover, same-document definition lookup and document symbols.
-- `astra test` discovers and runs top-level test functions; `std/test` provides assertion helpers.
-- Standard library modules `std/fs`, `std/path`, `std/time`, `std/csv` and asynchronous `std/http` are available in interpreter and VM.
+## Completed in the current implementation / 現在実装・検証済み
+
+- VM support for functions, recursion, closures, classes, inheritance, exceptions, modules and async tasks within its documented subset.
+- Catch bindings remain dynamic to reflect arbitrary thrown payload values; bytecode validation tracks exception-handler stacks across control-flow joins and rejects leaked handlers.
+- Bytecode `RETURN` is a frame-cleanup boundary: a return value is required, active handlers are forbidden, and leftover frame-local temporaries are discarded. Root `HALT` still requires an empty stack.
+- Class fields use first-write inference across base-to-derived order and nested method blocks; later incompatible writes are rejected, and an unknown first write widens to `any`.
+- Matching top-level declaration preparation in the interpreter and bytecode compiler for functions, classes, type aliases and imports; top-level classes are initialized parent-first.
+- Interpreter/VM agreement for empty-array pop semantics and finite arithmetic results; both reject arithmetic overflow to Infinity or NaN.
+- Static inference for heterogeneous return branches, implicit null fallthrough, never-returning and recursive functions, forward-referenced top-level signatures and long class-method call chains.
+- Class inheritance cycle detection and method override checks for contravariant parameters, covariant return types, optional arity and async modifiers; strict override subtyping rejects dynamic `any` hidden in unions.
+- Generic inference ignores empty-collection bottom types when later arguments provide concrete type evidence, widens base/subclass arguments to an assignable parent type independent of argument order, and checks generic default expressions against the declared type.
+- Awaiting a non-task value preserves its original static type, matching interpreter and VM behavior; circular type aliases are rejected by both engines.
+- Typed `map.get()` and `array.pop()` return nullable types so missing/empty results must be handled explicitly.
+- Bytecode validation for opcodes, argument counts, jump bounds, function metadata, control-flow boundaries and reachable stack heights.
+- Local semver constraints: exact versions, caret, tilde, comparator sets, trailing wildcards and OR alternatives. Prerelease/build syntax and numeric core components are validated; installed versions are pinned exactly in the manifest and lockfile.
+- Lockfile version 2 with SHA-256 package integrity, dependency graph checks, cycle checks and transactional package mutations.
+- A CLI debugger with line breakpoints, step-into/over, watches, local-variable inspection and call-stack display.
+- A syntax-validating formatter that normalizes block indentation and line endings while preserving expression layout.
+- An opt-in bytecode optimizer for conservative scalar constant folding, with validation and regression tests that protect jump targets, finally handlers, function entries and class-method entries.
+- Cooperative `AbortSignal` cancellation in the interpreter and VM, checked at execution boundaries and propagated to nested language functions and module runtimes. Pending native I/O and arbitrary host promises are not forcibly interrupted.
+- Seeded stateful interpreter/VM/optimized-VM differential fuzzing for mutable variables, arrays, closures, branches and loops.
+- Local package installation rejects symlinks and non-regular filesystem entries, and validates semantic-version prerelease/build identifiers, arbitrary-precision core numbers with bounded token lengths and trailing wildcard placement.
+- An initial stdio LSP implementation with bounded message framing, stale document-version rejection and tests for protocol initialization, diagnostics, completion and same-document navigation.
+- A scheduled deterministic fuzz workflow runs seeded arithmetic parity, stateful differential programs, malformed-source, opcode and bytecode-operand campaigns. Coverage-guided generation, larger stateful campaigns and runtime fault injection remain future work.
+- A Windows build workflow that compiles and smoke-tests the GUI launcher.
 
 ## Remaining reliability work / 残る信頼性課題
 
-- Property-based/fuzz testing, stable machine-readable error codes and broader hostile-bytecode validation remain open.
-- The ASTRA test runner is an initial function-based harness; fixtures, mocks, coverage and snapshot testing remain open.
-- The formatter validates syntax and normalizes block indentation only; full expression formatting and formatter-driven editor actions remain open.
-- The LSP is an initial single-document implementation; workspace indexing, import-aware cross-file navigation, rename/refactoring, code actions and editor extension packaging remain open.
-- Debugger conditional breakpoints, expression evaluation/watches and a graphical IDE debugger remain open.
-- The static checker remains best-effort and is not a formally sound type system; basic union annotations are implemented, while flow-sensitive narrowing and complete definite-assignment analysis remain open.
-- Package resolution is local-folder based and requires exact version pins. Semantic-version ranges, remote registry access, package signing and reproducible remote fetches are not implemented.
-- Native compilation, optimization, worker-thread parallelism, cancellation, a language server and a full IDE debugger remain outside this milestone.
+- Expand interpreter/VM/optimized-VM differential conformance tests across every shared syntax feature and error path.
+- Extend the scheduled campaign with coverage-guided parser exploration, type-checker mutation sequences and runtime fault injection. Stateful differential fuzzing now covers a bounded set of generated mutable programs, but the overall campaign remains deterministic and does not provide coverage-guided exploration or proof of full semantic correctness.
+- The current scheduled deterministic fuzz campaign is broader than the pull-request smoke checks, but it is still not a substitute for coverage-guided fuzzing or a proof of semantic correctness.
+- Establish stable machine-readable diagnostic codes and precise source spans for all front-end and runtime errors.
+- Expand hostile-input tests for malformed bytecode, path traversal, symlinks, corrupted lockfiles and package metadata.
+- Improve static analysis. The checker remains best-effort and is not formally sound; current flow-sensitive narrowing is limited to nullable guards and safe short-circuit combinations (`and` true branch / `or` false branch). Generic constraints, effect-aware flow analysis, richer control-flow joins and a formal soundness argument remain open. Variable declarations require an initializer, so uninitialized local declarations are not currently part of the language.
+- Define bytecode format compatibility and versioning guarantees.
+- Add multi-workload and memory-profile benchmarks. The current `npm run benchmark` harness compares one deterministic loop workload across the interpreter, VM and optimized VM, verifies output parity, and reports median/p95 timings without enforcing a speedup threshold.
 
-## Phase 1 — Reliability / 信頼性の強化
+## Remaining developer experience / 残る開発体験の課題
 
-**Goal:** Make behavior predictable before adding more syntax.  
-**目標：** 構文を増やす前に、既存機能の動作を安定させる。
+- Extend the LSP with workspace indexing, import-aware cross-file navigation, rename/refactoring and code actions.
+- Add conditional breakpoints, expression evaluation and a graphical debugger.
+- Extend the formatter beyond block indentation and line-ending normalization.
+- Add structured tutorial material and end-to-end examples for modules, packages, async code and the VM.
+- The bytecode compiler, validator and VM runtime already live in separate modules behind a stable public facade. Further refactoring should target VM instruction dispatch, exception routing and shared runtime metadata only when focused conformance coverage is available.
 
-- Define a stable error taxonomy with source file, line, column and error codes.  
-  ファイル名・行・列・エラーコードを持つエラー体系を定義する。
-- Add parser/runtime fuzz and property-based tests.  
-  パーサーとランタイムのファジング・プロパティベーステストを追加する。
-- Add tests for path traversal, symlinks, package corruption and malformed bytecode.  
-  パストラバーサル、シンボリックリンク、パッケージ破損、不正バイトコードのテストを追加する。
-- Document language compatibility and semantic versioning policy.  
-  言語互換性とセマンティックバージョニング方針を文書化する。
+## Remaining distribution and ecosystem work / 配布とエコシステムの課題
 
-## Phase 2 — Developer experience / 開発体験
+- Versioned GitHub Releases with a Windows ZIP and SHA-256 checksum are published when a `v*` tag is pushed. The main-branch ZIP remains a development snapshot.
+- The official Windows ZIP bundles the Node.js 22 x64 runtime and license notices; the GUI/CMD/PowerShell launchers are tested with Node.js removed from PATH.
+- Authenticode signing is supported only for tagged GitHub Releases through the `WINDOWS_SIGNING_PFX_BASE64` and `WINDOWS_SIGNING_PFX_PASSWORD` repository secrets. PR and main-branch builds remain unsigned; tagged releases also remain unsigned until the owner configures a valid code-signing certificate.
+- There is no remote package registry, remote package fetching or package signature verification.
+- The repository currently has no open-source reuse license. Package metadata is explicitly marked `UNLICENSED`; the project owner must select a license before outside redistribution or contributions are invited.
+- Native compilation, worker-thread parallelism and structured task cancellation are outside the current milestone.
 
-**Goal:** Make ASTRA comfortable to write and debug.  
-**目標：** ASTRAを編集・デバッグしやすくする。
+## Priorities / 優先順位
 
-- Add a formatter with a documented canonical style.  
-  標準スタイルに基づくコードフォーマッターを追加する。
-- Improve diagnostics with source spans and actionable suggestions.  
-  ソース位置と修正候補を含む診断を強化する。
-- Extend the initial language server with workspace indexing, cross-file navigation, rename/refactoring and code actions.  
-  初期版の言語サーバーを拡張し、ワークスペース索引・複数ファイル間ジャンプ・リネーム/リファクタリング・コードアクションを追加する。
-- Add debugger breakpoints, variable inspection and stack traces.  
-  ブレークポイント・変数確認・スタックトレースをデバッガに追加する。
-
-## Phase 3 — VM expansion / VMの機能拡張
-
-**Goal:** Reduce the gap between interpreter and VM.  
-**目標：** インタプリタとVMの対応範囲の差を縮める。
-
-- Add function calls, call frames and closures to bytecode.  
-  バイトコードに関数呼び出し・コールフレーム・クロージャを追加する。
-- Add classes, module loading and exception handling to the VM.  
-  VMにクラス・モジュール読み込み・例外処理を追加する。
-- Define bytecode versioning and compatibility guarantees.  
-  バイトコードのバージョン管理と互換性保証を定義する。
-- Benchmark VM and interpreter using repeatable workloads.  
-  再現可能な負荷でVMとインタプリタをベンチマークする。
-
-## Phase 4 — Package ecosystem / パッケージ環境
-
-**Goal:** Make sharing and reusing ASTRA code safe and reproducible.  
-**目標：** ASTRAコードを安全かつ再現可能に共有・再利用できるようにする。
-
-- Add semantic-version constraints and transitive dependency resolution.  
-  セマンティックバージョン制約と推移的依存関係の解決を追加する。
-- Add package integrity hashes and a registry client.  
-  パッケージ整合性ハッシュとレジストリクライアントを追加する。
-- Define package trust and script execution policies.  
-  パッケージの信頼性とスクリプト実行方針を定義する。
+1. Improve semantic correctness and interpreter/VM conformance.
+2. Strengthen generated, adversarial and regression testing.
+3. Keep source, tests, CLI docs, English specification and Japanese specification synchronized.
+4. Improve editor tooling and maintainable module boundaries.
+5. Improve release and package distribution after the license and trust model are decided.
 
 ## Definition of done / 完了条件
 
-A phase is complete only when its implementation, automated tests, documentation and CI checks are merged and passing.  
-各段階は、実装・自動テスト・ドキュメント・CIチェックがすべて追加され、成功した時点でのみ完了とします。
+A change is complete only when implementation, tests, English and Japanese documentation, and CI checks agree. A green CI run validates only the paths covered by the test suite; it is not a proof that every ASTRA program is correct.
+
+変更は、実装・テスト・英語/日本語のドキュメント・CI検証が一致した時点で完了とします。CI成功が証明するのはテストされた経路のみであり、すべてのASTRAプログラムが正しいことの証明ではありません。

@@ -3,6 +3,7 @@ name: Build ASTRA Windows Launcher
 on:
   push:
     branches: [main]
+    tags: ["v*"]
     paths:
       - "launcher/**"
       - "README.md"
@@ -12,6 +13,28 @@ on:
       - "scripts/check-docs.js"
       - "scripts/build-icon.ps1"
       - "CHANGELOG.md"
+      - "docs/**"
+      - "LICENSING.md"
+      - ".github/workflows/windows-launcher.yml"
+      - "ASTRA.cmd"
+      - "ASTRA PowerShell.cmd"
+      - "astra.ps1"
+      - "bin/**"
+      - "src/**"
+      - "examples/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - "launcher/**"
+      - "README.md"
+      - "README.ja.md"
+      - "assets/**"
+      - "package.json"
+      - "scripts/check-docs.js"
+      - "scripts/build-icon.ps1"
+      - "CHANGELOG.md"
+      - "docs/**"
+      - "LICENSING.md"
       - ".github/workflows/windows-launcher.yml"
       - "ASTRA.cmd"
       - "ASTRA PowerShell.cmd"
@@ -29,6 +52,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          architecture: x64
       - name: Locate Visual Studio C# compiler
         id: compiler
         shell: powershell
@@ -53,6 +82,21 @@ jobs:
           $ErrorActionPreference = "Stop"
           $dist = ".\dist\ASTRA"
           New-Item -ItemType Directory -Force -Path "$dist\assets" | Out-Null
+          $nodeSource = (Get-Command node.exe -ErrorAction Stop).Source
+          $nodeVersion = (& $nodeSource --version).Trim()
+          if ($nodeVersion -notmatch '^v22\.') { throw "Expected the bundled Node.js 22 runtime, found $nodeVersion" }
+          $runtimeDirectory = Join-Path $dist "runtime"
+          $runtimeLicenses = Join-Path $runtimeDirectory "licenses"
+          New-Item -ItemType Directory -Force -Path $runtimeLicenses | Out-Null
+          Copy-Item $nodeSource (Join-Path $runtimeDirectory "node.exe")
+          Set-Content -Path (Join-Path $runtimeDirectory "NODE_VERSION.txt") -Value $nodeVersion -Encoding ascii
+          $nodeInstallDirectory = Split-Path -Parent $nodeSource
+          $licenseFiles = Get-ChildItem -LiteralPath $nodeInstallDirectory -File |
+            Where-Object { $_.Name -match '(?i)license|notice|copyright' }
+          if (-not $licenseFiles) { throw "Node.js license/notice files were not found beside the bundled runtime." }
+          foreach ($licenseFile in $licenseFiles) {
+            Copy-Item -LiteralPath $licenseFile.FullName -Destination $runtimeLicenses
+          }
           & ".\scripts\build-icon.ps1" -OutputDirectory $dist
           if (-not $?) { throw "Icon generation failed." }
           Copy-Item ".\assets\astra-icon.svg" "$dist\assets\astra-icon.svg"
@@ -70,34 +114,126 @@ jobs:
           Copy-Item ".\package.json" ".\dist\ASTRA\package.json"
           Copy-Item ".\README.md" ".\dist\ASTRA\README.md"
           Copy-Item ".\CHANGELOG.md" ".\dist\ASTRA\CHANGELOG.md"
-          # Exercise the actual WinForms constructor and window lifecycle on Windows.
-          & "$dist\ASTRA Launcher.exe" --self-test-run-unsaved
-          if ($LASTEXITCODE -ne 0) { throw "ASTRA GUI initialization smoke test failed." }
+          Copy-Item ".\LICENSING.md" ".\dist\ASTRA\LICENSING.md"
+          # Verify the packaged GUI and both CLI launchers without relying on Node.js in PATH.
+          $savedPath = $env:PATH
+          try {
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+            & "$dist\ASTRA Launcher.exe" --self-test-run-unsaved
+            if ($LASTEXITCODE -ne 0) { throw "ASTRA GUI self-test failed without a system Node.js installation." }
+            $powershellExe = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+            & $powershellExe -NoProfile -ExecutionPolicy Bypass -File "$dist\astra.ps1" run "$dist\examples\hello.astra"
+            if ($LASTEXITCODE -ne 0) { throw "Packaged PowerShell launcher failed without Node.js on PATH." }
+            & $env:ComSpec /c "`"$dist\ASTRA.cmd`" run `"$dist\examples\hello.astra`""
+            if ($LASTEXITCODE -ne 0) { throw "Packaged CMD launcher failed without Node.js on PATH." }
+          } finally {
+            $env:PATH = $savedPath
+          }
 
           if (-not (Test-Path ".\dist\ASTRA\ASTRA Launcher.exe")) { throw "Launcher EXE missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\ASTRA.ico")) { throw "Windows icon missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\assets\astra-icon.png")) { throw "High-resolution PNG icon missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\assets\astra-icon.svg")) { throw "Vector icon master missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\README.ja.md")) { throw "Japanese README missing from package" }
+          if (-not (Test-Path ".\dist\ASTRA\LICENSING.md")) { throw "Licensing status missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\ASTRA PowerShell.cmd")) { throw "PowerShell launcher missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\astra.ps1")) { throw "PowerShell script missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\bin\astra.js")) { throw "ASTRA runtime missing from package" }
+          if (-not (Test-Path ".\dist\ASTRA\runtime\node.exe")) { throw "Bundled Node.js runtime missing from package" }
+          if (-not (Test-Path ".\dist\ASTRA\runtime\NODE_VERSION.txt")) { throw "Bundled Node.js version metadata missing from package" }
+          & ".\dist\ASTRA\runtime\node.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "Bundled Node.js runtime did not execute." }
+          if (-not (Get-ChildItem ".\dist\ASTRA\runtime\licenses" -File)) { throw "Bundled Node.js license notices missing from package" }
           if (-not (Test-Path ".\dist\ASTRA\examples\hello.astra")) { throw "Runnable example missing from package" }
+
+      - name: Sign Windows executable for tagged releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        env:
+          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_BASE64)) {
+            Write-Warning "No signing certificate configured; publishing an unsigned launcher."
+            exit 0
+          }
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_PASSWORD)) {
+            throw "WINDOWS_SIGNING_PFX_PASSWORD is required when a signing certificate is configured."
+          }
+
+          $pfxPath = Join-Path $env:RUNNER_TEMP "astra-code-signing.pfx"
+          try {
+            [System.IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64))
+            $signtoolCommand = Get-Command signtool.exe -ErrorAction SilentlyContinue
+            $signtoolPath = if ($signtoolCommand) { $signtoolCommand.Source } else { $null }
+            if (-not $signtoolPath) {
+              $kitsRoot = Join-Path ${env:ProgramFiles(x86)} "Windows Kits"
+              $kitsDirectory = Join-Path (Join-Path $kitsRoot "10") "bin"
+              $signtoolCandidate = Get-ChildItem -LiteralPath $kitsDirectory -Filter signtool.exe -Recurse -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Directory.Name -eq "x64" } |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1
+              if ($signtoolCandidate) { $signtoolPath = $signtoolCandidate.FullName }
+            }
+            if (-not $signtoolPath) { throw "Windows SDK x64 signtool.exe was not found." }
+
+            $dist = Join-Path $env:GITHUB_WORKSPACE "dist"
+            $launcherPath = Join-Path (Join-Path $dist "ASTRA") "ASTRA Launcher.exe"
+            & $signtoolPath sign /f $pfxPath /p $env:WINDOWS_SIGNING_PFX_PASSWORD /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $launcherPath
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed." }
+            $signature = Get-AuthenticodeSignature -FilePath $launcherPath
+            if ($signature.Status -ne "Valid") { throw "Authenticode signature validation failed: $($signature.Status)" }
+            Write-Host "Authenticode signature verified: $($signature.SignerCertificate.Subject)"
+          } finally {
+            if (Test-Path -LiteralPath $pfxPath) { Remove-Item -LiteralPath $pfxPath -Force }
+          }
+      - name: Create Windows ZIP and SHA-256 checksum
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $distRoot = Join-Path $env:GITHUB_WORKSPACE "dist"
+          $packageDirectory = Join-Path $distRoot "ASTRA"
+          $archive = Join-Path $distRoot "ASTRA-Windows-x64.zip"
+          Compress-Archive -Path (Join-Path $packageDirectory "*") -DestinationPath $archive -Force
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  ASTRA-Windows-x64.zip" | Out-File -FilePath ($archive + ".sha256") -Encoding ascii
       - name: Upload one flat Windows package
         uses: actions/upload-artifact@v4
         with:
           name: ASTRA-Windows-x64
-          # Upload files directly; GitHub creates one ZIP. Never put a ZIP inside it.
-          path: dist/ASTRA/
+          path: |
+            dist/ASTRA/
+            dist/ASTRA-Windows-x64.zip
+            dist/ASTRA-Windows-x64.zip.sha256
           if-no-files-found: error
           retention-days: 14
-      - name: Commit launcher executable for main-branch downloads
+      - name: Publish tagged GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
-          Copy-Item ".\\dist\\ASTRA\\ASTRA Launcher.exe" ".\\ASTRA Launcher.exe" -Force
-          Copy-Item ".\\dist\\ASTRA\\ASTRA.ico" ".\\ASTRA.ico" -Force
-          Copy-Item ".\\dist\\ASTRA\\assets\\astra-icon.png" ".\\assets\\astra-icon.png" -Force
+          $tag = $env:GITHUB_REF_NAME
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag ".\dist\ASTRA-Windows-x64.zip" ".\dist\ASTRA-Windows-x64.zip.sha256" --clobber
+          } else {
+            gh release create $tag ".\dist\ASTRA-Windows-x64.zip" ".\dist\ASTRA-Windows-x64.zip.sha256" --title "ASTRA $tag" --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish tagged release assets." }
+      - name: Commit launcher executable for main-branch downloads
+        if: github.ref == 'refs/heads/main'
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          gh auth setup-git
+          Copy-Item ".\dist\ASTRA\ASTRA Launcher.exe" ".\ASTRA Launcher.exe" -Force
+          Copy-Item ".\dist\ASTRA\ASTRA.ico" ".\ASTRA.ico" -Force
+          Copy-Item ".\dist\ASTRA\assets\astra-icon.png" ".\assets\astra-icon.png" -Force
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -112,4 +248,3 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not commit the Windows launcher." }
           git push origin HEAD:main
           if ($LASTEXITCODE -ne 0) { throw "Could not update the main branch with the Windows launcher." }
-

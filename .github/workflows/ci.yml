@@ -36,6 +36,8 @@ jobs:
           node ./bin/astra.js run examples/advanced.astra
           node ./bin/astra.js run examples/async.astra
           node ./bin/astra.js run examples/practical.astra
+      - name: Verify interpreter and VM benchmark parity
+        run: npm run benchmark
       - name: Compile and execute saved VM bytecode
         run: |
           node ./bin/astra.js compile examples/vm.astra "$RUNNER_TEMP/astra-vm.ab.json"

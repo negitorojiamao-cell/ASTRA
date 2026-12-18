@@ -1,3 +1,47 @@
+## [Unreleased] — reliability and documentation alignment
+
+### Added
+- Add deterministic generated arithmetic programs to compare interpreter, VM and optimized VM results.
+- Add malformed-source and malformed-bytecode fuzz cases with deterministic seeds.
+- Add a nightly scheduled fuzz workflow with configurable iteration counts for arithmetic parity, malformed source streams, invalid opcodes and bytecode operands.
+- Add a repeatable interpreter/VM/optimized-VM benchmark harness with output parity checks and median/p95/mean timings; run it in the Node.js CI matrix without performance thresholds.
+- Split the bytecode compiler, validator and VM runtime into dedicated modules while preserving the public `src/bytecode.js` facade.
+- Bundle Node.js 22 x64 and its license notices in the official Windows ZIP; validate the GUI and CLI launchers without Node.js on `PATH`.
+- Add optional Authenticode signing for tagged releases when certificate secrets are configured.
+- Add shared-subset conformance tests that compare interpreter, VM and optimized VM output and runtime failures.
+- Add architecture notes and a CI check for stale or contradictory language-specification claims.
+- Publish version-tagged Windows ZIP releases with SHA-256 checksums.
+- Add tests for strict semantic-version edge cases, optimizer control-flow entries, LSP framing/version handling and unsafe package filesystem entries.
+- Add type-system tests for nullable collection results, union return inference, recursive and forward function/method references, class override variance and inheritance cycles.
+- Add regression coverage for generic defaults, empty collection generic inference, non-task await typing and circular type aliases in direct interpreter/VM execution.
+- Add interpreter/VM parity tests for null-returning empty-array pop and rejection of non-finite arithmetic results.
+- Hoist top-level functions, classes, type aliases and imports consistently in the interpreter and bytecode compiler, with parent-first initialization for top-level class hierarchies.
+
+### Changed
+- Align bytecode `RETURN` validation with VM frame cleanup: require a return value and no active handlers, then allow frame-local temporaries to be discarded when the caller frame is restored.
+- Treat catch bindings as dynamic values instead of assuming strings; explicit thrown payloads retain their original runtime values.
+- Infer class-field types from the first write across base-to-derived class order and nested method blocks; reject later incompatible writes instead of silently widening the field.
+- Validate exception-handler state through bytecode control flow, including branch merges and handler cleanup before return/HALT.
+- Add flow-sensitive nullable-union narrowing for `== null` / `!= null` guards and safe short-circuit `and` / `or` combinations; writes, calls and `await` conservatively invalidate facts.
+- Infer function return unions from all return paths, include null for possible fallthrough, infer never for non-returning functions, and resolve recursive/forward-referenced top-level functions and long method call chains with per-function fixed-point passes.
+- Enforce class inheritance acyclicity and method override contracts, including contravariant parameters, covariant returns, optional-argument compatibility and async-modifier preservation.
+- Type typed `map.get()` and `array.pop()` as nullable results; make empty-array `pop()` return null consistently in the interpreter and VM.
+- Preserve the static type of values passed through `await` when the operand is not a task; reject circular type aliases during direct interpreter and VM execution.
+- Check generic default expressions even when their parameter uses a type variable; an unsafe concrete default can no longer pass static checking for a differently inferred type.
+- Widen generic bindings to an assignable parent class when arguments provide a base/subclass pair, keeping type-checker, interpreter and VM inference independent of argument order.
+- Check all possible operand pairs in union comparisons and addition; reject arithmetic results that overflow to non-finite numbers in both runtimes.
+- Infer empty array/map literal contents as `never`, allowing explicitly typed empty collections without widening mutable collection element types.
+- Align English/Japanese language specifications and the roadmap with implemented LSP, local semver ranges and optional bytecode constant folding.
+- Harden semantic-version range parsing: reject wildcard components after a wildcard, invalid prerelease/build identifiers and overlong tokens; compare arbitrarily large numeric core and prerelease identifiers without floating-point precision loss.
+- Protect optimizer jump, function and class-method entry points, including the VM's finally-handler targets, from constant-folding rewrites.
+- Ignore stale LSP document versions and cap unterminated headers as well as message bodies.
+- Reject package source trees containing special non-regular filesystem entries, in addition to symlinks.
+- Mark package metadata as `UNLICENSED` until the repository owner chooses an explicit reuse license.
+- Clarify ASTRA's current project focus and distinguish main-branch development snapshots from tagged releases.
+
+### Still open
+- A formally sound static type system, complete interpreter/VM parity, coverage-guided fuzzing, broader runtime fault injection, remote package registry and package signature verification remain future work. The current stateful differential fuzzer is bounded and deterministic.
+
 ## [Unreleased] — interactive debugger
 
 ### Added

@@ -11,11 +11,15 @@
 | Project version | 1.0.0 development milestone (not a stable language release) |
 | Source extension | `.astra` |
 | Runtime | Node.js 18 or later |
-| Windows GUI | Windows 10/11, .NET Framework 4.8 and Node.js |
+| Windows GUI | Windows 10/11 and .NET Framework 4.8 (Node.js 22 x64 is bundled in the official ZIP) |
 | Runtime packages | No third-party npm packages required for normal execution |
 
 > **Project status: Development resumed on 2026-12-17.**  
 > Work is proceeding incrementally, beginning with type-system reliability and interpreter/VM consistency. This is still a development-milestone project, not a stable release or production-hardened language toolchain; no release schedule is promised.
+
+## Project focus
+
+ASTRA is an experimental language-toolchain project. Its purpose is to explore the complete path from a small custom language (lexer, parser and AST) through an interpreter, a separate bytecode VM, static diagnostics and editor tooling. It prioritizes explicit language semantics and inspectable implementation rather than claiming to replace mature general-purpose languages. The interpreter is the reference runtime; the VM supports a documented subset and is being brought closer to it through shared conformance tests.
 
 ## Windows application (download from main)
 
@@ -26,7 +30,7 @@ The `main` branch is the distribution source for this project.
 3. Extract the ZIP.
 4. Launch `ASTRA Launcher.exe` from the repository root.
 
-After a successful Windows build, the launcher executable and `ASTRA.ico` are automatically committed back to `main`. You do not need to find a separate Actions artifact. Keep the source, `bin/`, `src/` and `examples/` together in the extracted folder.
+After a successful Windows build on `main`, the launcher executable and `ASTRA.ico` are updated on that branch. Keep the source, `bin/`, `src/` and `examples/` together in the extracted folder. A tagged `v*` build also publishes a versioned Windows ZIP and SHA-256 checksum on the [GitHub Releases page](https://github.com/negitorojiamao-cell/ASTRA/releases). The `main` ZIP is a development snapshot; use a tagged release when one is available.
 
 ### Package contents
 
@@ -40,6 +44,7 @@ After a successful Windows build, the launcher executable and `ASTRA.ico` are au
 | `ASTRA.cmd` | Command-line wrapper |
 | `astra.ps1` | PowerShell CLI entry point |
 | `bin/`, `src/` | ASTRA runtime and language implementation |
+| `runtime/` | Portable Node.js 22 x64 runtime and license notices |
 | `examples/` | Example `.astra` programs |
 | `docs/` | Language, CLI and VM documentation |
 | `README.md`, `README.ja.md` | English and Japanese documentation |
@@ -47,11 +52,11 @@ After a successful Windows build, the launcher executable and `ASTRA.ico` are au
 ### Requirements
 
 - Windows 10 or Windows 11.
-- Node.js 18 or later installed and available as `node.exe` on `PATH`.
-- The GUI launcher uses the installed Node.js runtime. **The EXE is not a self-contained runtime.**
+- The official Windows ZIP includes a portable Node.js 22 x64 runtime. **A separate Node.js installation is not required** for the GUI, CMD or PowerShell launchers.
+- When the bundled runtime is absent (for example, a source checkout), the launchers fall back to Node.js 18 or later on `PATH`.
 - Git, Python and a global npm installation are not required for the ZIP workflow.
 
-The launcher executable is currently unsigned. Windows may display a SmartScreen or unknown-publisher warning. No claim of a trusted publisher signature is made.
+Tagged GitHub Releases can apply an Authenticode signature when the repository secrets `WINDOWS_SIGNING_PFX_BASE64` and `WINDOWS_SIGNING_PFX_PASSWORD` are configured. Pull-request and main-branch builds do not receive the signing secret and remain unsigned. Windows may display a SmartScreen or unknown-publisher warning for unsigned builds.
 
 ### Start the GUI
 
@@ -169,7 +174,7 @@ The interpreter currently implements:
 - Async functions, task values and `await`.
 - File modules, local packages and standard modules (`std/fs`, `std/path`, `std/time`, `std/csv`, `std/http`, `std/test`, plus math/text/array/JSON/async utilities).
 - An ASTRA test runner: `astra test file.astra` runs top-level `test_<name>` functions.
-- A best-effort static checker with union annotations, source formatter and interactive AST debugger (breakpoints, step-over/in, watch expressions and call stack).
+- A best-effort static checker with union annotations, a syntax-validating indentation formatter, an interactive AST debugger (breakpoints, step-over/in, watches and call stack), and an opt-in bytecode optimizer for conservative scalar constant folding.
 
 The stack bytecode VM has a separate compiler, validator and runtime. It supports a documented subset of the language. See the [language specification](docs/LANGUAGE_SPEC.md) for exact syntax and VM coverage.
 
@@ -186,20 +191,23 @@ node .\bin\astra.js --version
 node .\bin\astra.js run .\examples\hello.astra
 node .\bin\astra.js check .\examples\hello.astra
 node .\bin\astra.js compile .\examples\vm.astra
+node .\bin\astra.js compile .\examples\vm.astra --optimize
 node .\bin\astra.js vm .\examples\vm.astra
+node .\bin\astra.js vm .\examples\vm.astra --optimize
 node .\bin\astra.js vm-file .\program.ab.json
 node .\bin\astra.js debug .\examples\hello.astra
 node .\bin\astra.js format .\examples\hello.astra --check
 npm test
 npm run check:examples
 npm run check:docs
+npm run benchmark
 ```
 
 For the Windows ZIP wrapper, replace `node .\bin\astra.js` with ` .\ASTRA PowerShell.cmd`.
 
 ## Known limitations
 
-- The static checker is best-effort; union annotations are supported, but flow-sensitive narrowing and complete control-flow proofs are not implemented.
+- The static checker is best-effort. It supports union annotations and flow-sensitive narrowing for simple `== null` / `!= null` guards, including safe short-circuit facts in the true branch of `and` and false branch of `or`; general type predicates and complete control-flow proofs are not implemented.
 - The interpreter and VM are not yet guaranteed to have complete semantic parity. The VM intentionally rejects syntax outside its supported subset.
 - Exception and iterator behavior have targeted regression tests, not a proof of every possible control-flow path.
 - The VM does not provide complete runtime type checking for every dynamic operation.
@@ -207,9 +215,15 @@ For the Windows ZIP wrapper, replace `node .\bin\astra.js` with ` .\ASTRA PowerS
 - Package management is local-folder based and supports semver ranges with exact resolved versions pinned in the lockfile. There is no public package registry or remote resolver.
 - The LSP is an initial single-document implementation; workspace indexing, cross-file navigation, rename/refactoring and code actions remain open.
 - The CLI debugger supports line breakpoints, step-into, step-over, variable inspection, watches and call-stack display; conditional breakpoints and a graphical debugger remain open.
-- Native code generation, bytecode optimization, worker-thread parallelism, task cancellation and a full IDE debugger are not implemented.
+- The bytecode optimizer is opt-in and currently performs conservative scalar constant folding; it is not a general optimizing compiler and does not promise a speedup for every program.
+- Native code generation, worker-thread parallelism, task cancellation and a graphical IDE debugger are not implemented.
 - `std/fs` is project-contained; `std/http` supports HTTP/HTTPS with bounded timeouts.
-- The GUI launcher requires Node.js installed separately and is not digitally signed.
+- The official Windows ZIP bundles Node.js 22 x64. Source checkouts still require Node.js 18 or later on `PATH`.
+- Tagged GitHub Releases are signed only when the repository's code-signing certificate secrets are configured; pull-request and main-branch builds remain unsigned.
+
+## Licensing status
+
+The repository does not currently grant an open-source reuse license. Its package metadata is marked `UNLICENSED`; public visibility on GitHub does not itself grant permission to redistribute or publish derivative packages. The project owner must choose and add an explicit license before outside reuse or contributions are invited.
 
 ## Build and verification
 
@@ -221,7 +235,7 @@ npm run check:examples
 npm run check:docs
 ```
 
-GitHub Actions validates the configured Node.js 18, 20 and 22 matrix on Linux and Windows. The Windows jobs include PowerShell 5.1 smoke coverage. A passing CI run covers the tests that are present; it does not prove that every possible program is defect-free.
+GitHub Actions validates the configured Node.js 18, 20 and 22 matrix on Linux and Windows. The Windows jobs include PowerShell 5.1 smoke coverage. A passing CI run covers the tests that are present; it does not prove that every possible program is defect-free. A scheduled fuzz workflow runs larger deterministic campaigns with fixed seeds; coverage-guided fuzzing remains future work.
 
 ## Development status — resumed
 

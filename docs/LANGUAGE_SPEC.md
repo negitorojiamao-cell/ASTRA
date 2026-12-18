@@ -7,10 +7,11 @@ This document describes the syntax and runtime behavior implemented in ASTRA 1.0
 - Source files use UTF-8 and the `.astra` extension.
 - The reference runtime is a tree-walking interpreter written in Node.js.
 - Statements are separated by newlines or semicolons.
+- Top-level function, class, type-alias and import declarations are initialized before top-level executable statements. Top-level class declarations are initialized parent-first even when a child appears earlier in the source. Nested declarations retain their enclosing block's execution order.
 - A line beginning with `#` is a comment.
 - Identifiers use ASCII letters or underscore at the start, followed by letters, digits, or underscore.
 - Strings use double quotes. Supported escapes: `\n`, `\t`, `\"`, and `\\`.
-- Numeric literals are finite decimal integers or fractions.
+- Numeric literals are finite decimal integers or fractions. Arithmetic results must also be finite; an operation that overflows to infinity or NaN raises a runtime error.
 
 ## 2. Values and types
 
@@ -56,7 +57,7 @@ fn display(item: number | string): number | string
 end
 ```
 
-The static checker checks assignment and argument compatibility against union members. Both the interpreter and VM enforce union membership at runtime, including typed collection mutations through dynamic aliases. Flow-sensitive narrowing (for example, proving a value is a string inside a branch) is not implemented yet.
+The static checker checks assignment and argument compatibility against union members. Both the interpreter and VM enforce union membership at runtime, including typed collection mutations through dynamic aliases. Flow-sensitive narrowing supports simple `== null` and `!= null` guards on variables, including reversed comparisons and a leading `not`. For short-circuit conditions, the true branch of `and` and the false branch of `or` combine only the safe facts guaranteed by both operands. Direct or nested assignments to the guarded variable invalidate narrowing. Function and method calls and `await` conservatively clear active narrowing because a called closure or async task may mutate captured bindings. General type predicates (such as proving a union member is a string) and full control-flow proofs are not implemented.
 
 ### Type aliases
 
@@ -69,7 +70,7 @@ value best: Score := 100
 value scores: ScoreList := [80, 90, 100]
 ```
 
-Aliases can target built-in, class, and generic collection types. Aliases must refer to types already declared.
+Aliases can target built-in, class, and generic collection types. At the top level, aliases and classes are collected before type validation, so an alias may refer to another top-level alias or class declared later in the file. Circular aliases, including recursion through collection arguments, are rejected.
 
 ### Generic functions
 
@@ -82,7 +83,7 @@ speak identity(42)
 speak identity("ASTRA")
 ```
 
-Generic type parameters are inferred from arguments at runtime. Collection type arguments are validated recursively when a typed value is declared or passed.
+Generic type parameters are inferred from call arguments. When arguments use a class and one of its subclasses, inference widens to the assignable parent type; unrelated concrete argument types are rejected rather than depending on argument order. An empty collection contributes no element-type evidence; another argument may determine the type parameter. Default parameter expressions must be compatible with their declared type for every permitted generic substitution. Collection type arguments are validated recursively when a typed value is declared or passed.
 
 ## 3. Operators
 
@@ -147,7 +148,7 @@ end
 speak add(2, 3)
 ```
 
-Functions support lexical closures, recursion, parameters, default parameter values, generic type parameters, optional parameter annotations, optional return annotations, and `return`. Parameters with defaults must appear after required parameters. Defaults are evaluated at call time from left to right and may use earlier parameters. A function with no explicit return produces null. Function parameters are local to the call.
+Functions support lexical closures, recursion, parameters, default parameter values, generic type parameters, optional parameter annotations, optional return annotations, and `return`. Parameters with defaults must appear after required parameters. Defaults are evaluated at call time from left to right and may use earlier parameters. An unannotated function infers a union of the types of its return statements. If control can fall through, null is included in the inferred return type; if it cannot return normally, the inferred type is never. A function with no explicit return and a normal fallthrough therefore produces null. Empty array and map literals infer never element/key/value types; annotate an empty collection when it is intended to receive values of a specific type. Function parameters are local to the call.
 
 ### Classes and inheritance
 
@@ -179,6 +180,8 @@ speak pet.speak()
 - Single inheritance uses `class Child extends Parent`.
 - `super.method(...)` invokes a parent implementation.
 - Class types accept instances of that class and its subclasses.
+- A subclass override must preserve the async modifier, accept every argument list accepted by the parent (including optional arguments), use contravariant parameter types, and return a type assignable to the parent's return type.
+- Cyclic class inheritance is rejected. Generic overrides must preserve the parent's generic parameter names and order.
 
 Multiple inheritance, static methods, access modifiers, interfaces, and traits are not implemented.
 
@@ -212,7 +215,7 @@ speak numbers.length
 Array members:
 - `.length`
 - `.push(value)`
-- `.pop()`
+- `.pop()` (returns the element type unioned with null; returns null when the array is empty)
 - `.includes(value)`
 - `.join(separator)`
 - `.slice(start, end)`
@@ -233,7 +236,7 @@ Map members:
 - `.get(key)`, `.set(key, value)`, `.has(key)`, `.delete(key)`
 - `.keys()`, `.values()`, `.entries()`
 
-Map iteration with `for ... in` yields keys. A missing map index raises an error; `.get(key)` returns null for a missing key.
+Map iteration with `for ... in` yields keys. A missing map index raises an error; `.get(key)` returns null for a missing key. For a typed `map<K, V>`, the static return type of `.get(key)` is `V | null`; for an untyped map it remains `any`. A comparison between union-typed operands is accepted only when every possible pair of operand types is comparable.
 
 ### Strings
 
@@ -253,7 +256,7 @@ value task := getScore()
 speak await task
 ```
 
-Calling an async function returns a task. `await` waits for the task and produces its result. `std/async` currently exposes `sleep(milliseconds)` and `resolve(value)`. Sleep durations are clamped to 0–30,000 ms.
+Calling an async function returns a task. `await` waits for a task and produces its result; when its operand is not a task, it returns that value unchanged and preserves its static type. `std/async` currently exposes `sleep(milliseconds)` and `resolve(value)`. Sleep durations are clamped to 0–30,000 ms.
 
 The async implementation uses JavaScript promises and independent interpreter call contexts. It is not a worker-thread runtime and does not provide CPU-parallel execution, cancellation, or structured-concurrency guarantees.
 
@@ -289,7 +292,7 @@ import "mylib" as lib
 speak lib.answer
 ```
 
-The package manager supports local folder copying, recursive local dependencies declared in `astra-package.json`, and an `astra.lock.json` record with SHA-256 content integrity. Dependency versions are exact local version pins; there is no public registry, semantic-version range solver, signature verification, or remote package source.
+The package manager copies local package folders and resolves recursive local dependencies declared in `astra-package.json`. Dependency constraints support exact versions, caret ranges (for example `^1.2.0`), tilde ranges (for example `~1.2.0`), comparator sets (for example `>=1.0.0 <2.0.0`), wildcard ranges (for example `1.x`) and OR alternatives separated by `||`. Each installed dependency is recorded as an exact version in the project manifest and version 2 lockfile. The lockfile stores SHA-256 content integrity and is checked against installed package metadata. Packages must still be supplied from local folders: remote URLs, a public registry, signature verification and automatic network fetching are not implemented.
 
 ## 8. CLI and development tools
 
@@ -301,10 +304,19 @@ The package manager supports local folder copying, recursive local dependencies 
 - `astra debug file.astra`: interactive AST debugger. Press Enter/`s` to step into, `n` to step over, `b <line>` to toggle a line breakpoint, `c` to continue, `v` to inspect variables, `w <name>` to watch a variable, `stack` to view the call stack, or `q` to quit.
 - `astra test file.astra`: run top-level zero-argument `test_<name>` functions in deterministic name order; continue after failures and exit nonzero if any fail or no tests are present.
 - `astra format file.astra [--write|--check]`: normalize or verify two-space block indentation; expression layout is preserved.
-- `astra pkg init|add|install|remove`: manage local packages.
+- `astra lsp`: start the initial stdio Language Server Protocol service.
+- `astra pkg init|add|install|remove`: manage local packages and local semver-constrained dependencies.
 - `npm test`: run the automated regression suite.
 
 The static checker infers function and method return types from reachable `return` statements and checks their consistency; explicit return annotations are checked against each return. It remains best-effort. Union annotations are supported, but flow-sensitive narrowing and full control-flow proof are not implemented. It can miss errors or report false positives in unsupported or dynamic code. Runtime checks remain authoritative.
+
+### Editor tooling
+
+ASTRA includes an initial single-document stdio Language Server Protocol service, started with `node ./bin/astra.js lsp`. It provides full-document synchronization, syntax and static-type diagnostics, basic keyword/type/symbol completion, hover information, same-document definition lookup and document symbols. Workspace indexing, import-aware cross-file navigation, rename/refactoring and code actions are not implemented.
+
+### Optional bytecode optimization
+
+The `astra compile` and `astra vm` commands accept the opt-in `--optimize` flag. The current optimizer performs conservative scalar constant folding and preserves runtime failure behavior for operations such as division by zero. It is not a general optimizing compiler and does not guarantee a speedup for every workload.
 
 ## 9. Bytecode VM compatibility
 
@@ -328,4 +340,4 @@ VM file imports are restricted to the project directory (or installed local pack
 
 The interpreter enforces a total execution-step budget and a per-loop iteration limit. The VM has its own instruction budget. These safeguards reduce accidental runaway programs; they are not a sandbox against hostile code.
 
-Not implemented in this release: native-code compilation, bytecode optimization, inheritance beyond single inheritance, static methods, access modifiers, interfaces/traits, package registry/semver solving, module hot reload, cancellation, worker-thread parallelism, a full IDE debugger, a language server, and a formally sound static type system.
+Not implemented in this milestone: native-code compilation, inheritance beyond single inheritance, static methods, access modifiers, interfaces/traits, a remote package registry or package signature verification, module hot reload, task cancellation, worker-thread parallelism, conditional debugger breakpoints, a graphical IDE debugger, LSP workspace indexing/cross-file navigation/refactoring/code actions, and a formally sound static type system. The static checker remains best-effort; runtime checks remain authoritative.
