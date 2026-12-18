@@ -6,22 +6,83 @@ import { Parser } from "../src/parser.js";
 
 const root=resolve(fileURLToPath(new URL("..",import.meta.url)));
 const documents=["README.md","README.ja.md",...(await readdir(join(root,"docs"))).filter(name=>name.endsWith(".md")).map(name=>"docs/"+name)];
+const contents=new Map();
 let checked=0;
+let failed=false;
+
 for(const document of documents){
   const path=join(root,document);
   const source=await readFile(path,"utf8");
+  contents.set(document,source);
   const blocks=[...source.matchAll(/\x60\x60\x60astra\s*\r?\n([\s\S]*?)\r?\n\x60\x60\x60/g)];
   for(let index=0;index<blocks.length;index++){
-    const code=blocks[index][1];
     try{
-      new Parser(new Lexer(code).scan()).parse();
+      new Parser(new Lexer(blocks[index][1]).scan()).parse();
       checked++;
     }catch(error){
       console.error("Invalid ASTRA sample:",document,"block",index+1);
       console.error(error.message);
-      process.exitCode=1;
+      failed=true;
     }
   }
 }
-if(process.exitCode)process.exit(process.exitCode);
-console.log("Parsed",checked,"ASTRA documentation sample(s) across",documents.length,"documents.");
+
+const contracts=[
+  {
+    file:"docs/LANGUAGE_SPEC.md",
+    required:["^1.2.0","astra lsp","--optimize","single-document"],
+    forbidden:[
+      "Dependency versions are exact local version pins;",
+      "bytecode optimization, inheritance beyond single inheritance",
+      "a full IDE debugger, a language server"
+    ]
+  },
+  {
+    file:"docs/LANGUAGE_SPEC_JA.md",
+    required:["^1.2.0","astra lsp","--optimize","静的チェッカーは補助的な検査機能"],
+    forbidden:[
+      "依存バージョンはローカルの完全一致指定です。",
+      "バイトコード最適化・単一継承を超える継承",
+      "公開パッケージレジストリ・semver依存解決"
+    ]
+  },
+  {
+    file:"README.md",
+    required:["Project focus","semver ranges","--optimize","UNLICENSED"],
+    forbidden:["Native code generation, bytecode optimization"]
+  },
+  {
+    file:"README.ja.md",
+    required:["プロジェクトの目的","--optimize","UNLICENSED"],
+    forbidden:["バイトコード最適化・ワーカースレッド並列処理"]
+  },
+  {
+    file:"docs/ROADMAP.md",
+    required:["caret","interpreter/VM conformance","UNLICENSED","not a substitute"],
+    forbidden:["Semantic-version ranges, remote registry access"]
+  }
+];
+
+for(const contract of contracts){
+  const source=contents.get(contract.file);
+  if(!source){
+    console.error("Missing consistency document:",contract.file);
+    failed=true;
+    continue;
+  }
+  for(const phrase of contract.required){
+    if(!source.toLowerCase().includes(phrase.toLowerCase())){
+      console.error("Missing current capability or project-status text:",contract.file,JSON.stringify(phrase));
+      failed=true;
+    }
+  }
+  for(const phrase of contract.forbidden){
+    if(source.toLowerCase().includes(phrase.toLowerCase())){
+      console.error("Stale or contradictory documentation:",contract.file,JSON.stringify(phrase));
+      failed=true;
+    }
+  }
+}
+
+if(failed)process.exit(1);
+console.log("Parsed",checked,"ASTRA documentation sample(s) across",documents.length,"documents and verified",contracts.length,"documentation consistency contracts.");
