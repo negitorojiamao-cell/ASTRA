@@ -104,20 +104,25 @@ export function validateBytecode(code){
     if(instruction.op==="HALT"&&sourceOwner)throw new Error("ASTRA bytecode: HALT inside a function at "+index);
     for(const argumentIndex of targets)if(owner(instruction.args[argumentIndex])!==sourceOwner)throw new Error("ASTRA bytecode: control flow crosses function boundary at "+index);
   }
-  const states=new Map(),queue=[];
-  const enqueue=(pc,height,sourceOwner)=>{
+  const states=new Map(),handlerStates=new Map(),queue=[];
+  const sameHandlers=(left,right)=>left.length===right.length&&left.every((entry,index)=>entry.begin===right[index].begin&&entry.stackDepth===right[index].stackDepth);
+  const enqueue=(pc,height,sourceOwner,handlerStack=[])=>{
     if(!Number.isInteger(pc)||pc<0||pc>=code.length)throw new Error("ASTRA bytecode: control flow leaves instruction range");
     if(owner(pc)!==sourceOwner)throw new Error("ASTRA bytecode: control flow crosses function boundary at "+pc);
     const key=(sourceOwner?.index??"main")+":"+pc,known=states.get(key);
-    if(known!==undefined){if(known!==height)throw new Error("ASTRA bytecode: inconsistent stack height at "+pc);return;}
-    states.set(key,height);queue.push({pc,height,sourceOwner});
+    if(known!==undefined){
+      if(known!==height)throw new Error("ASTRA bytecode: inconsistent stack height at "+pc);
+      if(!sameHandlers(handlerStates.get(key)??[],handlerStack))throw new Error("ASTRA bytecode: inconsistent exception handler stack at "+pc);
+      return;
+    }
+    states.set(key,height);handlerStates.set(key,handlerStack);queue.push({pc,height,sourceOwner,handlerStack});
   };
   enqueue(0,0,null);
   for(const fn of functions)enqueue(fn.entry,0,fn);
   let queueIndex=0;
   while(queueIndex<queue.length){
-    const {pc,height,sourceOwner}=queue[queueIndex++],instruction=code[pc],a=instruction.args;
-    let required=0,delta=0;
+    const {pc,height,sourceOwner,handlerStack}=queue[queueIndex++],instruction=code[pc],a=instruction.args;
+    let required=0,delta=0,nextHandlers=handlerStack;
     switch(instruction.op){
       case "CONST":case "LOAD":case "MAKE_FUNCTION":case "MAKE_ASYNC_FUNCTION":case "MAKE_CLASS":delta=1;break;
       case "TYPE_ALIAS":break;
@@ -133,7 +138,14 @@ export function validateBytecode(code){
       case "GET_MEMBER":required=1;delta=0;break;
       case "ITER_INIT":required=1;delta=-1;break;
       case "CALL":required=a[0]+1;delta=-a[0];break;
-      case "TRY_BEGIN":case "TRY_BEGIN_FINALLY":enqueue(a[0],height+1,sourceOwner);break;
+      case "TRY_BEGIN":case "TRY_BEGIN_FINALLY":
+        enqueue(a[0],height+1,sourceOwner,handlerStack);
+        nextHandlers=[...handlerStack,{begin:pc,stackDepth:height}];
+        break;
+      case "TRY_END":
+        if(!handlerStack.length)throw new Error("ASTRA bytecode: TRY_END without an active handler at "+pc);
+        nextHandlers=handlerStack.slice(0,-1);
+        break;
       case "THROW":required=1;delta=-1;break;
       case "RETURN":required=1;delta=-1;break;
       case "HALT":break;
@@ -143,20 +155,22 @@ export function validateBytecode(code){
     if(instruction.op==="THROW")continue;
     if(instruction.op==="RETURN"){
       if(!sourceOwner)throw new Error("ASTRA bytecode: RETURN outside a function at "+pc);
+      if(handlerStack.length)throw new Error("ASTRA bytecode: RETURN with active exception handlers at "+pc);
       if(nextHeight!==0)throw new Error("ASTRA bytecode: unbalanced function return stack at "+pc);
       continue;
     }
     if(instruction.op==="HALT"){
       if(sourceOwner)throw new Error("ASTRA bytecode: HALT inside a function at "+pc);
+      if(handlerStack.length)throw new Error("ASTRA bytecode: HALT with active exception handlers");
       if(nextHeight!==0)throw new Error("ASTRA bytecode: non-empty stack at HALT");
       continue;
     }
-    if(instruction.op==="JUMP"){enqueue(a[0],nextHeight,sourceOwner);continue;}
-    if(instruction.op==="JUMP_IF_FALSE"){enqueue(a[0],nextHeight,sourceOwner);enqueue(pc+1,nextHeight,sourceOwner);continue;}
-    if(instruction.op==="ITER_INIT"){enqueue(a[2],nextHeight,sourceOwner);enqueue(pc+1,nextHeight,sourceOwner);continue;}
-    if(instruction.op==="ITER_NEXT"){enqueue(a[2],nextHeight,sourceOwner);enqueue(a[3],nextHeight,sourceOwner);continue;}
-    if(instruction.op==="TRY_BEGIN"||instruction.op==="TRY_BEGIN_FINALLY"){enqueue(pc+1,nextHeight,sourceOwner);continue;}
-    enqueue(pc+1,nextHeight,sourceOwner);
+    if(instruction.op==="JUMP"){enqueue(a[0],nextHeight,sourceOwner,nextHandlers);continue;}
+    if(instruction.op==="JUMP_IF_FALSE"){enqueue(a[0],nextHeight,sourceOwner,nextHandlers);enqueue(pc+1,nextHeight,sourceOwner,nextHandlers);continue;}
+    if(instruction.op==="ITER_INIT"){enqueue(a[2],nextHeight,sourceOwner,nextHandlers);enqueue(pc+1,nextHeight,sourceOwner,nextHandlers);continue;}
+    if(instruction.op==="ITER_NEXT"){enqueue(a[2],nextHeight,sourceOwner,nextHandlers);enqueue(a[3],nextHeight,sourceOwner,nextHandlers);continue;}
+    if(instruction.op==="TRY_BEGIN"||instruction.op==="TRY_BEGIN_FINALLY"){enqueue(pc+1,nextHeight,sourceOwner,nextHandlers);continue;}
+    enqueue(pc+1,nextHeight,sourceOwner,nextHandlers);
   }
   return{ok:true,instructions:code.length,functions:functions.length};
 }
