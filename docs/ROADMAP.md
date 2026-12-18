@@ -35,7 +35,7 @@ This roadmap separates implemented capabilities from remaining work. A capabilit
 - Add broader property-based and fuzz campaigns for the lexer, parser, type checker, VM validator and runtime. Deterministic generated tests are smoke coverage, not a substitute for a long-running fuzz campaign.
 - Establish stable machine-readable diagnostic codes and precise source spans for all front-end and runtime errors.
 - Expand hostile-input tests for malformed bytecode, path traversal, symlinks, corrupted lockfiles and package metadata.
-- Improve static analysis. The checker remains best-effort and is not formally sound; flow-sensitive union narrowing and richer control-flow reasoning remain open. Variable declarations require an initializer, so uninitialized local declarations are not currently part of the language.
+- Improve static analysis. The checker remains best-effort and is not formally sound; current flow-sensitive narrowing is limited to simple nullable guards, while general type guards and richer control-flow reasoning remain open. Variable declarations require an initializer, so uninitialized local declarations are not currently part of the language.
 - Define bytecode format compatibility and versioning guarantees.
 - Add repeatable interpreter-vs-VM benchmarks before making performance claims.
 
