@@ -1,0 +1,29 @@
+name: ASTRA scheduled fuzz campaigns
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic-fuzz:
+    name: seeded-fuzz (Node 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run expanded deterministic fuzz campaigns
+        env:
+          ASTRA_FUZZ_ARITHMETIC_CASES: "5000"
+          ASTRA_FUZZ_SOURCE_CASES: "5000"
+          ASTRA_FUZZ_OPCODE_CASES: "10000"
+          ASTRA_FUZZ_OPERAND_CASES: "10000"
+        run: npm run test:fuzz:stress
