@@ -947,11 +947,17 @@ namespace AstraLauncher
             }
         }
 
+        private string GetNodeExecutable()
+        {
+            string bundled = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtime", "node.exe");
+            return File.Exists(bundled) ? bundled : "node.exe";
+        }
+
         private void CheckRuntime()
         {
             try
             {
-                var info = new ProcessStartInfo("node.exe", "--version");
+                var info = new ProcessStartInfo(GetNodeExecutable(), "--version");
                 info.UseShellExecute = false;
                 info.CreateNoWindow = true;
                 info.RedirectStandardOutput = true;
@@ -1033,7 +1039,7 @@ namespace AstraLauncher
                 if (useTemporaryFile) AppendOutput(Ui("temporaryRunInfo"));
 
                 var info = new ProcessStartInfo();
-                info.FileName = "node.exe";
+                info.FileName = GetNodeExecutable();
                 info.Arguments = QuoteArgument(cliPath) + " " + command + " " + QuoteArgument(executionFile);
                 info.WorkingDirectory = executionDirectory;
                 info.UseShellExecute = false;
