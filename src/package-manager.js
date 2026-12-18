@@ -50,19 +50,21 @@ function validPartial(value){
   for(const part of parts){
     const wildcard=part==="*"||/^[xX]$/.test(part);
     if(wildcard)wildcardSeen=true;
-    else if(wildcardSeen)return false;
+    else{
+      if(wildcardSeen||!Number.isSafeInteger(Number(part)))return false;
+    }
   }
   return true;
 }
 function validRangeToken(token){
   if(token==="*"||/^[xX]$/.test(token))return true;
-  if(token[0]==="^"||token[0]==="~")return VALID_VERSION.test(token.slice(1));
+  if(token[0]==="^"||token[0]==="~")return parseVersion(token.slice(1))!==null;
   const match=token.match(/^(>=|<=|>|<|=)?(.+)$/);
   if(!match)return false;
   const operator=match[1]??"";
   const value=match[2];
-  if(VALID_VERSION.test(value))return true;
-  return (!operator||operator==="=")&&validPartial(value);
+  if(parseVersion(value))return true;
+  return !operator&&validPartial(value);
 }
 function assertVersionRange(value,label){
   if(typeof value!=="string"||!value.trim()||!value.split(/\s*\|\|\s*/).every(group=>group.trim().split(/\s+/).every(validRangeToken))){
@@ -73,7 +75,7 @@ function assertVersionRange(value,label){
 function satisfiesVersion(actual,range){
   assertVersion(actual,"Installed version");
   assertVersionRange(range,"Version range");
-  if(VALID_VERSION.test(range))return compareVersion(actual,range)===0;
+  if(parseVersion(range))return compareVersion(actual,range)===0;
   const version=parseVersion(actual);
   return range.split(/\s*\|\|\s*/).some(group=>{
     const tokens=group.trim().split(/\s+/);
@@ -125,7 +127,7 @@ function satisfiesVersion(actual,range){
   });
 }
 function assertVersion(value,label){
-  if(typeof value!=="string"||!VALID_VERSION.test(value))throw new Error(label+" must be an exact semantic version (for example 1.2.3)");
+  if(!parseVersion(value))throw new Error(label+" must be an exact semantic version (for example 1.2.3)");
   return value;
 }
 const exists=async path=>{try{await access(path);return true;}catch{return false;}};
