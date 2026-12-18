@@ -228,3 +228,27 @@ test("infers all possible results of overloaded string and numeric addition",()=
   assert.equal(check(safe).ok,true);
   assert.throws(()=>check(safe.replace("number | string := mixed + 1","number := mixed + 1")),/Cannot assign number \| string to number/);
 });
+
+test("class assignability, inherited methods and field lookup work beyond 100 levels",()=>{
+  const lines=[
+    "class Root",
+    "  fn init(self, label: string)",
+    "    self.label = label",
+    "  end",
+    "  fn value(self): number",
+    "    return 7",
+    "  end",
+    "end"
+  ];
+  for(let index=1;index<=125;index++){
+    lines.push("class Level"+index+" extends "+(index===1?"Root":"Level"+(index-1)),"end");
+  }
+  lines.push(
+    "value root: Root := Level125(\"ASTRA\")",
+    "value label: string := root.label",
+    "value score: number := root.value()"
+  );
+  assert.equal(check(lines.join("\n")).ok,true);
+  const invalid=lines.slice(0,-1).concat("value score: string := root.value()");
+  assert.throws(()=>check(invalid.join("\n")),/Cannot assign number to string/);
+});
