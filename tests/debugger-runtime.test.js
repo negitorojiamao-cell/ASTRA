@@ -95,7 +95,7 @@ for (const kind of ["interpreter", "vm"]) {
     for (let step = 0; step < 30; step++) {
       stepIntoRun.session.resume("stepInto");
       state = await waitForPause(stepIntoRun.session, "stepInto");
-      if (state.position.line === 2 && state.stack.some(frame => frame.name === "leaf")) {
+      if (state.position?.line === 2 && state.stack.some(frame => frame.name === "leaf")) {
         reachedLeaf = true;
         break;
       }
