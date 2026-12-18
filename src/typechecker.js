@@ -249,6 +249,10 @@ export class TypeChecker {
     expected=this.canonical(this.typeName(expected));
     if(actual==="never"||actual===expected||expected==="any")return true;
     if(actual==="any"||expected==="never")return false;
+    const actualUnion=splitUnionTypes(actual),expectedUnion=splitUnionTypes(expected);
+    // Every possible actual value must be accepted by at least one expected branch.
+    if(actualUnion.length>1)return actualUnion.every(member=>this.isSubtype(member,expected));
+    if(expectedUnion.length>1)return expectedUnion.some(member=>this.isSubtype(actual,member));
     return this.compatible(actual,expected);
   }
   isGeneric(type,ctx){return typeof type==="string"&&ctx.generics.has(type);}
