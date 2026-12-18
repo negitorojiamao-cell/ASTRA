@@ -4,7 +4,7 @@ import { dirname, resolve, relative, isAbsolute, sep, join, normalize, basename,
 import { Lexer } from "./lexer.js";
 import { Parser } from "./parser.js";
 import { resolveProjectFile, parseCSV, stringifyCSV, httpRequest } from "./stdlib.js";
-import { throwIfAborted } from "./runtime-control.js";
+import { throwIfAborted, observeTask } from "./runtime-control.js";
 
 class Environment {
   constructor(parent=null){this.parent=parent;this.values=new Map();this.types=new Map();this.constants=new Set();}
@@ -108,7 +108,7 @@ export class Interpreter {
       case "Map":{const out=new Map();for(const entry of node.entries)out.set(await this.evaluate(entry.key),await this.evaluate(entry.value));return out;}
       case "Index":{const obj=await this.evaluate(node.object),i=await this.evaluate(node.index);if(obj instanceof Map){if(!obj.has(i))throw new Error("Map key not found: "+String(i));return obj.get(i);}if(!Array.isArray(obj)&&typeof obj!=="string")throw new Error("Indexing requires an array, map, or string");if(!Number.isInteger(i)||i<0||i>=obj.length)throw new Error("Index out of range");return obj[i];}
       case "Member":return this.getMember(await this.evaluate(node.object),node.property);
-      case "Call":{const callee=await this.evaluate(node.callee),args=[];for(const a of node.args)args.push(await this.evaluate(a));const asyncCall=(callee?.kind==="user-function"&&callee.declaration.async)||(callee?.kind==="bound-method"&&callee.fn.declaration.async)||(callee?.kind==="async-native-function");if(asyncCall){const receiver=callee.kind==="bound-method"?callee.receiver:null,fn=callee.kind==="bound-method"?callee.fn:callee;if(callee.kind==="async-native-function")return{kind:"task",promise:Promise.resolve().then(()=>this.call(callee,args))};return{kind:"task",promise:this.invokeAsync(fn,args,receiver)};}return await this.call(callee,args);}
+      case "Call":{const callee=await this.evaluate(node.callee),args=[];for(const a of node.args)args.push(await this.evaluate(a));const asyncCall=(callee?.kind==="user-function"&&callee.declaration.async)||(callee?.kind==="bound-method"&&callee.fn.declaration.async)||(callee?.kind==="async-native-function");if(asyncCall){const receiver=callee.kind==="bound-method"?callee.receiver:null,fn=callee.kind==="bound-method"?callee.fn:callee;if(callee.kind==="async-native-function")return{kind:"task",promise:observeTask(Promise.resolve().then(()=>this.call(callee,args)))};return{kind:"task",promise:observeTask(this.invokeAsync(fn,args,receiver))};}return await this.call(callee,args);}
       default:throw new Error("Unknown ASTRA expression: "+node.type);
     }
   }
