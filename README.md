@@ -234,7 +234,7 @@ npm run check:examples
 npm run check:docs
 ```
 
-GitHub Actions validates the configured Node.js 18, 20 and 22 matrix on Linux and Windows. The Windows jobs include PowerShell 5.1 smoke coverage. A passing CI run covers the tests that are present; it does not prove that every possible program is defect-free. The repository includes a scheduled deterministic fuzz campaigns workflow with larger seeded iteration counts; coverage-guided fuzzing remains future work.
+GitHub Actions validates the configured Node.js 18, 20 and 22 matrix on Linux and Windows. The Windows jobs include PowerShell 5.1 smoke coverage. A passing CI run covers the tests that are present; it does not prove that every possible program is defect-free. A scheduled fuzz workflow runs larger deterministic campaigns with fixed seeds; coverage-guided fuzzing remains future work.
 
 ## Development status — resumed
 
