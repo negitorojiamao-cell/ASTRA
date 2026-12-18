@@ -282,6 +282,8 @@ export class TypeChecker {
       return;
     }
     if(generics.has(pattern)){
+      // An empty collection contributes no evidence for T; a later argument may infer it.
+      if(actual==="never")return;
       const previous=bindings.get(pattern);
       if(previous&&!this.compatible(actual,previous)&&!this.compatible(previous,actual)){
         this.error(node,"Generic type "+pattern+" has conflicting argument types "+previous+" and "+actual);
