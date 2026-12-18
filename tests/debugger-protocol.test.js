@@ -114,6 +114,17 @@ test("variable snapshots represent circular references and enforce limits", () =
   assert.equal(limited.truncated, true);
 });
 
+test("variable expansion reads the immutable value captured at pause time", () => {
+  const live = { nested: { score: 1 } };
+  const store = new DebugValueStore();
+  store.beginSnapshot(7);
+  const root = store.snapshotVariable("live", live);
+  live.nested.score = 99;
+  const nested = store.expandVariable(root.id, { generation: 7 }).children[0];
+  const score = store.expandVariable(nested.id, { generation: 7 }).children[0];
+  assert.equal(score.valuePreview, "1");
+});
+
 test("variable expansion rejects stale generations and unknown handles", () => {
   const store = new DebugValueStore();
   store.beginSnapshot(4);

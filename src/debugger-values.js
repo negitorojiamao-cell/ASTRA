@@ -141,37 +141,42 @@ export class DebugValueStore {
       }
     }
 
-    const childInfo = isObjectLike(value) ? this.childEntries(value, 0) : { total: 0, items: [] };
-    const total = childInfo.total;
+    const total = isObjectLike(value) ? this.childEntries(value, 0).total : 0;
     const depthLimited = depth >= this.limits.maxDepth && total > 0;
     const nodeLimited = this.nodes.size >= this.limits.maxNodes;
     let valuePreview = this.preview(value);
     if (depthLimited) valuePreview += " (depth limit)";
     if (nodeLimited) valuePreview += " (node limit)";
 
-    const hasChildren = total > 0 && !depthLimited && !nodeLimited;
-    const variable = freeze({
+    const node = {
+      id,
+      depth,
+      children: [],
+      totalChildCount: total,
+      truncated: total > this.limits.maxChildren || depthLimited || nodeLimited,
+      expandable: false
+    };
+    if (!nodeLimited) this.nodes.set(id, node);
+
+    if (!depthLimited && !nodeLimited && total > 0) {
+      const entries = this.childEntries(value, this.limits.maxChildren);
+      const nextAncestors = [...ancestors, { value, id }];
+      node.children = entries.items.map(([childName, childValue]) => this.snapshotVariable(childName, childValue, {
+        depth: depth + 1,
+        ancestors: nextAncestors
+      }));
+      node.expandable = node.children.length > 0;
+      node.truncated ||= node.children.length < total;
+    }
+
+    return freeze({
       id,
       name: String(name),
       type: this.typeOf(value),
       valuePreview,
-      hasChildren,
+      hasChildren: node.expandable,
       childCount: total
     });
-
-    if (!nodeLimited) {
-      this.nodes.set(id, {
-        id,
-        value,
-        depth,
-        ancestors: [...ancestors],
-        name: String(name),
-        expandable: hasChildren,
-        totalChildCount: total,
-        truncated: total > this.limits.maxChildren || depthLimited || nodeLimited
-      });
-    }
-    return variable;
   }
 
   snapshotScope(scope, options = {}) {
@@ -209,35 +214,19 @@ export class DebugValueStore {
       error.code = "UNKNOWN_VARIABLE";
       throw error;
     }
-    if (!node.expandable) return freeze({
-      generation,
-      variableId: id,
-      offset: 0,
-      totalChildCount: node.totalChildCount ?? 0,
-      truncated: Boolean(node.truncated),
-      hasMore: false,
-      children: []
-    });
-
     const offset = options.offset ?? 0;
     const requestedLimit = options.limit ?? this.limits.maxChildren;
     if (!Number.isSafeInteger(offset) || offset < 0) throw new TypeError("offset must be a non-negative safe integer");
     if (!Number.isSafeInteger(requestedLimit) || requestedLimit < 1) throw new TypeError("limit must be a positive safe integer");
     const limit = Math.min(requestedLimit, this.limits.maxChildren);
-    const entries = this.childEntries(node.value, this.limits.maxChildren);
-    const selected = entries.items.slice(offset, offset + limit);
-    const ancestors = [...node.ancestors, { value: node.value, id: node.id }];
-    const children = selected.map(([name, value]) => this.snapshotVariable(name, value, {
-      depth: node.depth + 1,
-      ancestors
-    }));
+    const children = node.children.slice(offset, offset + limit);
     return freeze({
       generation,
       variableId: id,
       offset,
-      totalChildCount: entries.total,
-      truncated: entries.total > this.limits.maxChildren,
-      hasMore: offset + children.length < Math.min(entries.total, this.limits.maxChildren),
+      totalChildCount: node.totalChildCount,
+      truncated: node.truncated,
+      hasMore: offset + children.length < node.children.length,
       children
     });
   }
