@@ -160,9 +160,9 @@ test("LSP indexes workspace files and resolves exported members across imports",
   const root=mkdtempSync(join(tmpdir(),"astra-lsp-workspace-")),c=client();
   try{
     const modulePath=join(root,"math.astra"),mainPath=join(root,"main.astra");
-    writeFileSync(modulePath,"export fn double(x: number): number\\nreturn x * 2\\nend\\n");
+    writeFileSync(modulePath,"export fn double(x: number): number\nreturn x * 2\nend\n");
     const mainUri=pathToFileURL(mainPath).href,moduleUri=pathToFileURL(modulePath).href;
-    const source='import "math.astra" as math\\nspeak math.double(21)\\n';
+    const source='import "math.astra" as math\nspeak math.double(21)\n';
     const initialized=c.send({jsonrpc:"2.0",id:20,method:"initialize",params:{rootUri:pathToFileURL(root).href}});
     assert.equal(initialized.find(m=>m.id===20)?.result.capabilities.workspaceSymbolProvider.resolveProvider,false);
     c.send({jsonrpc:"2.0",method:"textDocument/didOpen",params:{textDocument:{uri:mainUri,languageId:"astra",version:1,text:source}}});
@@ -179,7 +179,7 @@ test("LSP can rename an imported module alias in its declaration and member rece
   const c=client();
   try{
     const uri="file:///rename/main.astra";
-    c.send({jsonrpc:"2.0",method:"textDocument/didOpen",params:{textDocument:{uri,languageId:"astra",version:1,text:'import "math.astra" as math\\nspeak math.double(2)'}}});
+    c.send({jsonrpc:"2.0",method:"textDocument/didOpen",params:{textDocument:{uri,languageId:"astra",version:1,text:'import "math.astra" as math\nspeak math.double(2)'}}});
     const prepared=c.send({jsonrpc:"2.0",id:24,method:"textDocument/prepareRename",params:{textDocument:{uri},position:{line:0,character:24}}});
     assert.equal(prepared.find(m=>m.id===24)?.result?.placeholder,"math");
     const renamed=c.send({jsonrpc:"2.0",id:25,method:"textDocument/rename",params:{textDocument:{uri},position:{line:0,character:24},newName:"numbers"}});
@@ -192,7 +192,7 @@ test("LSP can rename an imported module alias in its declaration and member rece
 test("LSP offers a quick fix for duplicate imports",()=>{
   const c=client();
   try{
-    const uri="file:///duplicates.astra",source='import "math.astra" as math\\nimport "math.astra" as math\\nspeak math.double(2)';
+    const uri="file:///duplicates.astra",source='import "math.astra" as math\nimport "math.astra" as math\nspeak math.double(2)';
     const opened=c.send({jsonrpc:"2.0",method:"textDocument/didOpen",params:{textDocument:{uri,languageId:"astra",version:1,text:source}}});
     const diagnostics=opened.find(m=>m.method==="textDocument/publishDiagnostics")?.params.diagnostics??[];
     assert.ok(diagnostics.some(item=>item.code==="ASTRA_DUPLICATE_IMPORT"));
