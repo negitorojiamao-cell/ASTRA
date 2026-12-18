@@ -31,7 +31,7 @@ The interpreter is the reference runtime. The bytecode VM is an independent exec
 | Bytecode compiler | `src/bytecode-compiler.js` | AST-to-stack-bytecode compiler |
 | Bytecode validator | `src/bytecode-validator.js` | Opcode, metadata, control-flow and stack validation |
 | Bytecode VM facade | `src/bytecode.js` | Stable public exports for the compiler, validator and runtime |
-| Bytecode VM runtime | `src/bytecode-vm.js` | Execution engine, async runtime, imports and runtime values |
+| Bytecode VM runtime | `src/bytecode-vm.js`, `src/runtime-control.js` | Execution engine, async runtime, imports, runtime values and cooperative cancellation |
 | Optimization | `src/optimizer.js` | Optional conservative bytecode constant folding |
 | Modules | `src/stdlib.js`, `src/package-manager.js` | Built-ins, local modules and package integrity |
 | Editor services | `src/lsp.js`, `launcher/Program.cs` | Stdio LSP and Windows editor/launcher |
