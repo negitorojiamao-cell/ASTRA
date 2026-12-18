@@ -691,8 +691,8 @@ export class TypeChecker {
         if(n.op==="+"){
           const results=[];
           for(const left of this.possibleTypes(a))for(const right of this.possibleTypes(b)){
-            if(left==="any"||right==="any")results.push("any");
-            else if(left==="string"||right==="string")results.push("string");
+            if(left==="string"||right==="string")results.push("string");
+            else if(left==="any"||right==="any")results.push("any");
             else if(left==="number"&&right==="number")results.push("number");
             else this.error(n,"Operator + expects numbers or strings, got "+a+" and "+b);
           }
