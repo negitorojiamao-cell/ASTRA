@@ -160,6 +160,45 @@ ASTRA
 - `examples/async.astra` — 非同期関数、タスク、`await`。
 - `examples/vm.astra` — 公開されているVM対応範囲を対象にしたプログラム。
 
+## 乱数生成（std/random）
+
+`std/random` モジュールを読み込むと、Pythonの `random` モジュールに近い名前と使い方で乱数を生成できます。乱数アルゴリズム自体はASTRA独自のものです。
+
+```astra
+import "std/random" as rng
+
+rng.seed(42) // ASTRA内で同じ乱数列を再現するためのシード
+
+speak rng.random()              // 0.0以上1.0未満の小数
+speak rng.randint(1, 100)       // 1〜100（両端を含む）整数
+speak rng.integer(1, 100)       // ASTRA互換の整数関数
+speak rng.uniform(1, 10)        // 指定範囲の小数
+speak rng.randrange(0, 100, 5)  // 0, 5, 10, ... 95（stopは含まない）
+
+speak rng.choice([10, 20, 30])  // 要素を1つ選択
+speak rng.choices([1, 2, 3], 5) // 重複を許可して5回選択
+
+value numbers := [1, 2, 3, 4, 5]
+rng.shuffle(numbers)             // 元の配列を直接シャッフル
+speak numbers
+speak rng.sample([1, 2, 3, 4, 5], 2) // 重複なしで2要素の新しい配列を返す
+```
+
+| 関数 | 動作 |
+|---|---|
+| `random()` | 0以上1未満のランダムな小数。 |
+| `randint(min, max)` | minとmaxの両端を含むランダムな整数。 |
+| `integer(min, max)` | ASTRAとの互換性のために残している両端を含む整数関数。 |
+| `uniform(a, b)` | 指定した2つの値の範囲にあるランダムな小数。 |
+| `randrange(stop)` / `randrange(start, stop, step?)` | 整数範囲から選択。stopは含みません。 |
+| `choice(array)` | 空でない配列から要素を1つ選択。 |
+| `choices(array, count?)` | 重複を許可して選択した配列を返す。countの既定値は1。 |
+| `shuffle(array)` | 元の配列をその場でシャッフル。 |
+| `sample(array, count)` | 重複なしで選択した新しい配列を返す。 |
+| `seed(value)` | 乱数シードを設定（安全な整数または文字列）。 |
+
+`std/random` 内の関数は乱数状態を共有します。`seed()` を呼ぶと、ASTRA内で以降の乱数結果を再現できます。ただし、**ASTRAはPythonのMersenne Twisterを使用していません**。そのため、Pythonと同じシードを指定しても同じ乱数列にはなりません。APIの形と基本的な使い方を合わせており、乱数列まで完全互換にしたものではありません。また、Pythonの `choices()` が持つ `weights` と `cum_weights` 引数には未対応です。
+
 ## 現在の言語機能
 
 インタプリタに実装されている主な機能：
