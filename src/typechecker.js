@@ -14,7 +14,7 @@ function splitUnionTypes(source){
   out.push(source.slice(start).trim());return out;
 }
 export class TypeChecker {
-  constructor(){this.errors=[];this.global=new Map();this.aliases=new Map();this.aliasNodes=new Map();this.classes=new Map();this.functionReturns=new Map();}
+  constructor(){this.errors=[];this.global=new Map();this.aliases=new Map();this.aliasNodes=new Map();this.classes=new Map();this.functionReturns=new Map();this.inferenceMode=false;}
   cloneScope(scope){
     const copy=new Map(scope);
     copy.readonly=new Set(scope.readonly??[]);
@@ -23,7 +23,7 @@ export class TypeChecker {
     return copy;
   }
   check(program){
-    this.errors=[];this.global=new Map();this.aliases=new Map();this.aliasNodes=new Map();this.classes=new Map();this.functionReturns=new Map();
+    this.errors=[];this.global=new Map();this.aliases=new Map();this.aliasNodes=new Map();this.classes=new Map();this.functionReturns=new Map();this.inferenceMode=false;
     const topLevelValues=new Map();
     for(const node of program.body){
       const name=["Declare","Function","Class","Import"].includes(node.type)?node.name:null;
@@ -49,7 +49,7 @@ export class TypeChecker {
     scope.hoisted=new Set(this.global.keys());
     const inferenceNodes=program.body.filter(node=>node.type==="Function"||node.type==="Class");
     const declarationErrors=this.errors.slice();
-    const inferencePasses=Math.min(128,Math.max(1,inferenceNodes.length+1));
+    const inferencePasses=Math.max(1,inferenceNodes.length+1);
     const inferNode=node=>{
       if(node.type==="Function")this.functionNode(node,scope);
       else{
@@ -59,6 +59,7 @@ export class TypeChecker {
         for(const method of node.methods)this.functionNode(method,classScope,node.name,node.parent);
       }
     };
+    this.inferenceMode=true;
     for(let pass=0;pass<inferencePasses;pass++){
       const previous=[...this.functionReturns.values()].join("\\0");
       this.errors=[];
@@ -67,6 +68,7 @@ export class TypeChecker {
       const next=[...this.functionReturns.values()].join("\\0");
       if(next===previous)break;
     }
+    this.inferenceMode=false;
     this.errors=declarationErrors;
     this.block(program.body,scope,{returnType:null,inFunction:false,generics:new Set(),loop:0,superType:null,narrowings:new Map()});
     this.validateClassHierarchy();
@@ -749,12 +751,12 @@ export class TypeChecker {
         ctx.narrowings?.clear();
         if(callee?.kind==="function"){
           const d=callee.node,bindings=this.checkCallArguments(d,args,n,0);
-          const ret=this.substituteGenerics(d.returnType??this.functionReturns.get(d)??"any",bindings);
+          const ret=this.substituteGenerics(d.returnType??this.functionReturns.get(d)??(this.inferenceMode?"never":"any"),bindings);
           return d.async?"task<"+ret+">":ret;
         }
         if(callee?.kind==="method"||callee?.kind==="builtin"){
           const d=callee.node,bindings=this.checkCallArguments(d,args,n,1);
-          const ret=this.substituteGenerics(d.returnType??this.functionReturns.get(d)??"any",bindings);
+          const ret=this.substituteGenerics(d.returnType??this.functionReturns.get(d)??(this.inferenceMode?"never":"any"),bindings);
           return d.async?"task<"+ret+">":ret;
         }
         if(callee?.kind==="class"){
