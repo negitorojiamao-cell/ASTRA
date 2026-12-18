@@ -294,7 +294,7 @@ export class VirtualMachine {
           }else if(Array.isArray(obj)){
             const methods={
               push:{min:1,max:1,fn:args=>{this.checkCollectionMutation(obj,null,args[0]);obj.push(args[0]);return obj.length;}},
-              pop:{min:0,max:0,fn:()=>obj.pop()},
+              pop:{min:0,max:0,fn:()=>obj.length?obj.pop():null},
               includes:{min:1,max:1,fn:args=>obj.includes(args[0])},
               join:{min:0,max:1,fn:args=>obj.join(args[0]??",")},
               slice:{min:0,max:2,fn:args=>obj.slice(args[0]??0,args[1])}
