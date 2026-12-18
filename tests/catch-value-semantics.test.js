@@ -72,7 +72,7 @@ test("class field inference unions writes from every method",()=>{
     "value box: MutableBox := MutableBox()",
     "box.setText()",
     "value result: number | string := box.value"
-  ].join("\\n"));
+  ].join("\n"));
   assert.equal(new TypeChecker().check(ast).ok,true);
   const unsafe=parse([
     "class MutableBox",
@@ -86,6 +86,6 @@ test("class field inference unions writes from every method",()=>{
     "value box: MutableBox := MutableBox()",
     "box.setText()",
     "value result: number := box.value"
-  ].join("\\n"));
-  assert.throws(()=>new TypeChecker().check(unsafe),/Cannot assign number \\| string to number/);
+  ].join("\n"));
+  assert.throws(()=>new TypeChecker().check(unsafe),/Cannot assign number \| string to number/);
 });
