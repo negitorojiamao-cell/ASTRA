@@ -53,3 +53,20 @@ test("retains safe nullable narrowing when the condition has no calls or awaits"
   ].join("\n");
   assert.equal(check(source).ok,true);
 });
+
+
+test("does not retain a nullable guard across an awaited call in a condition",()=>{
+  const source=[
+    "async fn unsafeAwait(item: number | null): number",
+    "  async fn clearItem()",
+    "    item = null",
+    "  end",
+    "  if item != null and await clearItem() then",
+    "    return item + 1",
+    "  else",
+    "    return 0",
+    "  end",
+    "end"
+  ].join("\n");
+  assert.throws(()=>check(source),/Operator.*expects numbers/);
+});
