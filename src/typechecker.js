@@ -47,6 +47,25 @@ export class TypeChecker {
     const scope=this.cloneScope(this.global);
     scope.declared=new Set(this.global.keys());
     scope.hoisted=new Set(this.global.keys());
+    const inferenceNodes=program.body.filter(node=>node.type==="Function"||node.type==="Class");
+    const declarationErrors=this.errors.slice();
+    const inferencePasses=Math.min(32,Math.max(1,inferenceNodes.length+1));
+    for(let pass=0;pass<inferencePasses;pass++){
+      const previous=[...this.functionReturns.values()].join("\\0");
+      this.errors=[];
+      for(const node of [...inferenceNodes].reverse()){
+        if(node.type==="Function")this.functionNode(node,scope);
+        else{
+          const classScope=this.cloneScope(scope);
+          classScope.set("self",node.name);
+          if(node.parent)classScope.set("super",node.parent);
+          for(const method of node.methods)this.functionNode(method,classScope,node.name,node.parent);
+        }
+      }
+      const next=[...this.functionReturns.values()].join("\\0");
+      if(next===previous)break;
+    }
+    this.errors=declarationErrors;
     this.block(program.body,scope,{returnType:null,inFunction:false,generics:new Set(),loop:0,superType:null,narrowings:new Map()});
     this.validateClassHierarchy();
     if(this.errors.length){const err=new Error("ASTRA type check failed:\n"+this.errors.map(e=>"  "+e).join("\n"));err.diagnostics=this.errors;throw err;}
@@ -566,17 +585,13 @@ export class TypeChecker {
       scope.set(p.name,p.name==="self"&&className?className:(p.annotation??defaultType??"any"));
     }
     this.block(n.body,scope,ctx);
-    if(n.returnType&&!this.blockExitsFunction(n.body))this.error(n,"Function "+n.name+" may complete without returning "+n.returnType);
-    let inferredReturn=returns.length?null:"null";
+    const exitsNormally=this.blockExitsFunction(n.body);
+    if(n.returnType&&!exitsNormally&&!this.compatible("null",n.returnType))this.error(n,"Function "+n.name+" may complete without returning "+n.returnType);
+    const inferredTypes=returns.map(returned=>returned.type);
+    if(!exitsNormally)inferredTypes.push("null");
+    let inferredReturn=inferredTypes.length?this.commonType(inferredTypes):(exitsNormally?"never":"null");
     for(const returned of returns){
       const actual=returned.type;
-      if(inferredReturn===null)inferredReturn=actual;
-      else if(!this.compatible(actual,inferredReturn)&&!this.compatible(inferredReturn,actual)){
-        this.error(returned.node,"Function "+n.name+" has inconsistent return types "+inferredReturn+" and "+actual);
-        inferredReturn="any";
-      }else if(this.compatible(inferredReturn,actual)&&!this.compatible(actual,inferredReturn)){
-        inferredReturn=actual;
-      }
       if(n.returnType&&!this.compatible(actual,n.returnType))this.error(returned.node,"Return type "+actual+" does not match "+n.returnType);
     }
     const resolvedReturn=n.returnType??inferredReturn??"null";
