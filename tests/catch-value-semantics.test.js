@@ -102,3 +102,29 @@ test("inherited field writes preserve the parent field type",()=>{
   ].join("\n"));
   assert.throws(()=>new TypeChecker().check(source),/member type number/);
 });
+
+test("class field inference handles simple expressions and recursive writes",()=>{
+  const source=parse([
+    "class NumericBox",
+    "  fn init(self, start: number)",
+    "    self.value = start + 1",
+    "  end",
+    "  fn increment(self)",
+    "    self.value = self.value + 1",
+    "  end",
+    "  fn setText(self)",
+    '    self.value = "wrong"',
+    "  end",
+    "end"
+  ].join("\\n"));
+  assert.throws(()=>new TypeChecker().check(source),/member type number/);
+
+  const selfReferential=parse([
+    "class SelfBox",
+    "  fn init(self)",
+    "    self.value = self.value",
+    "  end",
+    "end"
+  ].join("\\n"));
+  assert.doesNotThrow(()=>new TypeChecker().check(selfReferential));
+});
