@@ -29,8 +29,61 @@ export class Interpreter {
     this.baseDir=options.baseDir??process.cwd();this.projectDir=options.projectDir??this.baseDir;this.dependencies=options.dependencies??{};this.moduleCache=options.moduleCache??new Map();this.loadingModules=options.loadingModules??new Set();this.trace=options.trace??null;this.debugger=options.debugger??null;this.genericBindings=new Map();this.collectionConstraints=options.collectionConstraints??new WeakMap();
     this.types=new Map([["number","number"],["string","string"],["boolean","boolean"],["array","array"],["function","function"],["any","any"],["null","null"],["Map","map"],["map","map"],["list","array"],["task","task"],["promise","task"]]);
   }
+  async prepareTopLevelDeclarations(program){
+    const body=program.body??[];
+    const aliases=body.filter(node=>node.type==="TypeAlias");
+    const imports=body.filter(node=>node.type==="Import");
+    const functions=body.filter(node=>node.type==="Function");
+    const classes=body.filter(node=>node.type==="Class");
+    for(const node of aliases){
+      if(this.types.has(node.name))throw new Error("Type "+node.name+" is already declared");
+      this.types.set(node.name,node.target);
+    }
+    for(const node of aliases)this.validateTypeAnnotation(node.target);
+    for(const node of imports)await this.importModule(node);
+    for(const node of functions)this.env.define(node.name,{kind:"user-function",declaration:node,closure:this.env},"function");
+
+    const classNodes=new Map();
+    for(const node of classes){
+      if(classNodes.has(node.name))throw new Error("Class "+node.name+" is already declared");
+      classNodes.set(node.name,node);
+    }
+    const state=new Map();
+    const createClass=name=>{
+      const status=state.get(name)??0;
+      if(status===2)return this.env.get(name);
+      if(status===1)throw new Error("Circular class inheritance involving "+name);
+      const node=classNodes.get(name);
+      if(!node)throw new Error("Unknown class "+name);
+      if(this.types.has(name))throw new Error("Type "+name+" is already declared");
+      state.set(name,1);
+      let parent=null;
+      if(node.parent){
+        parent=classNodes.has(node.parent)?createClass(node.parent):this.env.get(node.parent);
+        if(parent?.kind!=="class")throw new Error("Parent "+node.parent+" is not a class");
+      }
+      const methods=new Map();
+      for(const method of node.methods){
+        if(methods.has(method.name))throw new Error("Duplicate method "+method.name);
+        methods.set(method.name,{kind:"user-function",declaration:method,closure:this.env});
+      }
+      const klass={kind:"class",name:node.name,parent,methods,closure:this.env};
+      for(const method of methods.values())method.ownerClass=klass;
+      this.env.define(node.name,klass,node.name);
+      this.types.set(node.name,{classType:node.name,parent:parent?.name??null});
+      state.set(name,2);
+      return klass;
+    };
+    for(const node of classes)createClass(node.name);
+  }
   async run(program){
-    try{throwIfAborted(this.signal);for(const statement of program.body)await this.execute(statement);return this.env;}
+    try{
+      throwIfAborted(this.signal);
+      await this.prepareTopLevelDeclarations(program);
+      const declarations=new Set((program.body??[]).filter(node=>["Function","Class","TypeAlias","Import"].includes(node.type)));
+      for(const statement of program.body??[])if(!declarations.has(statement))await this.execute(statement);
+      return this.env;
+    }
     catch(error){
       if(this.sourceFile&&!error.astDiagnostic){
         const location=this.lastLocation?":"+this.lastLocation.line+":"+this.lastLocation.column:"";
