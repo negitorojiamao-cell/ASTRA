@@ -234,7 +234,7 @@ npm run check:examples
 npm run check:docs
 ```
 
-GitHub ActionsはLinuxとWindowsでNode.js 18・20・22のマトリクスを検証します。WindowsジョブにはPowerShell 5.1のスモークテストが含まれます。CI成功が保証するのは存在するテスト経路であり、あらゆるプログラムに欠陥がないという証明ではありません。
+GitHub ActionsはLinuxとWindowsでNode.js 18・20・22のマトリクスを検証します。WindowsジョブにはPowerShell 5.1のスモークテストが含まれます。CI成功が保証するのは存在するテスト経路であり、あらゆるプログラムに欠陥がないという証明ではありません。 別の定期実行ワークフローでは、反復数を増やした決定的ファジングも実施します。Coverage-guided fuzzingは今後の課題です。
 
 ## 開発状況 — 開発再開
 
