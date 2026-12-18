@@ -296,6 +296,14 @@ export class TypeChecker {
       test=test.value;
       branch=!branch;
     }
+    if(test?.type==="Binary"&&["and","or"].includes(test.op)){
+      // For A and B, only the true branch guarantees both operands are true.
+      // For A or B, only the false branch guarantees both operands are false.
+      const canNarrowBoth=(test.op==="and"&&branch)||(test.op==="or"&&!branch);
+      if(!canNarrowBoth)return{...ctx,narrowings};
+      const afterLeft=this.contextForCondition(test.left,scope,{...ctx,narrowings},branch);
+      return this.contextForCondition(test.right,scope,afterLeft,branch);
+    }
     if(test?.type!=="Binary"||!["==","!="].includes(test.op))return{...ctx,narrowings};
     let name=null;
     if(test.left?.type==="Variable"&&test.right?.type==="Literal"&&test.right.value===null){
@@ -306,7 +314,7 @@ export class TypeChecker {
     if(!name||!scope.has(name))return{...ctx,narrowings};
     const declared=this.canonical(this.typeName(scope.get(name)));
     if(declared==="any")return{...ctx,narrowings};
-    const members=splitUnionTypes(declared);
+    const members=splitUnionTypes(narrowings.get(name)??declared);
     const nonNullBranch=(test.op==="!=")===branch;
     const filtered=members.filter(member=>nonNullBranch?member!=="null":member==="null");
     narrowings.set(name,filtered.length?filtered.join(" | "):"never");
@@ -525,7 +533,13 @@ export class TypeChecker {
         return"number";
       }
       case "Binary":{
-        const a=this.expression(n.left,scope,ctx),b=this.expression(n.right,scope,ctx);
+        const a=this.expression(n.left,scope,ctx);
+        if(["and","or"].includes(n.op)){
+          const rightContext=this.contextForCondition(n.left,scope,ctx,n.op==="and");
+          this.expression(n.right,scope,rightContext);
+          return"boolean";
+        }
+        const b=this.expression(n.right,scope,ctx);
         if(["==","!="].includes(n.op))return"boolean";
         if(["<","<=",">",">="].includes(n.op)){
           if(!this.compatible(a,b)&&!this.compatible(b,a))this.error(n,"Cannot compare different types "+a+" and "+b);
