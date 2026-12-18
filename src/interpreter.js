@@ -134,8 +134,10 @@ export class Interpreter {
   async tick(node){
     if(this.cancellationMaskDepth===0)throwIfAborted(this.signal);
     this.budget.steps++;this.steps=this.budget.steps;if(this.budget.steps>this.budget.maxSteps)throw new Error("ASTRA: execution-step limit exceeded");
-    if(Number.isInteger(node?.line)&&Number.isInteger(node?.column))this.lastLocation={line:node.line,column:node.column};
-    const event={step:this.steps,node:node.type,filePath:this.sourceFile,line:node.line??null,column:node.column??null,callDepth:this.budget.callDepth,nodeDepth:this.debugNodeDepth,callStack:this.callStack.map(frame=>({name:frame.name,sourceFile:frame.sourceFile,declarationLine:frame.declarationLine,callSite:frame.callSite}))};if(this.trace)this.trace(event);if(this.debuggerSession)await this._notifyDebugger(event);if(this.debugger&&!this.suppressDebugger)await this.debugger(event,this);
+    const line=Number.isInteger(node?.line)?node.line:(this.lastLocation?.line??null);
+    const column=Number.isInteger(node?.column)?node.column:(line===this.lastLocation?.line?(this.lastLocation?.column??1):1);
+    if(Number.isInteger(line))this.lastLocation={line,column};
+    const event={step:this.steps,node:node.type,filePath:this.sourceFile,line,column,callDepth:this.budget.callDepth,nodeDepth:this.debugNodeDepth,callStack:this.callStack.map(frame=>({name:frame.name,sourceFile:frame.sourceFile,declarationLine:frame.declarationLine,callSite:frame.callSite}))};if(this.trace)this.trace(event);if(this.debuggerSession)await this._notifyDebugger(event);if(this.debugger&&!this.suppressDebugger)await this.debugger(event,this);
   }
   async execute(node){
     const previousDepth=this.debugNodeDepth;this.debugNodeDepth=previousDepth+1;

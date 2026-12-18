@@ -40,7 +40,7 @@ export class DebugSession {
     this.targetPosition = null;
     this.lastEvent = null;
     this.lastPosition = null;
-    this.lastBreakpointLocation = null;
+    this.suppressedBreakpointLocations = new Map();
     this.breakpoints = new Map();
     this._resumeWaiters = [];
     this.valueStore = new DebugValueStore(options.valueLimits);
@@ -191,11 +191,20 @@ export class DebugSession {
     });
     if (position) this.lastPosition = position;
     const isNextStep = event.step > (this._lastStoppedStep ?? -1);
+    const depth = Number.isSafeInteger(event.callDepth) ? event.callDepth : 0;
     let breakpointHit = null;
     const fileKey = normalizePath(event.filePath ?? this.sourceFile);
     const breakpointLocation = fileKey && Number.isSafeInteger(event.line) ? `${fileKey}:${event.line}` : null;
-    if (this.lastBreakpointLocation !== breakpointLocation) this.lastBreakpointLocation = null;
-    if (fileKey && Number.isSafeInteger(event.line) && this.lastBreakpointLocation !== breakpointLocation) {
+
+    // Keep a hit suppressed while execution is inside deeper calls. This prevents
+    // stepOver/stepInto from immediately re-hitting the call site's line on return.
+    for (const [key, suppressed] of this.suppressedBreakpointLocations) {
+      if (suppressed.location !== breakpointLocation && depth <= suppressed.depth) {
+        this.suppressedBreakpointLocations.delete(key);
+      }
+    }
+    const suppressionKey = breakpointLocation === null ? null : `${breakpointLocation}@${depth}`;
+    if (fileKey && Number.isSafeInteger(event.line) && !this.suppressedBreakpointLocations.has(suppressionKey)) {
       for (const breakpoint of this.breakpoints.values()) {
         if (!breakpoint.enabled || normalizePath(breakpoint.filePath) !== fileKey || breakpoint.line !== event.line) continue;
         if (breakpoint.column !== null && event.column !== breakpoint.column) continue;
@@ -210,13 +219,11 @@ export class DebugSession {
         if (matches) {
           breakpoint.hitCount++;
           breakpointHit = breakpoint;
-          this.lastBreakpointLocation = breakpointLocation;
+          this.suppressedBreakpointLocations.set(suppressionKey, { location: breakpointLocation, depth });
           break;
         }
       }
     }
-
-    const depth = Number.isSafeInteger(event.callDepth) ? event.callDepth : 0;
     const movedSource = position
       ? !this.targetPosition ||
         normalizePath(position.filePath) !== normalizePath(this.targetPosition.filePath) ||

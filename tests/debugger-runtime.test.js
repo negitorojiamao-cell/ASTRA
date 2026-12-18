@@ -121,6 +121,7 @@ for (const kind of ["interpreter", "vm"]) {
     const beforeOver = await waitForPause(stepOverRun.session, "stepOver setup");
     stepOverRun.session.resume("stepOver");
     const afterOver = await waitForPause(stepOverRun.session, "stepOver");
+    assert.equal(afterOver.stopReason, "step", "stepOver must not stop again on the call-site breakpoint");
     assert.ok(afterOver.stack.length <= beforeOver.stack.length, "stepOver must not enter the callee frame");
     assert.equal(afterOver.position?.line, 8, "stepOver must pause on the next source line after the call");
     stepOverRun.session.removeBreakpoint("outer-call");
