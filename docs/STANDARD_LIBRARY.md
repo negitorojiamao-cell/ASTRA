@@ -38,7 +38,7 @@ Functions:
 ## std/random
 
 - `random()` returns a pseudo-random number in the range [0, 1).
-- `integer(min, max)` returns a pseudo-random integer in the inclusive range.
+- `integer(min, max)` / `randint(min, max)` returns a pseudo-random integer in the inclusive range.
 - `uniform(a, b)` returns a floating-point value between a and b.
 - `randrange(stop)` / `randrange(start, stop, step?)` chooses an integer from a range; stop is excluded.
 - `choice(array)` chooses one array item.
