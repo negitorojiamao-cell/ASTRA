@@ -224,8 +224,12 @@ export class TypeChecker {
     if(eg&&eg[1].toLowerCase()==="map"&&actual==="map")return true;
     if(eg&&eg[1].toLowerCase()==="map"&&actual.startsWith("map<"))return true;
     if(typeof actual==="string"&&typeof expected==="string"&&this.classes.has(actual)&&this.classes.has(expected)){
-      let p=this.classes.get(actual).parent,guard=0;
-      while(p&&guard++<100){if(p===expected)return true;p=this.classes.get(p)?.parent??null;}
+      let p=this.classes.get(actual).parent;
+      const seen=new Set([actual]);
+      while(p&&!seen.has(p)){
+        if(p===expected)return true;
+        seen.add(p);p=this.classes.get(p)?.parent??null;
+      }
     }
     return false;
   }
@@ -310,8 +314,10 @@ export class TypeChecker {
     return bindings;
   }
   findClassMethod(className,name){
-    let current=this.classes.get(className),guard=0;
-    while(current&&guard++<100){
+    let current=this.classes.get(className);
+    const seen=new Set();
+    while(current&&!seen.has(current.name)){
+      seen.add(current.name);
       const method=current.methods.find(item=>item.name===name);
       if(method)return method;
       current=current.parent?this.classes.get(current.parent):null;
@@ -607,8 +613,10 @@ export class TypeChecker {
     this.functionReturns.set(n,resolvedReturn);
   }
   classFieldType(className,field){
-    let cl=this.classes.get(className),guard=0;
-    while(cl&&guard++<100){
+    let cl=this.classes.get(className);
+    const seen=new Set();
+    while(cl&&!seen.has(cl.name)){
+      seen.add(cl.name);
       for(const method of cl.methods)for(const stmt of method.body??[]){
         if(stmt.type==="AssignTarget"&&stmt.target.type==="Member"&&stmt.target.object.type==="Variable"&&stmt.target.object.name==="self"&&stmt.target.property===field)return this.expressionShallow(stmt.value,method.params);
       }
