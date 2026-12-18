@@ -580,7 +580,7 @@ export class TypeChecker {
       case "Break":case "Continue":if(!ctx.loop)this.error(n,n.type.toLowerCase()+" outside a loop");break;
       case "Try":{
         this.block(n.body,this.cloneScope(scope),ctx);
-        if(n.handler){const s=this.cloneScope(scope);s.declared.add(n.handler.name);s.set(n.handler.name,"string");this.block(n.handler.body,s,ctx);}
+        if(n.handler){const s=this.cloneScope(scope);s.declared.add(n.handler.name);s.set(n.handler.name,"any");this.block(n.handler.body,s,ctx);}
         this.block(n.finalizer,this.cloneScope(scope),ctx);this.invalidateNarrowings([...n.body,...(n.handler?.body??[]),...n.finalizer],ctx);break;
       }
       case "TypeAlias":this.validateTypeAnnotation(n.target,new Set(),n);break;
